@@ -28,6 +28,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.core.content.ContextCompat
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
 
@@ -81,7 +82,7 @@ class MainActivity : Activity() {
         web.webChromeClient = object : WebChromeClient() {
             // camera + mic for film_cam and voice, only for our own pages
             override fun onPermissionRequest(request: PermissionRequest) {
-                val host = request.origin?.host ?: ""
+                val host = request.origin.host ?: ""
                 if (host.endsWith("github.io") || host == "appassets.androidplatform.net" || host.endsWith("ts.net")) {
                     request.grant(request.resources)
                 } else request.deny()
@@ -107,7 +108,7 @@ class MainActivity : Activity() {
         web.loadUrl(remoteUi)
 
         requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), 1)
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        ContextCompat.registerReceiver(this, batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
         watchNetwork()
         poke()
     }

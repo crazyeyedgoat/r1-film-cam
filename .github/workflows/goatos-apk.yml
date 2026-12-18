@@ -15,7 +15,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -30,7 +30,18 @@ jobs:
           cp -r docs/goatos/. goatos/android/app/src/main/assets/ui/
 
       - name: Build
-        run: gradle -p goatos/android --no-daemon assembleRelease
+        run: |
+          set -o pipefail
+          gradle -p goatos/android --no-daemon --stacktrace assembleRelease 2>&1 | tee build.log
+
+      # logs need a GitHub sign-in to download; a failed build's log goes up as a public release instead
+      - name: Publish the build log if it failed
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "goatos-buildlog-${{ github.run_number }}" build.log \
+            --title "goat_os build ${{ github.run_number }} failed" --notes "Build log for debugging." --prerelease
 
       - name: Name the APK
         run: cp goatos/android/app/build/outputs/apk/release/app-release.apk goat_os-${{ github.run_number }}.apk
