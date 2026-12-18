@@ -8,3 +8,14 @@ service goat_fx /system/bin/sh /product/etc/goat/fx.sh
 
 on property:init.svc.bootanim=running
     start goat_fx
+
+# boot diagnosis: keep the kernel log from early boot (it times every init command) before it scrolls away
+service goat_diag /system/bin/sh -c "dmesg > /data/local/tmp/goat_boot_dmesg.txt; getprop > /data/local/tmp/goat_boot_props.txt"
+    user root
+    group root
+    seclabel u:r:su:s0
+    disabled
+    oneshot
+
+on post-fs-data
+    start goat_diag
