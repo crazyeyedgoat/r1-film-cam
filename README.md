@@ -20,7 +20,7 @@ Secrets (`.env`) and photos stay on the Pi and are never committed.
 1. Get the Pi's film lab running with an https address (see [`pi/README.md`](pi/README.md)).
 2. On your computer, open https://crazyeyedgoat.github.io/r1-film-cam/install.html, enter the lab address and token,
    and make the QR code. The page runs in your browser only.
-3. Scan it with the r1 and open `film_cam` from the card stack.
+3. On the r1: open the creations card, go to the create tab, tap **add via QR code** and scan it. Then open `film_cam`.
 
 ## Controls
 
