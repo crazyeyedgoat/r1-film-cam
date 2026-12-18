@@ -45,6 +45,52 @@ class GoatBridge(private val a: MainActivity) {
     /** key test: make a raw Android keycode act as up / down / side / back (or null to clear) */
     /** goat_os lock: dark screen, touch and wheel off; the side button wakes it */
     @JavascriptInterface fun lock(on: Boolean) = a.setLocked(on)
+    // ---------------- the goat_os quick panel (replaces Android's pull-down) ----------------
+    private val audio by lazy { a.getSystemService(android.content.Context.AUDIO_SERVICE) as android.media.AudioManager }
+    private val wifi by lazy { a.applicationContext.getSystemService(android.content.Context.WIFI_SERVICE) as android.net.wifi.WifiManager }
+
+    /** everything the panel shows, as JSON */
+    @JavascriptInterface fun panel(): String {
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        val bri = try { android.provider.Settings.System.getInt(a.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS) } catch (_: Exception) { 128 }
+        return JSONObject()
+            .put("brightness", bri / 255.0)
+            .put("volume", audio.getStreamVolume(android.media.AudioManager.STREAM_MUSIC).toDouble() / max)
+            .put("wifi", wifi.isWifiEnabled)
+            .put("owner", GoatAdmin.isOwner(a))
+            .put("state", JSONObject(a.stateJson())).toString()
+    }
+    /** 0..1. As device owner this sets the system brightness; otherwise just goat_os's window */
+    @JavascriptInterface fun setBrightness(v: Double) {
+        val x = (v.coerceIn(0.02, 1.0) * 255).toInt()
+        if (GoatAdmin.isOwner(a)) {
+            try {
+                val d = GoatAdmin.dpm(a); val admin = GoatAdmin.component(a)
+                d.setSystemSetting(admin, android.provider.Settings.System.SCREEN_BRIGHTNESS_MODE, "0")
+                d.setSystemSetting(admin, android.provider.Settings.System.SCREEN_BRIGHTNESS, x.toString())
+            } catch (_: Exception) {}
+        }
+        a.setUserBrightness(x / 255f)
+    }
+    @JavascriptInterface fun setVolume(v: Double) {
+        val max = audio.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC)
+        audio.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, (v.coerceIn(0.0, 1.0) * max).toInt(), 0)
+    }
+    @Suppress("DEPRECATION")
+    @JavascriptInterface fun setWifi(on: Boolean): Boolean = try { wifi.setWifiEnabled(on) } catch (_: Exception) { false }
+    /** pick a wifi network: Android's own picker, the one piece of Android left */
+    @JavascriptInterface fun wifiPicker() = a.runOnUiThread {
+        a.startActivity(Intent(android.provider.Settings.Panel.ACTION_WIFI).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    @JavascriptInterface fun androidSettings() = a.runOnUiThread {
+        a.startActivity(Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+    /** restart the G1 (needs device owner) */
+    @JavascriptInterface fun reboot(): Boolean {
+        if (!GoatAdmin.isOwner(a)) return false
+        return try { GoatAdmin.dpm(a).reboot(GoatAdmin.component(a)); true } catch (_: Exception) { false }
+    }
+
     /** key test screen: start / stop sending raw keycodes */
     @JavascriptInterface fun rawKeys(on: Boolean) { a.rawKeys = on }
 

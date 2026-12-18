@@ -125,6 +125,18 @@ html,body{margin:0;height:100%;background:#030504;overflow:hidden;touch-action:m
 .typebox input,.edit input{width:100%;font:10px "Share Tech Mono",monospace;color:var(--g);background:#07100b;border:1px solid var(--gd);padding:5px 6px;outline:none}
 .setbody .row{cursor:pointer}
 .setbody .row.f{color:var(--g);background:rgba(125,255,160,.06)}
+/* quick panel (swipe down from the top) and power menu (hold 5 s) */
+#panel{background:rgba(3,5,4,.97);z-index:45}
+#panel .row,#power .row{cursor:pointer;align-items:center}
+#panel .row.f,#power .row.f{color:var(--g);background:rgba(125,255,160,.06)}
+.bar{display:inline-block;width:96px;height:8px;border:1px solid var(--gf);position:relative;background:repeating-linear-gradient(90deg,transparent 0 7px,#0b1a11 7px 8px)}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:var(--g);box-shadow:0 0 6px rgba(125,255,160,.5)}
+.row.adj .bar{border-color:var(--g)}.row.adj{color:var(--amb)!important}
+#power{background:#020302;z-index:46}
+#power .warn{position:absolute;left:8px;right:8px;bottom:10px;font-size:8px;color:var(--dim);line-height:1.5}
+#ring{position:absolute;left:50%;top:50%;width:92px;height:92px;margin:-46px 0 0 -46px;z-index:58;display:none;pointer-events:none}
+#ring.on{display:block}
+#ring b{position:absolute;left:0;right:0;top:100%;margin-top:4px;text-align:center;font-weight:400;font-size:9px;letter-spacing:2px;color:var(--g);text-shadow:0 0 6px #000}
 .edit{position:absolute;left:8px;right:8px;bottom:8px;z-index:32;padding:8px;background:#020302;border:1px solid var(--red)}
 .edit label{display:block;font-size:9px;color:var(--redt);margin-bottom:4px}
 .roles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
@@ -147,6 +159,7 @@ html,body{margin:0;height:100%;background:#030504;overflow:hidden;touch-action:m
   <div class="back" id="back" role="button" aria-label="Back" hidden>&lt;</div>
 
   <div id="lockscr"><i></i></div>
+  <div id="ring" aria-hidden="true"><svg viewBox="0 0 92 92" width="92" height="92"><circle cx="46" cy="46" r="40" fill="rgba(2,3,2,.85)" stroke="#12301e" stroke-width="6"/><circle id="ringa" cx="46" cy="46" r="40" fill="none" stroke="#7dffa0" stroke-width="6" stroke-dasharray="0 252" transform="rotate(-90 46 46)"/><line x1="46" y1="0" x2="46" y2="12" stroke="#ff5a66" stroke-width="2" transform="rotate(216 46 46)"/></svg><b id="ringl">hold</b></div>
   <section class="scr" id="boot"><div id="bootlog"></div><div class="big" id="bootbig">g o a t _ o s</div></section>
 
   <section class="scr" id="home">
@@ -195,6 +208,15 @@ html,body{margin:0;height:100%;background:#030504;overflow:hidden;touch-action:m
     <form class="edit" id="edit" hidden><label id="editl" for="editin">value</label><input id="editin" autocomplete="off"><div class="dim" style="font-size:8px;margin-top:4px">enter: save · back: cancel</div></form>
   </section>
 
+  <section class="scr" id="panel">
+    <div class="ttl">q u i c k _ p a n e l</div>
+    <div class="body setbody" id="plist"></div>
+  </section>
+  <section class="scr" id="power">
+    <div class="ttl red">p o w e r</div>
+    <div class="body setbody" id="powlist"></div>
+    <div class="warn">wheel to choose · click to do it · double click to back out</div>
+  </section>
   <section class="scr" id="keys">
     <div class="ttl">k e y _ t e s t</div>
     <div class="body">

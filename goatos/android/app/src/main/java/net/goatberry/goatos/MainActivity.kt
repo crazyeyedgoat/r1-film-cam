@@ -64,6 +64,7 @@ class MainActivity : Activity() {
         setTurnScreenOn(true)
         (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).requestDismissKeyguard(this, null)
         hideSystemBars()
+        GoatAdmin.lockDown(this)
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -163,9 +164,12 @@ class MainActivity : Activity() {
     private fun poke() {
         if (locked) return
         main.removeCallbacks(dim)
-        setBrightness(-1f)
+        setBrightness(userBrightness)
         main.postDelayed(dim, dimAfterMs)
     }
+    // the brightness the user chose in the quick panel (-1 = follow the system)
+    private var userBrightness = -1f
+    fun setUserBrightness(v: Float) = main.post { userBrightness = v; if (!locked) setBrightness(v) }
     private fun setBrightness(v: Float) {
         val lp = window.attributes
         if (lp.screenBrightness != v) { lp.screenBrightness = v; window.attributes = lp }

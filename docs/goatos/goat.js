@@ -298,6 +298,7 @@ function show(id) {
   if (id === "apps") loadApps();
   if (id === "settings") drawSettings();
   if (id === "keys") drawRoles();
+  if (id === "panel") drawPanel();
   if (N && N.rawKeys) N.rawKeys(id === "keys");
   if (id === "tr") drawLangs();
 }
@@ -435,6 +436,7 @@ const SETS = [
   { k: "voice", label: "voice", toggle: ["on", "off"] },
   { k: "sounds", label: "sounds", toggle: ["on", "quiet", "off"] },
   { k: "lang", label: "my language", toggle: ["en-AU", "en-US", "en-GB"] },
+  { k: "_panel", label: "quick panel", action: () => openPanel() },
   { k: "_keys", label: "key test", action: () => show("keys") },
   { k: "_reload", label: "update ui", action: () => (N ? N.reloadUi() : location.reload()) },
   { k: "_ver", label: "version", info: () => (N ? JSON.parse(N.state()).version : "browser") },
@@ -492,6 +494,12 @@ function wheel(d) {
   else if (cur === "tr") { sfx("tick"); li = (li + d + LANGS.length) % LANGS.length; drawLangs(); toast(LANGS[li][0], 600); }
   else if (cur === "settings") { setF = step(setF, SETS.length); drawSettings(); }
   else if (cur === "claude") { sfx("tick"); $("#log").scrollTop += d * 20; }
+  else if (cur === "panel") {
+    const r = PROWS[pF];
+    if (pAdj && r.bar) setBar(r.k, ((r.k === "bri" ? pState.brightness : pState.volume) ?? .5) - d * 0.1);
+    else { pF = step(pF, PROWS.length); drawPanel(); }
+  }
+  else if (cur === "power") { powF = step(powF, POW.length); drawPower(); }
 }
 function press() {
   if (cur === "boot") return;
@@ -502,11 +510,15 @@ function press() {
   else if (cur === "apps") launchApp();
   else if (cur === "tr") { flip = !flip; drawLangs(); toast(flip ? "their turn: they speak" : "your turn: you speak english", 1200); }
   else if (cur === "settings") activateSetting();
+  else if (cur === "panel") panelAct();
+  else if (cur === "power") powerAct();
 }
 function back() {
   poke(); backing = true;
   if (!$("#edit").hidden) { backing = false; quietOnce = false; sfx("close"); $("#edit").hidden = true; $("#editin").blur(); return; }
   if (!$("#typebox").hidden) { backing = false; quietOnce = false; sfx("close"); $("#typebox").hidden = true; $("#typein").blur(); return; }
+  if (cur === "panel") { if (pAdj) { pAdj = false; drawPanel(); return; } return closePanel(); }
+  if (cur === "power") return show(powFrom);
   if (cur === "keys") show("settings");
   else if (cur === "stack") show("home");
   else if (cur !== "home" && cur !== "boot") show("stack");
@@ -532,6 +544,104 @@ function doubleClick() { if (cur === "boot") return; sfx("eject"); poke(); backi
 function tripleClick() { if (cur === "boot") return; sfx("shutter"); poke(); quietGo = true; focus = CARDS.findIndex((c) => c.id === "cam"); openCard(); }
 let quietOnce = false, quietGo = false;
 
+/* ---------- quick panel: goat_os's own pull-down (swipe down from the top) ---------- */
+let pF = 0, pAdj = false, pState = {}, panelFrom = "home";
+const PROWS = [
+  { k: "bri", label: "brightness", bar: true },
+  { k: "vol", label: "volume", bar: true },
+  { k: "snd", label: "sounds" },
+  { k: "wifi", label: "wifi" },
+  { k: "net", label: "join network" },
+  { k: "lab", label: "lab_01" },
+  { k: "bat", label: "battery" },
+  { k: "and", label: "android settings" },
+];
+function readPanel() {
+  try { pState = N ? JSON.parse(N.panel()) : { brightness: pState.brightness ?? .7, volume: pState.volume ?? .6, wifi: true, owner: false }; } catch (e) { pState = {}; }
+}
+function drawPanel() {
+  const v = (r) => {
+    if (r.k === "bri") return `<span class="bar"><i style="width:${Math.round((pState.brightness ?? .7) * 100)}%"></i></span>`;
+    if (r.k === "vol") return `<span class="bar"><i style="width:${Math.round((pState.volume ?? .6) * 100)}%"></i></span>`;
+    if (r.k === "snd") return cfg.sounds;
+    if (r.k === "wifi") return pState.wifi === false ? "off" : M.online ? "on · connected" : "on · no signal";
+    if (r.k === "net") return ">";
+    if (r.k === "lab") return labOk ? "online" : "unreachable";
+    if (r.k === "bat") return (M.charging ? "+ " : "") + M.battery + "%";
+    if (r.k === "and") return ">";
+  };
+  $("#plist").innerHTML = PROWS.map((r, i) => `<div class="row${i === pF ? " f" : ""}${i === pF && pAdj ? " adj" : ""}" data-i="${i}"><span>${r.label}</span><span class="dim">${v(r)}</span></div>`).join("");
+  $("#plist").querySelectorAll(".row").forEach((el) => {
+    el.addEventListener("click", (e) => { e.stopPropagation(); pF = +el.dataset.i; const b = el.querySelector(".bar"); if (b) { const rc = b.getBoundingClientRect(); setBar(PROWS[pF].k, (e.clientX - rc.left) / rc.width); } else panelAct(); });
+  });
+}
+function setBar(k, x) {
+  x = Math.max(0, Math.min(1, x));
+  if (k === "bri") { pState.brightness = x; if (N) N.setBrightness(x); }
+  if (k === "vol") { pState.volume = x; if (N) N.setVolume(x); }
+  sfx("tick"); drawPanel();
+}
+function panelAct() {
+  const r = PROWS[pF];
+  if (r.bar) { pAdj = !pAdj; sfx("select"); return drawPanel(); }
+  sfx("select");
+  if (r.k === "snd") { const o = ["on", "quiet", "off"]; cfg.sounds = o[(o.indexOf(cfg.sounds) + 1) % 3]; saveCfg(); sfx("select"); }
+  if (r.k === "wifi") { const on = pState.wifi === false; if (N && !N.setWifi(on)) toast("wifi switch needs device owner", 1800); readPanel(); }
+  if (r.k === "net") { if (N) N.wifiPicker(); else toast("opens the wifi picker on the G1"); }
+  if (r.k === "lab") checkLab().then(drawPanel);
+  if (r.k === "and") { if (N) N.androidSettings(); else toast("opens android settings on the G1"); }
+  drawPanel();
+}
+function openPanel() { if (cur === "panel" || cur === "boot" || locked) return; panelFrom = cur; readPanel(); pAdj = false; show("panel"); }
+function closePanel() { pAdj = false; backing = true; show(panelFrom === "panel" ? "home" : panelFrom); }
+// swipe down from the top edge opens it, swipe up closes it
+let swY = null, swX = 0;
+scr.addEventListener("touchstart", (e) => { const r = scr.getBoundingClientRect(), k = r.height / 282, y = (e.touches[0].clientY - r.top) / k; swY = y; swX = e.touches[0].clientX; }, { passive: true });
+scr.addEventListener("touchmove", (e) => {
+  if (swY === null) return; const r = scr.getBoundingClientRect(), k = r.height / 282, y = (e.touches[0].clientY - r.top) / k;
+  if (swY < 34 && y - swY > 40 && cur !== "panel") { swY = null; openPanel(); }
+  else if (cur === "panel" && swY - y > 50) { swY = null; closePanel(); }
+}, { passive: true });
+scr.addEventListener("touchend", () => { swY = null; }, { passive: true });
+
+/* ---------- power menu (hold the side button 5 s) ---------- */
+let powF = 0, powFrom = "home";
+const POW = [
+  { k: "restart", label: "restart the G1" },
+  { k: "lock", label: "lock" },
+  { k: "cancel", label: "cancel" },
+];
+function drawPower() {
+  $("#powlist").innerHTML = POW.map((r, i) => `<div class="row${i === powF ? " f" : ""}" data-i="${i}"><span>${r.label}</span><span class="dim">${i === powF ? "<" : ""}</span></div>`).join("");
+  $("#powlist").querySelectorAll(".row").forEach((el) => el.addEventListener("click", (e) => { e.stopPropagation(); powF = +el.dataset.i; powerAct(); }));
+}
+function openPower() { powFrom = cur === "power" ? "home" : cur; powF = 0; show("power"); drawPower(); }
+function powerAct() {
+  const k = POW[powF].k;
+  if (k === "cancel") { backing = true; return show(powFrom); }
+  if (k === "lock") { show(powFrom); return lockNow(); }
+  if (k === "restart") {
+    sfx("unplug"); toast("restarting...", 3000);
+    if (!N) return;
+    setTimeout(() => { if (!N.reboot()) { sfx("error"); toast("restart needs device owner (set from the pi)", 3000); } }, 700);
+  }
+}
+
+/* ---------- the hold ring: 3 s to lock, 5 s for the power menu ---------- */
+const NATIVE_HOLD = 380, LOCK_AT = 3000, POWER_AT = 5000;
+let holdFrom = 0, ringRaf = 0, armed = false;
+function ringTick() {
+  const t = performance.now() - holdFrom, f = Math.min(1, t / POWER_AT);
+  $("#ringa").setAttribute("stroke-dasharray", `${(f * 251.3).toFixed(1)} 252`);
+  $("#ringa").setAttribute("stroke", t >= LOCK_AT ? "#ff5a66" : "#7dffa0");
+  $("#ringl").textContent = t < LOCK_AT ? "hold to lock" : "let go: lock · hold: power";
+  if (t >= LOCK_AT && !armed) { armed = true; sfx("select"); }
+  if (t >= POWER_AT) { endRing(); sfx("plugIn"); openPower(); return; }
+  ringRaf = requestAnimationFrame(ringTick);
+}
+function startRing() { holdFrom = performance.now() - NATIVE_HOLD; armed = false; $("#ring").classList.add("on"); cancelAnimationFrame(ringRaf); ringRaf = requestAnimationFrame(ringTick); }
+function endRing() { cancelAnimationFrame(ringRaf); ringRaf = 0; $("#ring").classList.remove("on"); }
+
 // what the launcher calls
 window.goat = {
   input(kind, arg) {
@@ -542,9 +652,12 @@ window.goat = {
     else if (kind === "triple") tripleClick();
     else if (kind === "holdStart" && cur !== "boot") {
       if (TALK_SCREENS.includes(cur)) startTalk();
-      else { clearTimeout(lockT); lockT = setTimeout(lockNow, 420); }        // keep holding (~0.8s in all) to lock
+      else startRing();                                       // 3 s: lock on release · 5 s: power menu
     }
-    else if (kind === "holdEnd") { clearTimeout(lockT); if (talking) endTalk(); }
+    else if (kind === "holdEnd") {
+      if (talking) endTalk();
+      if (ringRaf) { const t = performance.now() - holdFrom; endRing(); if (t >= LOCK_AT) lockNow(); }
+    }
   },
   back, home() { show("home"); },
   onRawKey(code, down) { if (!down) return; lastRaw = code; keylog.unshift(code); keylog.length = Math.min(keylog.length, 8); if (cur === "keys") { $("#rawkey").textContent = code; $("#keylog").textContent = "recent: " + keylog.join(" "); } },
