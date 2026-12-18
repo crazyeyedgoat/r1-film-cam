@@ -1,4 +1,6 @@
-# goat_os boot fx (see fx.sh). Lives in /product/etc/init/.
+# goat_os boot extras. Lives in /product/etc/init/.
+
+# 1. boot fx (fx.sh): haptics in time with the animation, and the roar
 service goat_fx /system/bin/sh /product/etc/goat/fx.sh
     user root
     group root
@@ -9,7 +11,17 @@ service goat_fx /system/bin/sh /product/etc/goat/fx.sh
 on property:init.svc.bootanim=running
     start goat_fx
 
-# boot diagnosis: keep the kernel log from early boot (it times every init command) before it scrolls away
+# 2. faster boot: Rabbit's vendor files wait for its own USB devices (/dev/webusb0, hidg1, hidg2) that this
+#    Android never creates; each wait times out (10 + 5 + 5 s, twice). Placeholders make the waits pass at once.
+on init
+    mkdir /dev/webusb0 0700 root root
+    mkdir /dev/hidg1 0700 root root
+    mkdir /dev/hidg2 0700 root root
+
+# 3. boot diagnosis: let the rw-system.sh trace through to the kernel log, and keep that log before it scrolls away
+on early-init
+    write /proc/sys/kernel/printk_devkmsg on
+
 service goat_diag /system/bin/sh -c "dmesg > /data/local/tmp/goat_boot_dmesg.txt; getprop > /data/local/tmp/goat_boot_props.txt"
     user root
     group root

@@ -6,7 +6,7 @@ random.seed(7)
 LOG = open(__file__.replace("gen_fx.py", "../sequence.html")).read().split("const LOG = [", 1)[1].split("];", 1)[0]
 LOG = [l.strip().rstrip(",").strip('"') for l in LOG.strip().splitlines() if l.strip().startswith('"')]
 RATE = 26 / 0.15
-P0_END, LOOP = 14.8, 1.0
+P0_END, LOOP = 15.5, 1.0
 ev = []                                  # (seconds, ms)
 def at(t, ms): ev.append((round(t, 3), int(ms)))
 
@@ -25,15 +25,25 @@ at(6.45, 80)
 for r in range(11): at(6.55 + r * 0.045, 9)
 x = 7.1
 while x < 8.5: at(x, random.choice([18, 25, 35, 45])); x += random.uniform(0.09, 0.2)
-# 3. torus: a purr that speeds up as the core spins up
-at(8.58, 60); x, gap = 8.7, 0.16
-while x < 12.1: at(x, 16); x += gap; gap = max(0.07, gap * 0.97)
-# 4. materialise: a buzz that rises as the code falls into place
-at(12.12, 60); x = 12.35
-while x < 14.45:
-    p = (x - 12.35) / 2.1
-    at(x, 10 + 60 * p); x += 0.10 - 0.085 * p
-at(14.55, 40)
+# 3. the skull: an ominous double heartbeat, a long growl-pulse whenever it faces you, a shudder before it blows
+import math
+x = 8.75
+while x < 12.0: at(x, 40); at(x + 0.16, 22); x += 0.95
+th = lambda t: (t - 8.7) * math.pi * 1.05 - 0.6
+for k in range(0, 4):
+    tf = 8.7 + (2 * math.pi * k + 0.6) / (math.pi * 1.05)          # every time it turns to face you
+    if 8.8 < tf < 12.0: at(tf, 90)
+x = 12.05
+while x < 12.38: at(x, 15); x += 0.04
+# 4. explosion, then the funnel: a whirl that tightens as the shards spiral down and land
+at(12.4, 200)
+x = 12.62
+while x < 13.1: at(x, random.choice([10, 15, 25])); x += random.uniform(0.03, 0.09)
+x = 13.1
+while x < 15.05:
+    p = (x - 13.1) / 1.95
+    at(x, 10 + 32 * p); x += 0.12 - 0.08 * p
+at(15.12, 90)
 intro = sorted(ev)
 
 # part2 (from the frame the eyes open): jolt, RUUU rattle, AHHH rumble, trail-off
@@ -59,7 +69,7 @@ play() {{  # play <start-cs> <table on stdin>
 T0=$(( $(now) + LAG ))
 # warm up goat_os's player as soon as Android's activity manager is up, so the roar isn't late
 ( until service check activity 2>/dev/null | grep -q found; do sleep 0.5; done
-  am broadcast --user 0 -a net.goatberry.goatos.FX_PREPARE -n net.goatberry.goatos/.BootFx >/dev/null 2>&1 ) &
+  am broadcast --user 0 -f 0x12000020 -a net.goatberry.goatos.FX_PREPARE -n net.goatberry.goatos/.BootFx >/dev/null 2>&1 ) &
 
 play $T0 <<'EOT'
 {table(intro)}
@@ -79,7 +89,7 @@ P2=$(( P1 + k * {int(LOOP * 100)} ))
 
 # part2: the eyes open on this frame
 wait_until $P2
-am broadcast --user 0 -a net.goatberry.goatos.FX_ROAR -n net.goatberry.goatos/.BootFx >/dev/null 2>&1 &
+am broadcast --user 0 -f 0x12000020 -a net.goatberry.goatos.FX_ROAR -n net.goatberry.goatos/.BootFx >/dev/null 2>&1 &
 play $P2 <<'EOT'
 {table(roar)}
 EOT

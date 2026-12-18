@@ -44,6 +44,18 @@ CMD
 } > .cmds
 $DBG -w -f .cmds "$OUT" 2>&1 | grep -v -e '^debugfs' -e 'File not found by ext2_lookup' -e '^$' || true
 
+# boot-time trace of TrebleDroid's rw-system.sh (43 s on the G1): every line it runs goes to the kernel log
+if [ "${TRACE_RW:-1}" = 1 ]; then
+  $DBG -R "dump /system/bin/rw-system.sh .rw.orig" "$OUT" 2>/dev/null
+  $DBG -R "ea_get -f .rwctx /system/bin/rw-system.sh security.selinux" "$OUT" 2>/dev/null
+  st=$($DBG -R "stat /system/bin/rw-system.sh" "$OUT" 2>/dev/null)
+  mode=$(echo "$st" | grep -o 'Mode: *[0-7]*' | grep -o '[0-7]*$'); uid=$(echo "$st" | grep -o 'User: *[0-9]*' | grep -o '[0-9]*$'); gid=$(echo "$st" | grep -o 'Group: *[0-9]*' | grep -o '[0-9]*$')
+  awk 'NR==1{print; print "exec 2>/dev/kmsg; set -x   # goat_os: boot-time trace"; next} 1' .rw.orig > .rw.new
+  printf 'rm /system/bin/rw-system.sh\nwrite .rw.new /system/bin/rw-system.sh\nsif /system/bin/rw-system.sh mode 0100%s\nsif /system/bin/rw-system.sh uid %s\nsif /system/bin/rw-system.sh gid %s\nea_set -f .rwctx /system/bin/rw-system.sh security.selinux\n' "$mode" "$uid" "$gid" > .rwcmds
+  $DBG -w -f .rwcmds "$OUT" >/dev/null 2>&1
+  echo "  rw-system.sh traced (mode $mode, uid $uid, gid $gid, label $(tr -d '\0' < .rwctx))"
+fi
+
 echo "[4/5] checking"
 $FSCK -fn "$OUT" >/dev/null 2>&1 && echo "  filesystem clean" || { echo "  filesystem check failed"; exit 1; }
 for f in media/bootanimation.zip etc/goat/fx.sh etc/init/goat_buzz.rc etc/permissions/goat_device_admin.xml; do

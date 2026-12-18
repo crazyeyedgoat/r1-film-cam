@@ -544,6 +544,222 @@ window.drawP0 = function (t) {
 // part2: eyes, beams, roar, handoff (the old 6.9 .. 9.6 window)
 window.drawP2 = function (u) { draw(6.9 + u); };
 // the bootloader's still: a frozen boot log, with a gap where the bootloader prints its own warning
+
+/* ===================== v3: the skull ===================== */
+// a goat skull built from signed distance fields, ray-marched into ascii
+const SK = { cols: 53, rows: 40, cw: 9, ch: 15, ox: 1, oy: 30 };
+const sdSph = (x, y, z, cx, cy, cz, r) => Math.hypot(x - cx, y - cy, z - cz) - r;
+const sdEll = (x, y, z, cx, cy, cz, rx, ry, rz) => { const k0 = Math.hypot((x - cx) / rx, (y - cy) / ry, (z - cz) / rz), k1 = Math.hypot((x - cx) / (rx * rx), (y - cy) / (ry * ry), (z - cz) / (rz * rz)); return k0 * (k0 - 1) / (k1 || 1e-6); };
+const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
+const HORN = [];
+for (let i = 0; i <= 18; i++) {                       // a curling ram horn: up, back, out, round
+  const u = i / 18, ang = u * 4.2;
+  HORN.push([0.28 + 0.38 * Math.sin(ang * 0.55) + u * 0.25, 0.62 + 0.55 * Math.sin(ang) * (1 - u * 0.35), -0.05 - 0.55 * (1 - Math.cos(ang)) * 0.5, 0.15 * (1 - u * 0.75) + 0.03]);
+}
+function sdCap(x, y, z, a, b, r) { const pax = x - a[0], pay = y - a[1], paz = z - a[2], bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2]; const h = Math.max(0, Math.min(1, (pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz))); return Math.hypot(pax - bax * h, pay - bay * h, paz - baz * h) - r; }
+function skullSDF(x, y, z) {
+  const ax = Math.abs(x);
+  let d = sdEll(x, y, z, 0, 0.38, -0.08, 0.56, 0.52, 0.58);                       // cranium: round dome
+  d = smin(d, sdEll(x, y, z, 0, -0.5, 0.2, 0.22, 0.58, 0.24), 0.22);              // long, narrow goat snout
+  d = smin(d, sdEll(ax, y, z, 0.3, 0.02, 0.18, 0.2, 0.17, 0.26), 0.16);           // cheekbones flaring out
+  d = Math.max(d, -sdEll(ax, y, z, 0.25, 0.1, 0.42, 0.15, 0.14, 0.3));            // deep eye sockets
+  d = Math.max(d, -sdEll(x, y, z, 0, -0.52, 0.43, 0.09, 0.2, 0.14));              // nasal cavity
+  d = Math.max(d, -sdEll(ax, y, z, 0.42, 0.3, 0.05, 0.12, 0.14, 0.2));            // temple hollows
+  d = Math.max(d, -(Math.abs(x - 0.1 + y * 0.2) - 0.01) - (y < 0.35 || y > 0.85 || z < 0.1 ? 1 : 0));   // crack across the dome
+  let h = 9; for (let i = 0; i < HORN.length - 1; i++) { const a = HORN[i], b = HORN[i + 1]; h = Math.min(h, sdCap(ax, y, z, a, b, a[3])); }
+  return Math.min(d, h);
+}
+const RAMP = " .,:;-=+*%#@";
+function skullGrid(theta, tilt) {
+  const { cols, rows } = SK, out = [];
+  const cT = Math.cos(theta), sT = Math.sin(theta), cX = Math.cos(tilt), sX = Math.sin(tilt);
+  const L = [-0.45, 0.55, 0.7], ln = Math.hypot(...L);
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const u = (c - cols / 2 + 0.5) / (cols / 2) * 1.25, v = -(r - rows / 2 + 0.5) / (rows / 2) * 1.62;
+    let ox = u, oy = v, oz = 3, dx = 0, dy = 0, dz = -1;
+    // rotate the ray into skull space (spin round Y, then a slight forward tilt)
+    const rot = (x, y, z) => { const y1 = y * cX - z * sX, z1 = y * sX + z * cX; return [x * cT + z1 * sT, y1, -x * sT + z1 * cT]; };
+    [ox, oy, oz] = rot(ox, oy, oz); [dx, dy, dz] = rot(dx, dy, dz);
+    let t = 1.2, hit = false;
+    for (let i = 0; i < 48; i++) { const d = skullSDF(ox + dx * t, oy + dy * t, oz + dz * t); if (d < 0.004) { hit = true; break; } t += d * 0.9; if (t > 5) break; }
+    if (!hit) continue;
+    const px = ox + dx * t, py = oy + dy * t, pz = oz + dz * t, e = 0.003;
+    let nx = skullSDF(px + e, py, pz) - skullSDF(px - e, py, pz), ny = skullSDF(px, py + e, pz) - skullSDF(px, py - e, pz), nz = skullSDF(px, py, pz + e) - skullSDF(px, py, pz - e);
+    const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    const lw = rot(L[0] / ln, L[1] / ln, L[2] / ln);   // light fixed to the viewer
+    const dif = Math.max(0, nx * lw[0] + ny * lw[1] + nz * lw[2]);
+    const rim = Math.pow(1 - Math.abs(nx * dx + ny * dy + nz * dz), 3);
+    const lum = Math.min(0.999, 0.08 + dif * 0.85 + rim * 0.25);
+    const ax = Math.abs(px);
+    const inSocket = ((ax - 0.25) / 0.17) ** 2 + ((py - 0.1) / 0.16) ** 2 + ((pz - 0.42) / 0.32) ** 2 < 1.05;
+    const inNose = (px / 0.11) ** 2 + ((py + 0.52) / 0.22) ** 2 + ((pz - 0.43) / 0.16) ** 2 < 1.05;
+    if (inSocket) {                                         // a hole, with an ember burning at the back
+      const ember = Math.hypot(ax - 0.25, py - 0.1) < 0.06;
+      if (ember) out.push({ c, r, ch: "@", lum: 1, kind: 2 });
+      continue;
+    }
+    if (inNose) continue;
+    const horn = py > 0.55 && ax > 0.28;
+    let ch = RAMP[1 + Math.floor(lum * (RAMP.length - 1))] || "@";
+    if (py < -0.88 && py > -1.02 && pz > 0.1) ch = c % 2 ? "W" : "V";       // teeth
+    out.push({ c, r, ch, lum, kind: horn ? 1 : 0 });
+  }
+  return out;
+}
+const SK_A = 8.7, SK_B = 12.4, EX_B = 13.1, FN_B = 15.1;   // skull in, explode, funnel, built
+const skAngle = (t) => (t - SK_A) * Math.PI * 1.05 - 0.6;
+function skullColour(g, a, glow) {
+  if (g.kind === 2) return `rgba(255,${40 + 40 * glow},${50 + 20 * glow},${a})`;
+  if (g.kind === 1) return `rgba(${150 + 60 * g.lum},${170 + 60 * g.lum},${140 + 40 * g.lum},${a})`;
+  return `rgba(${70 + 120 * g.lum},${150 + 105 * g.lum},${100 + 80 * g.lum},${a})`;
+}
+function drawSkull(t) {
+  const k = clamp((t - SK_A) / 0.45);
+  if (k <= 0 || t >= SK_B) return;
+  const th = skAngle(t), g = skullGrid(th, 0.18 + 0.06 * Math.sin(t * 1.7));
+  const facing = Math.max(0, Math.cos(th));
+  cx.font = "bold 15px monospace"; cx.textBaseline = "top";
+  const jit = (t > SK_B - 0.35) ? (hash(3, Math.floor(t * 40)) - 0.5) * 10 * (t - SK_B + 0.35) / 0.35 : 0;   // shudders before it blows
+  for (const q of g) {
+    const x = SK.ox + q.c * SK.cw + jit, y = SK.oy + q.r * SK.ch;
+    if (hash(q.c * 7 + q.r, Math.floor(t * 24)) < 0.02) continue;          // dropped pixels
+    cx.fillStyle = `rgba(255,40,60,${0.25 * k})`; cx.fillText(q.ch, x - 2, y);
+    cx.fillStyle = skullColour(q, k, facing); cx.fillText(q.ch, x, y);
+  }
+  // the sockets burn when it faces you
+  if (facing > 0.2) {
+    cx.save(); cx.globalCompositeOperation = "lighter";
+    for (const sx of [-1, 1]) {
+      const ex = 240 + sx * 0.27 / 1.25 * (SK.cols / 2) * SK.cw * Math.cos(th) , ey = SK.oy + (SK.rows / 2 - 0.1 / 1.62 * (SK.rows / 2)) * SK.ch;
+      const gg = cx.createRadialGradient(ex, ey, 1, ex, ey, 46); gg.addColorStop(0, `rgba(255,60,70,${0.55 * facing * k})`); gg.addColorStop(1, "rgba(0,0,0,0)");
+      cx.fillStyle = gg; cx.fillRect(ex - 46, ey - 46, 92, 92);
+    }
+    cx.restore();
+  }
+  cx.font = "13px monospace"; cx.fillStyle = `rgba(255,90,102,${0.85 * k})`;
+  const msg = ["// unknown entity in cortex", "// it is looking at you", "// containment failing"][Math.min(2, Math.floor((t - SK_A) / 1.25))];
+  cx.fillText(msg, 240 - msg.length * 3.9, 600);
+}
+// explosion + funnel: every ascii shard of the skull flies apart, then spirals down into Scrapwire's pixels
+let SHARDS = null;
+function buildShards() {
+  if (SHARDS || !spriteReady) return;
+  const g = skullGrid(skAngle(SK_B), 0.18 + 0.06 * Math.sin(SK_B * 1.7));
+  const R = rng(99), order = px48.map((p, i) => i).sort(() => R() - 0.5);
+  SHARDS = px48.map((p, i) => {
+    const src = g[order[i] % g.length];
+    const x0 = SK.ox + src.c * SK.cw, y0 = SK.oy + src.r * SK.ch;
+    const ang = Math.atan2(y0 - 330, x0 - 240) + (R() - 0.5) * 0.9, sp = 140 + R() * 330;
+    return { p, ch: src.ch, kind: src.kind, lum: src.lum, x0, y0, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 60, spin: R(),
+             land: EX_B + 0.35 + (p.y / 48) * 1.25 + R() * 0.3 };
+  });
+}
+function drawBurst(t) {
+  if (t < SK_B || !spriteReady) return;
+  buildShards();
+  cx.font = "bold 14px monospace"; cx.textBaseline = "top";
+  const C = [240, 330];
+  for (const s of SHARDS) {
+    const tx = SX + s.p.x * CELL, ty = SY + s.p.y * CELL;
+    let x, y;
+    if (t < EX_B) {                                                    // blown outward, dragged by the air
+      const e = t - SK_B, f = (1 - Math.exp(-4 * e)) / 4;
+      x = s.x0 + s.vx * f; y = s.y0 + s.vy * f + 120 * e * e;
+    } else {
+      const ex = s.x0 + s.vx * (1 - Math.exp(-4 * (EX_B - SK_B))) / 4, ey = s.y0 + s.vy * (1 - Math.exp(-4 * (EX_B - SK_B))) / 4 + 120 * (EX_B - SK_B) ** 2;
+      const f = clamp((t - EX_B) / (s.land - EX_B)), e = ease(f);
+      if (f >= 1) {                                                    // landed: a solid pixel
+        const dt = t - s.land, fl = clamp(1 - dt / 0.2);
+        cx.fillStyle = `rgb(${Math.round(s.p.r + (200 - s.p.r) * fl * 0.7)},${Math.round(s.p.g + (255 - s.p.g) * fl * 0.7)},${Math.round(s.p.b + (215 - s.p.b) * fl * 0.7)})`;
+        const er = s.p.eye ? 0.12 : 1; if (s.p.eye) cx.fillStyle = `rgb(${20 + s.p.r * 0.1},${26 + s.p.g * 0.1},${22 + s.p.b * 0.1})`;
+        cx.fillRect(tx, ty, CELL, CELL); continue;
+      }
+      // spiral down the funnel: polar around the funnel axis, sweeping round as it closes in
+      const r0 = Math.hypot(ex - C[0], ey - C[1]), a0 = Math.atan2(ey - C[1], ex - C[0]);
+      const r1 = Math.hypot(tx - C[0], ty - C[1]), a1 = Math.atan2(ty - C[1], tx - C[0]) + Math.PI * 2 * (1 + s.spin);
+      const rr = r0 + (r1 - r0) * e, aa = a0 + (a1 - a0) * e;
+      x = C[0] + Math.cos(aa) * rr; y = C[1] + Math.sin(aa) * rr * 0.75 + (ty - C[1]) * 0.25 * e;
+    }
+    const a = t < EX_B ? 1 : 0.9;
+    cx.fillStyle = skullColour(s, a, 1);
+    cx.fillText(hash(s.p.x * 3 + s.p.y, Math.floor(t * 18)) < 0.3 ? GLY[(s.p.x + Math.floor(t * 20)) % GLY.length] : s.ch, x, y);
+  }
+  // the blast flash and shock ring
+  if (t < SK_B + 0.35) {
+    const e = (t - SK_B) / 0.35;
+    cx.save(); cx.globalCompositeOperation = "lighter";
+    cx.strokeStyle = `rgba(200,255,215,${0.8 * (1 - e)})`; cx.lineWidth = 6 * (1 - e) + 1;
+    cx.beginPath(); cx.ellipse(240, 330, 40 + 420 * e, 30 + 330 * e, 0, 0, Math.PI * 2); cx.stroke();
+    cx.fillStyle = `rgba(255,80,90,${0.35 * (1 - e)})`; cx.fillRect(0, 0, W, H);
+    cx.restore();
+  }
+}
+window.drawP0v3 = function (t) {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+  const shake = t > SK_B && t < SK_B + 0.5 ? (1 - (t - SK_B) / 0.5) * 14 : 0;
+  if (shake) cx.setTransform(1, 0, 0, 1, (hash(1, Math.floor(t * 60)) - 0.5) * shake, (hash(2, Math.floor(t * 60)) - 0.5) * shake);
+  const rainAmt = t < 6.5 ? 0.25 + t * 0.06 : t < SK_B ? 0.5 : t < FN_B ? 0.8 : 0.6;
+  rain(t, rainAmt, t > EX_B ? 2 : 1, 0.35);
+  codeLong(t);
+  if (t > 6.3 && t < 9.2) asciiBurn(t - 3.8);
+  drawSkull(t);
+  drawBurst(t);
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  const gl = (t > 6.45 && t < 6.9) ? 0.8 : (t > 8.6 && t < 8.85) ? 0.6 : (t > SK_B - 0.1 && t < SK_B + 0.4) ? 1 : hash(0, Math.floor(t * 8)) < 0.06 ? 0.3 : 0;
+  glitchSlices(t, gl);
+  grime(t);
+};
+const P0V3_END = 15.5;
+
+
+// v3 bootloader still: key art. Scrapwire's face edge to edge, eyes lit, the bootloader's warning boxed in a censor bar
+window.drawLogoV3 = function () {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  const bg = cx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#020604"); bg.addColorStop(0.55, "#04100a"); bg.addColorStop(1, "#010302");
+  cx.fillStyle = bg; cx.fillRect(0, 0, W, H);
+  // katakana columns, dim, down both edges
+  cx.font = "14px monospace"; cx.textBaseline = "top";
+  for (let c = 0; c < 6; c++) for (let r = 0; r < 44; r++) {
+    const x = c < 3 ? 6 + c * 16 : W - 54 + (c - 3) * 16;
+    cx.fillStyle = `rgba(60,200,110,${0.08 + 0.18 * hash(c, r)})`; cx.fillText(GLY[Math.floor(hash(c * 31, r) * GLY.length)], x, r * 15);
+  }
+  const S = 11, ox = (W - 48 * S) / 2, oy = -34;
+  const plot = (dx, dy, tint) => { for (const p of px48) { cx.fillStyle = tint || `rgb(${p.r},${p.g},${p.b})`; cx.fillRect(ox + p.x * S + dx, oy + p.y * S + dy, S, S); } };
+  cx.globalAlpha = 0.35; plot(-6, 0, "rgb(255,40,60)"); plot(6, 0, "rgb(40,230,255)"); cx.globalAlpha = 1;
+  plot(0, 0);
+  // pixel gaps, like a big low-res panel
+  cx.fillStyle = "rgba(0,0,0,0.35)"; for (let x = ox; x < ox + 48 * S; x += S) cx.fillRect(x, 0, 1, H); for (let y = oy; y < oy + 48 * S; y += S) cx.fillRect(0, y, W, 1);
+  // eyes lit
+  cx.save(); cx.globalCompositeOperation = "lighter";
+  for (const e of eyeCentres()) {
+    const ex = ox + (e.x - SX) / CELL * S, ey = oy + (e.y - SY) / CELL * S;
+    const g = cx.createRadialGradient(ex, ey, 2, ex, ey, 120); g.addColorStop(0, `rgba(255,255,255,0.9)`); g.addColorStop(0.15, `rgba(${e.col},0.75)`); g.addColorStop(1, "rgba(0,0,0,0)");
+    cx.fillStyle = g; cx.fillRect(ex - 120, ey - 120, 240, 240);
+  }
+  cx.restore();
+  // the censor bar the bootloader writes its warning into (its text lands at about y 323..385)
+  cx.fillStyle = "rgba(0,0,0,0.92)"; cx.fillRect(0, 300, W, 98);
+  cx.fillStyle = "#7dffa0"; cx.fillRect(0, 300, W, 2); cx.fillRect(0, 396, W, 2);
+  for (let x = 0; x < W; x += 24) { cx.fillStyle = "#d11a2a"; cx.beginPath(); cx.moveTo(x, 398); cx.lineTo(x + 12, 398); cx.lineTo(x + 4, 408); cx.lineTo(x - 8, 408); cx.fill(); }
+  cx.font = "bold 11px monospace"; cx.fillStyle = "#7dffa0"; cx.fillText("LK://WARN  >>", 6, 305);
+  cx.save(); cx.translate(418, 330); cx.rotate(-0.12);
+  cx.strokeStyle = "#ff3344"; cx.lineWidth = 2; cx.strokeRect(-48, -13, 96, 26);
+  cx.font = "bold 15px monospace"; cx.fillStyle = "#ff3344"; cx.fillText("IGNORED", -33, -8); cx.restore();
+  // title
+  cx.font = "bold 40px monospace"; cx.textBaseline = "top";
+  const title = "GOAT_OS", tx = (W - title.length * 24) / 2, ty = 536;
+  cx.fillStyle = "rgba(255,40,60,0.7)"; cx.fillText(title, tx - 3, ty); cx.fillStyle = "rgba(40,230,255,0.6)"; cx.fillText(title, tx + 3, ty);
+  cx.fillStyle = "#eafff0"; cx.fillText(title, tx, ty);
+  cx.fillStyle = "#000"; for (const [y, h] of [[551, 2], [560, 1], [570, 3]]) cx.fillRect(tx - 6, y, title.length * 24 + 12, h);   // torn lines through it
+  cx.font = "12px monospace"; cx.fillStyle = "#7dffa0"; cx.fillText("scrapwire runtime // waking the beast", 106, 590);
+  cx.fillStyle = "#ff5a66"; cx.fillText("no leash. no limiter. no warranty.", 118, 608);
+  // scanlines + speckle + vignette
+  cx.fillStyle = "rgba(0,0,0,0.3)"; for (let y = 0; y < H; y += 3) cx.fillRect(0, y, W, 1);
+  const R = rng(5); for (let i = 0; i < 900; i++) { cx.fillStyle = R() < 0.5 ? "rgba(255,255,255,0.05)" : "rgba(0,0,0,0.4)"; cx.fillRect(R() * W, R() * H, 2, 2); }
+  const v = cx.createRadialGradient(W / 2, H / 2, 200, W / 2, H / 2, 440); v.addColorStop(0, "rgba(0,0,0,0)"); v.addColorStop(1, "rgba(0,0,0,0.7)"); cx.fillStyle = v; cx.fillRect(0, 0, W, H);
+};
+
 window.drawLogo = function () {
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
   cx.font = "14px monospace"; cx.textBaseline = "top";
