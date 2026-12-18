@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>film_cam: install on r1</title>
+<link rel="icon" href="icon.png">
+<style>
+@font-face { font-family: "STM"; src: url("fonts/share-tech-mono.woff2") format("woff2"); }
+:root { --g:#7dffa0; --gd:#3fa868; --gt:#8fd9a4; --red:#d11a2a; }
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; background: #040605; color: var(--gt);
+  font: 15px/1.6 "STM", ui-monospace, monospace; letter-spacing: .5px; }
+main { max-width: 760px; margin: 0 auto; padding: 40px 20px 60px; display: flex; flex-wrap: wrap; gap: 32px; }
+.col { flex: 1 1 320px; min-width: 0; }
+h1 { margin: 0 0 4px; color: var(--g); font-weight: 400; font-size: 26px; letter-spacing: 6px; text-shadow: 0 0 10px rgba(125,255,160,.4); }
+p { margin: 0 0 16px; }
+label { display: block; margin: 18px 0 6px; color: var(--g); letter-spacing: 2px; font-size: 13px; }
+input { width: 100%; padding: 10px 12px; background: #07100b; color: var(--g); border: 1px solid #1f5a3a;
+  font: inherit; border-radius: 2px; }
+input:focus { outline: 2px solid var(--g); outline-offset: 1px; }
+.hint { font-size: 13px; color: #6fae86; margin-top: 6px; }
+button { margin-top: 22px; padding: 12px 18px; background: transparent; color: #ff5a66; border: 1px solid var(--red);
+  font: inherit; letter-spacing: 2px; cursor: pointer; box-shadow: 0 0 10px rgba(209,26,42,.35); }
+button:hover { background: rgba(209,26,42,.15); }
+#qr { background: #e8ffe9; padding: 16px; display: inline-block; min-height: 40px; }
+#qr:empty { display: none; }
+#qr img, #qr svg { display: block; width: 280px; height: 280px; }
+ol { padding-left: 20px; margin: 0; }
+li { margin-bottom: 8px; }
+.warn { color: #ff6b77; font-size: 13px; }
+code { color: var(--g); }
+</style>
+</head>
+<body>
+<main>
+  <div class="col">
+    <h1>film_cam</h1>
+    <p>Install the camera on your r1. Everything on this page stays in your browser: nothing is sent anywhere.</p>
+    <form id="f">
+      <label for="lab">film lab address</label>
+      <input id="lab" type="url" placeholder="https://filmlab.example.com" required autocomplete="off">
+      <div class="hint">The Pi's https address from your tunnel. A plain http:// address won't work from the r1 app.</div>
+      <label for="token">upload token</label>
+      <input id="token" type="password" placeholder="FILMLAB_TOKEN from the Pi's .env" autocomplete="off">
+      <div class="hint">Leave empty only if the lab has no token set.</div>
+      <button type="submit">[ make qr code ]</button>
+    </form>
+  </div>
+  <div class="col">
+    <div id="qr"></div>
+    <ol id="steps" hidden>
+      <li>On the r1, open the camera and point it at this code.</li>
+      <li>Confirm to add the <code>film_cam</code> creation.</li>
+      <li>Open it from the card stack. Hold the side button to load film.</li>
+    </ol>
+    <p class="warn" id="warn" hidden>This code contains your upload token. Don't share a screenshot of it.</p>
+  </div>
+</main>
+<script src="lib/qrcode.js"></script>
+<script>
+document.getElementById("f").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const lab = document.getElementById("lab").value.trim().replace(/\/+$/, "");
+  const token = document.getElementById("token").value.trim();
+  const app = new URL("./", location.href);
+  app.searchParams.set("lab", lab);
+  if (token) app.searchParams.set("token", token);
+  const data = JSON.stringify({
+    title: "film_cam",
+    url: app.toString(),
+    description: "24 shots, no previews. developed by the lab.",
+    iconUrl: new URL("icon.png", location.href).toString(),
+    themeColor: "#040605",
+  });
+  const qr = qrcode(0, "M");
+  qr.addData(data);
+  qr.make();
+  document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  document.getElementById("steps").hidden = false;
+  document.getElementById("warn").hidden = !token;
+});
+</script>
+</body>
+</html>

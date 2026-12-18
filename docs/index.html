@@ -2,21 +2,76 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=240, initial-scale=1">
+<meta name="viewport" content="width=240, height=282, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#040605">
 <title>film_cam</title>
-<style>
-html,body{margin:0;width:240px;height:282px;background:#040605;color:#7dffa0;font:11px/1.6 "Share Tech Mono",ui-monospace,monospace;letter-spacing:2px}
-main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px}
-h1{margin:0;font-size:18px;letter-spacing:5px;font-weight:400;text-shadow:0 0 8px rgba(125,255,160,.45)}
-p{margin:0;color:#3fa868}
-b{color:#d11a2a;font-weight:400}
-</style>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<main>
-<h1>film_cam</h1>
-<p>r1 app coming soon</p>
-<p><b>&#9632;</b> standby</p>
-</main>
+<div id="app">
+
+  <!-- viewfinder -->
+  <section class="screen" id="view">
+    <video id="video" playsinline muted autoplay></video>
+    <div id="novideo"><span>camera offline<br><br>side button retries</span></div>
+    <div class="hud">
+      <span id="net">&#9646;&#9646;&#9647;</span><span id="mp">2mp</span><span id="flash">flash:auto</span>
+      <span class="rec" id="rec">&#9632; rec</span>
+    </div>
+    <div id="zoom"></div>
+    <div id="focus" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div id="optic">optic: cybershot</div>
+    <div id="stamp" class="lcd"></div>
+    <div class="bar">
+      <span class="label">exp remaining<br><span class="q" id="queue"></span></span>
+      <span class="lcd glow" id="left">24</span>
+    </div>
+  </section>
+
+  <!-- load film -->
+  <section class="screen" id="menu">
+    <div class="head"><span>l o a d _ f i l m</span><span id="pos">01/10</span></div>
+    <div id="list"><div id="listInner"></div></div>
+    <div class="foot"><span>wheel: select</span><span>btn: load 24</span></div>
+  </section>
+
+  <!-- after each shot -->
+  <section class="screen" id="exposed">
+    <div class="center">
+      <div class="dim" id="frameTxt">frame_01 // exposed</div>
+      <div class="lcd big" id="leftBig">23</div>
+      <div class="dim" style="color:#a9e9bd;letter-spacing:4px">exp left</div>
+      <div id="ticks"></div>
+      <div class="red">no preview. develop at lab.</div>
+    </div>
+  </section>
+
+  <!-- roll full -->
+  <section class="screen" id="full">
+    <div class="center">
+      <div class="glow" style="font-size:13px;letter-spacing:4px">roll_complete</div>
+      <div class="dim" id="upTxt">uplink &gt;&gt; lab</div>
+      <div class="prog"><i id="upBar" style="width:0%"></i></div>
+      <div class="dim" style="font-size:9px;line-height:1.6">prints drop on<br>1-hour photo when done</div>
+      <div class="btn">[ press ] load new roll</div>
+    </div>
+  </section>
+
+  <!-- not linked to a lab yet -->
+  <section class="screen" id="setup">
+    <div class="center">
+      <div class="glow" style="font-size:13px;letter-spacing:4px">no lab linked</div>
+      <div class="dim" style="font-size:9px;line-height:1.6">open install.html on<br>your computer and scan<br>the qr code with this r1</div>
+      <div class="red">shots stay on the r1<br>until a lab is linked</div>
+      <div class="btn">[ press ] shoot anyway</div>
+    </div>
+  </section>
+
+  <div id="blink"></div>
+  <div id="toast"></div>
+  <div id="grime" aria-hidden="true"></div>
+</div>
+<script src="app.js"></script>
 </body>
 </html>

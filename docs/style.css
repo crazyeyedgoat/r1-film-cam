@@ -1,0 +1,110 @@
+/* film_cam: terminal green, blood red, grime. Sized for the r1's 240x282 screen. */
+@font-face { font-family: "STM"; src: url("fonts/share-tech-mono.woff2") format("woff2"); font-display: block; }
+@font-face { font-family: "VT"; src: url("fonts/vt323.woff2") format("woff2"); font-display: block; }
+
+:root {
+  --g: #7dffa0; --gd: #3fa868; --gf: #1f5a3a; --gt: #5fc082;
+  --red: #d11a2a; --redt: #ff4a57; --bg: #040605; --stamp: #e07a2a;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; width: 240px; height: 282px; overflow: hidden; background: var(--bg);
+  color: var(--g); font: 11px/1.4 "STM", ui-monospace, monospace; letter-spacing: 2px;
+  -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.lcd { font-family: "VT", monospace; letter-spacing: 1px; }
+.glow { text-shadow: 0 0 8px rgba(125,255,160,.5); }
+
+#app { position: relative; width: 240px; height: 282px; overflow: hidden; }
+.screen { position: absolute; inset: 0; display: none; }
+.screen.on { display: block; }
+
+/* grime, dither, scanlines, vignette: one static layer over everything */
+#grime { position: absolute; inset: 0; pointer-events: none; z-index: 50;
+  background:
+    repeating-conic-gradient(rgba(0,0,0,.22) 0 25%, transparent 0 50%) 0 0 / 2px 2px,
+    repeating-linear-gradient(0deg, rgba(255,255,255,.04) 0 1px, transparent 1px 3px),
+    radial-gradient(circle at 18% 72%, rgba(92,70,44,.35) 0 2px, transparent 3px),
+    radial-gradient(circle at 64% 30%, rgba(92,70,44,.3) 0 1.5px, transparent 3px),
+    radial-gradient(circle at 86% 86%, rgba(92,70,44,.35) 0 3px, transparent 5px),
+    radial-gradient(ellipse at 100% 100%, rgba(70,48,24,.35), transparent 40%),
+    linear-gradient(112deg, transparent 58%, rgba(255,255,255,.05) 58.5%, transparent 59.5%);
+  box-shadow: inset 0 0 40px 10px rgba(0,0,0,.75);
+}
+
+/* ---------- viewfinder ---------- */
+#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  transform-origin: 50% 50%; background: #0b1412; }
+#novideo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  text-align: center; padding: 20px; color: var(--gt); font-size: 10px; background: radial-gradient(circle at 50% 40%, #0a1510, #020302 70%); }
+#novideo.on { display: flex; }
+.hud { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px;
+  padding: 7px 10px; font-size: 10px; letter-spacing: 1px; white-space: nowrap;
+  background: rgba(0,0,0,.85); border-bottom: 1px solid #16301f; z-index: 5; }
+.hud .rec { margin-left: auto; color: #ff3344; }
+.hud .rec.off { color: #5a2a2e; }
+#focus { position: absolute; left: 82px; top: 100px; width: 76px; height: 62px; z-index: 4; }
+#focus i { position: absolute; width: 12px; height: 12px; border: 0 solid var(--g); }
+#focus i:nth-child(1) { left: 0; top: 0; border-left-width: 2px; border-top-width: 2px; }
+#focus i:nth-child(2) { right: 0; top: 0; border-right-width: 2px; border-top-width: 2px; }
+#focus i:nth-child(3) { left: 0; bottom: 0; border-left-width: 2px; border-bottom-width: 2px; }
+#focus i:nth-child(4) { right: 0; bottom: 0; border-right-width: 2px; border-bottom-width: 2px; }
+#zoom { position: absolute; right: 10px; top: 34px; font-size: 9px; z-index: 5; text-shadow: 0 0 4px #000; }
+#optic { position: absolute; left: 10px; bottom: 64px; font-size: 9px; color: #6fd893; z-index: 5; white-space: nowrap; text-shadow: 0 0 4px #000; }
+#stamp { position: absolute; right: 10px; bottom: 44px; font-size: 18px; color: var(--stamp); z-index: 5;
+  text-shadow: 0 0 5px rgba(224,122,42,.6); }
+.bar { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; display: flex; align-items: center;
+  justify-content: space-between; padding: 0 10px; background: #020302; border-top: 1px solid #16301f; z-index: 5; }
+.bar .label { font-size: 9px; color: #6fd893; letter-spacing: 2px; line-height: 1.3; }
+.bar .label .q { color: var(--redt); }
+#left { font-size: 36px; line-height: 1; }
+
+/* ---------- menu (load film) ---------- */
+#menu { background: linear-gradient(#06100b, #020403); }
+.head { display: flex; justify-content: space-between; padding: 8px 10px; font-size: 11px; letter-spacing: 4px;
+  border-bottom: 1px solid var(--gf); }
+.head span:last-child { color: var(--gd); letter-spacing: 1px; }
+#list { position: absolute; left: 0; right: 0; top: 34px; bottom: 28px; overflow: hidden; padding: 4px 8px; }
+#listInner { transition: transform .15s ease-out; }
+.row { height: 36px; padding: 0 10px 0 30px; border-bottom: 1px solid #13281b; display: flex; flex-direction: column; justify-content: center; }
+.row b { font-weight: 400; font-size: 11px; color: var(--gt); letter-spacing: 3px; }
+.row small { font-size: 9px; color: var(--gd); }
+.row.sel { padding-left: 10px; background: rgba(209,26,42,.14); border: 1px solid var(--red);
+  box-shadow: 0 0 10px rgba(209,26,42,.35); position: relative; padding-left: 30px; }
+.row.sel::before { content: ">>"; position: absolute; left: 9px; color: #ff3344; font-size: 11px; }
+.row.sel b { color: #9dffb8; text-shadow: 0 0 6px rgba(125,255,160,.5); }
+.row.sel small { color: #ff6b77; }
+.foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between;
+  padding: 7px 10px; font-size: 9px; color: var(--gt); border-top: 1px solid #13281b; }
+
+/* ---------- centred info screens ---------- */
+.center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+  justify-content: center; gap: 8px; padding: 14px; text-align: center;
+  background: radial-gradient(circle at 50% 40%, #0a1510, #020302 70%); }
+.dim { color: var(--gt); font-size: 10px; }
+.red { color: var(--redt); font-size: 9px; }
+.big { font-size: 64px; line-height: .9; text-shadow: 0 0 12px rgba(125,255,160,.55), 2px 0 0 rgba(209,26,42,.45); }
+#ticks { width: 100%; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 3px; }
+#ticks i { height: 14px; border: 1px solid var(--gf); }
+#ticks i.on { background: var(--g); border-color: var(--g); box-shadow: 0 0 4px rgba(125,255,160,.5); }
+.btn { padding: 7px 10px; border: 1px solid var(--red); color: var(--redt); font-size: 9px; box-shadow: 0 0 8px rgba(209,26,42,.35); }
+.prog { width: 170px; height: 8px; border: 1px solid var(--gf); padding: 1px; }
+.prog i { display: block; height: 100%; background: repeating-linear-gradient(90deg, var(--g) 0 4px, transparent 4px 6px); }
+
+/* shutter: a black frame blink */
+#blink { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 60; transition: opacity .08s; }
+#blink.on { opacity: 1; }
+
+/* toast for errors and queue state */
+#toast { position: absolute; left: 8px; right: 8px; top: 34px; padding: 6px 8px; font-size: 9px; z-index: 70;
+  background: rgba(2,3,2,.92); border: 1px solid var(--red); color: var(--redt); opacity: 0; transition: opacity .2s; pointer-events: none; }
+#toast.on { opacity: 1; }
+
+/* camera preview grades: a hint of the look, not the real thing */
+.grade-coldteal #video { filter: saturate(.55) contrast(1.25) hue-rotate(-12deg) brightness(.85); }
+.grade-phosphor #video { filter: grayscale(1) sepia(1) hue-rotate(70deg) saturate(3) brightness(.85) contrast(1.2); }
+.grade-sodium #video { filter: sepia(.5) saturate(1.4) contrast(1.15) brightness(.9); }
+.grade-ps1 #video { filter: contrast(1.1) saturate(1.1); image-rendering: pixelated; }
+.grade-cctv #video { filter: grayscale(.9) contrast(1.15) brightness(.95); }
+.grade-vga #video { filter: saturate(1.25) contrast(1.15) sepia(.15); }
+.grade-disposable #video, .grade-pointshoot #video { filter: sepia(.25) saturate(1.1) contrast(1.1); }

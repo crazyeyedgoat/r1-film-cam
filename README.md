@@ -10,7 +10,27 @@ it the look of a 2003 Cyber-shot, a disposable, a green phosphor CRT, a PSX cuts
 | folder | what it is |
 |---|---|
 | [`lab/`](lab/) | the film lab: Python service, camera presets, Docker setup ([details](lab/README.md)) |
-| [`docs/`](docs/) | the r1 app (an r1 Creation), served by GitHub Pages |
+| [`docs/`](docs/) | the r1 app (an r1 Creation), served by GitHub Pages at https://crazyeyedgoat.github.io/r1-film-cam/ |
 | [`pi/`](pi/) | Pi setup and the auto-update script ([details](pi/README.md)) |
 
 Secrets (`.env`) and photos stay on the Pi and are never committed.
+
+## Installing on the r1
+
+1. Get the Pi's film lab running with an https address (see [`pi/README.md`](pi/README.md)).
+2. On your computer, open https://crazyeyedgoat.github.io/r1-film-cam/install.html, enter the lab address and token,
+   and make the QR code. The page runs in your browser only.
+3. Scan it with the r1 and open `film_cam` from the card stack.
+
+## Controls
+
+| | viewfinder | load film menu |
+|---|---|---|
+| side button | take a shot | load a fresh 24-shot roll |
+| scroll wheel | digital zoom (up to 3x) | pick the camera |
+| hold side button | open the load film menu | back |
+
+No previews, ever. Shots are stored on the r1 and upload whenever the lab can be reached, so you can shoot with
+no signal. Every push to `main` updates the app the next time it opens.
+
+Testing on a computer: space = side button, arrow keys = wheel, M = hold.
