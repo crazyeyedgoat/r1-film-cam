@@ -1,0 +1,6 @@
+# secrets and photos never leave the Pi
+.env
+lab/.env
+lab/data/
+__pycache__/
+*.pyc
