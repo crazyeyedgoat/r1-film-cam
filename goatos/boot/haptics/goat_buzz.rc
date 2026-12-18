@@ -1,12 +1,5 @@
-# goat_os boot haptics (see buzz.sh). Lives in /product/etc/init/.
-service goat_buzz_intro /system/bin/sh /product/etc/goat/buzz.sh intro
-    user root
-    group root
-    seclabel u:r:su:s0
-    disabled
-    oneshot
-
-service goat_buzz_roar /system/bin/sh /product/etc/goat/buzz.sh roar
+# goat_os boot fx (see fx.sh). Lives in /product/etc/init/.
+service goat_fx /system/bin/sh /product/etc/goat/fx.sh
     user root
     group root
     seclabel u:r:su:s0
@@ -14,8 +7,4 @@ service goat_buzz_roar /system/bin/sh /product/etc/goat/buzz.sh roar
     oneshot
 
 on property:init.svc.bootanim=running
-    start goat_buzz_intro
-
-on property:sys.boot_completed=1
-    stop goat_buzz_intro
-    start goat_buzz_roar
+    start goat_fx

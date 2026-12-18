@@ -65,6 +65,9 @@ class MainActivity : Activity() {
         (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).requestDismissKeyguard(this, null)
         hideSystemBars()
         GoatAdmin.lockDown(this)
+        // straight after boot the G1 isn't unlocked yet (its storage is still sealed), so the WebView can't start.
+        // show goat_os's own waiting screen instead of Android's "Device is starting", and come back when it is.
+        if (!(getSystemService(Context.USER_SERVICE) as android.os.UserManager).isUserUnlocked) { waitForUnlock(); return }
 
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -118,7 +121,23 @@ class MainActivity : Activity() {
         poke()
     }
 
+    private var waiting = false
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) { recreate() }
+    }
+    private fun waitForUnlock() {
+        waiting = true
+        val t = android.widget.TextView(this).apply {
+            text = "waking scrapwire \u2588"
+            setTextColor(0xFF7DFFA0.toInt()); textSize = 13f; typeface = android.graphics.Typeface.MONOSPACE
+            gravity = android.view.Gravity.CENTER; setBackgroundColor(0xFF000000.toInt())
+        }
+        setContentView(t)
+        ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_UNLOCKED), ContextCompat.RECEIVER_EXPORTED)
+    }
+
     override fun onDestroy() {
+        if (waiting) { try { unregisterReceiver(unlocked) } catch (_: Exception) {}; super.onDestroy(); return }
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
         bridge.shutdown()
         super.onDestroy()
@@ -127,6 +146,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        if (waiting) return
         poke()
         js("window.goat && goat.onResume && goat.onResume()")
     }
@@ -221,6 +241,7 @@ class MainActivity : Activity() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+        if (waiting) return true
         poke()
         if (rawKeys) js("window.goat && goat.onRawKey && goat.onRawKey($code, ${event.action == KeyEvent.ACTION_DOWN})")
         when (keyRole(code)) {

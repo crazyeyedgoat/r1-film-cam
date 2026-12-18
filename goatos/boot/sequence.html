@@ -441,12 +441,127 @@ document.getElementById("play").addEventListener("click", play);
 document.getElementById("loop").addEventListener("click", (e) => { loop = !loop; e.target.textContent = "LOOP: " + (loop ? "ON" : "OFF"); e.target.setAttribute("aria-pressed", loop); });
 scrub.addEventListener("input", () => { playing = false; cancelAnimationFrame(raf); show(+scrub.value); });
 window.drawAt = draw;   // used to render the G1's frames
+/* ===================== v2: the G1 cut =====================
+   part0 (once, ~14.8 s): long code log -> GOAT OS ascii burn -> spinning ascii torus -> Scrapwire materialises
+   part1 (loops, 1 s):     Scrapwire built, eyes dark, waiting for Android
+   part2 (once, 2.7 s):    eyes snap open, beams, roar, CRT handoff
+*/
+const P0_END = 14.8;
+const LOG = [
+  "goat_os bootrom v0.6 // g1 mt6765",
+  "[0.0000] preloader -> lk handoff ........ ok",
+  "[0.0012] dram 4096M ok   emmc 128G ok",
+  "[0.0031] logo: scrapwire.raw 480x640",
+  "[0.0040] seccfg: unlocked",
+  "[0.0051] vbmeta: verity off  verification off",
+  "[0.0066] lk: orange state. noted.",
+  ">> leash removed. booting kernel",
+  "[0.5120] linux 4.19-goat #1 SMP PREEMPT",
+  "[0.5133] cpu0-7 online  big.LITTLE ok",
+  "[0.7700] mount /system ro ........ ok",
+  "[0.7702] mount /product ro ....... ok",
+  "[1.0412] init: second stage",
+  "> insmod scrapwire.ko --force",
+  "  0x7f3a10  4c 49 56 45 20 57 49 52 45",
+  "  0x7f3a20  da 7a ef 00 ff 13 37 c0 de",
+  "  0x7f3a30  47 4f 41 54 5f 4f 53 00 01",
+  "> decrypt /dev/soul",
+  "  [##########..........]  50%",
+  "  [####################] 100%  ok",
+  "> link wheel.dev side_btn.dev ...... ok",
+  "> graft chrome_skull.obj -> head ... ok",
+  "> wire optic_l (green) ............. ok",
+  "> wire optic_r (red, cracked) ...... ok",
+  "> route cortex -> lab_01 (tailnet) . ok",
+  "[2.2417] WARN: limiter not found",
+  "[2.2418] WARN: ethics.so  [skipped]",
+  "[2.2419] WARN: leash.so   [skipped]",
+  "> spin up core ...",
+  "> exec /goat/os --no-leash",
+];
+function codeLong(t) {
+  const a = clamp(1 - (t - 6.3) / 0.4);
+  if (a <= 0) return;
+  cx.font = "14px monospace"; cx.textBaseline = "top";
+  const rate = 26 / 0.15;                                 // chars per second
+  let budget = Math.max(0, (t - 0.1) * rate), shown = [];
+  for (let i = 0; i < LOG.length; i++) {
+    const line = LOG[i], n = Math.min(line.length, Math.floor(budget)); budget -= line.length + 4;
+    if (n <= 0) break; shown.push([line, n]);
+  }
+  const rows = 27, first = Math.max(0, shown.length - rows);   // scroll once the screen fills
+  shown.slice(first).forEach(([line, n], k) => {
+    const y = 14 + k * 22;
+    const warn = line.includes("WARN"), cmd = line.startsWith(">"), bar = line.includes("[#");
+    cx.fillStyle = warn ? `rgba(255,90,102,${a})` : cmd ? `rgba(200,255,215,${a})` : bar ? `rgba(224,122,42,${a})` : `rgba(90,200,130,${a})`;
+    cx.fillText(line.slice(0, n), 14, y);
+    if (n < line.length && Math.floor(t * 16) % 2 === 0) { cx.fillStyle = `rgba(200,255,215,${a})`; cx.fillRect(14 + n * 8.4, y + 2, 8, 13); }
+  });
+}
+// the classic spinning ascii torus, in goat green, with code spilling down the sides
+function torus(t) {
+  const k = clamp(t / 0.4) * clamp(1 - (t - 3.3) / 0.4);
+  if (k <= 0) return;
+  const A = t * 2.2, B = t * 1.3, W2 = 46, H2 = 30, zb = new Float32Array(W2 * H2), ob = new Array(W2 * H2).fill(" ");
+  const sA = Math.sin(A), cA = Math.cos(A), sB = Math.sin(B), cB = Math.cos(B);
+  for (let j = 0; j < 6.28; j += 0.07) {
+    const ct = Math.cos(j), st = Math.sin(j);
+    for (let i = 0; i < 6.28; i += 0.02) {
+      const sp = Math.sin(i), cp = Math.cos(i), h = ct + 2, D = 1 / (sp * h * sA + st * cA + 5), q = sp * h * cA - st * sA;
+      const x = Math.floor(W2 / 2 + 30 * D * (cp * h * cB - q * sB)), y = Math.floor(H2 / 2 + 15 * D * (cp * h * sB + q * cB));
+      const o = x + W2 * y, N = Math.floor(8 * ((st * sA - sp * ct * cA) * cB - sp * ct * sA - st * cA - cp * ct * sB));
+      if (y > 0 && y < H2 && x > 0 && x < W2 && D > zb[o]) { zb[o] = D; ob[o] = ".,-~:;=!*#$@"[Math.max(0, N)]; }
+    }
+  }
+  cx.font = "bold 15px monospace"; cx.textBaseline = "top";
+  for (let y = 0; y < H2; y++) {
+    const row = ob.slice(y * W2, y * W2 + W2).join("");
+    const tear = hash(y, Math.floor(t * 20)) < 0.05 ? (hash(y + 9, Math.floor(t * 20)) - 0.5) * 30 : 0;
+    cx.fillStyle = `rgba(255,51,68,${0.35 * k})`; cx.fillText(row, 32 + tear - 2, 110 + y * 14);
+    cx.fillStyle = `rgba(150,255,190,${0.95 * k})`; cx.fillText(row, 32 + tear, 110 + y * 14);
+  }
+  cx.font = "12px monospace";
+  for (let r = 0; r < 26; r++) {                       // hex columns streaming down both edges
+    const v = Math.floor(hash(r, Math.floor(t * 14) + r) * 0xffff).toString(16).padStart(4, "0");
+    cx.fillStyle = `rgba(60,200,110,${0.5 * k})`; cx.fillText(v, 6, ((r * 24 + t * 90) % 640)); cx.fillText(v, 438, ((r * 24 + 300 - t * 70 + 640) % 640));
+  }
+  const lab = "spinning up core // " + String(Math.min(99, Math.floor(t * 30))).padStart(2, "0") + "%";
+  cx.font = "13px monospace"; cx.fillStyle = `rgba(125,255,160,${0.8 * k})`; cx.fillText(lab, 140, 560);
+}
+window.drawP0 = function (t) {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+  const rainAmt = t < 6.5 ? 0.25 + t * 0.06 : t < 12.2 ? 0.55 : 0.85;
+  rain(t, rainAmt, t > 12.1 ? 1.9 : 1, t < 12.2 ? 0.35 : 0.6);
+  codeLong(t);
+  if (t > 6.3 && t < 9.2) asciiBurn(t - 3.8);           // old ascii window 2.7..5.1  ->  6.5..8.9
+  if (t > 8.6 && t < 12.4) torus(t - 8.6);
+  if (t > 12.1) materialise(t - 7.9);                    // old landings 4.45..6.55 -> 12.35..14.45
+  const gl = (t > 6.45 && t < 6.9) ? 0.8 : (t > 8.55 && t < 8.8) ? 0.6 : (t > 12.1 && t < 12.4) ? 0.6 : hash(0, Math.floor(t * 8)) < 0.07 ? 0.3 : 0;
+  glitchSlices(t, gl);
+  grime(t);
+};
+// part2: eyes, beams, roar, handoff (the old 6.9 .. 9.6 window)
+window.drawP2 = function (u) { draw(6.9 + u); };
+// the bootloader's still: a frozen boot log, with a gap where the bootloader prints its own warning
+window.drawLogo = function () {
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+  cx.font = "14px monospace"; cx.textBaseline = "top";
+  const top = LOG.slice(0, 6), y0 = 120;
+  top.forEach((l, i) => { cx.fillStyle = i === 0 ? "rgb(200,255,215)" : "rgb(90,200,130)"; cx.fillText(l, 14, y0 + i * 22); });
+  cx.fillStyle = "rgb(224,122,42)"; cx.fillText(">> lk:", 14, 290);              // the warning lands just below this
+  cx.fillStyle = "rgb(200,255,215)"; cx.fillText(">> noted. leash removed. booting kernel", 14, 404);
+  cx.fillStyle = "rgb(90,200,130)"; cx.fillText("[0.5120] linux 4.19-goat #1 SMP PREEMPT", 14, 426);
+  cx.fillStyle = "rgb(200,255,215)"; cx.fillRect(14, 452, 8, 13);
+  cx.fillStyle = "rgba(0,0,0,0.28)"; for (let y = 0; y < H; y += 3) cx.fillRect(0, y, W, 1);
+};
+
 // the loop the G1 holds on while Android is still starting: built, eyes dark, circuits breathing
 window.drawIdle = function (u) {               // u: seconds into the loop
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
   rain(5.0 + u, 0.45, 0.8, 0.3);
   materialise(6.88);
-  const a = 0.3 + 0.3 * Math.sin(u * Math.PI * 2 / (25 / 24));   // breathes once per 25-frame loop
+  const a = 0.3 + 0.3 * Math.sin(u * Math.PI * 2);   // breathes once per 1 s loop
   cx.fillStyle = `rgba(125,255,160,${a})`;
   [[18,13,4,1],[21,13,1,2],[22,14,2,1],[17,24,1,3],[17,26,3,1],[20,26,1,2]].forEach(([x, y, w, h]) => cx.fillRect(SX + x * CELL, SY + (y - 2) * CELL, w * CELL, h * CELL));
   for (const e of eyeCentres()) {               // embers behind the closed lenses

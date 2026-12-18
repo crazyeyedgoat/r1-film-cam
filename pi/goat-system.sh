@@ -38,7 +38,7 @@ CMD
   echo "mkdir /system/product/etc/goat"
   echo "sif /system/product/etc/goat mode 040755"; echo "sif /system/product/etc/goat uid 0"; echo "sif /system/product/etc/goat gid 0"
   echo "ea_set -f .ctx /system/product/etc/goat security.selinux"
-  put "$B/haptics/buzz.sh" /system/product/etc/goat/buzz.sh 0100755
+  put "$B/haptics/fx.sh" /system/product/etc/goat/fx.sh 0100755
   put "$B/haptics/goat_buzz.rc" /system/product/etc/init/goat_buzz.rc 0100644
   put .devadmin.xml /system/product/etc/permissions/goat_device_admin.xml 0100644
 } > .cmds
@@ -46,7 +46,7 @@ $DBG -w -f .cmds "$OUT" 2>&1 | grep -v -e '^debugfs' -e 'File not found by ext2_
 
 echo "[4/5] checking"
 $FSCK -fn "$OUT" >/dev/null 2>&1 && echo "  filesystem clean" || { echo "  filesystem check failed"; exit 1; }
-for f in media/bootanimation.zip etc/goat/buzz.sh etc/init/goat_buzz.rc etc/permissions/goat_device_admin.xml; do
+for f in media/bootanimation.zip etc/goat/fx.sh etc/init/goat_buzz.rc etc/permissions/goat_device_admin.xml; do
   $DBG -R "stat /system/product/$f" "$OUT" 2>/dev/null | grep -m1 -o 'Size: [0-9]*' | sed "s|^|  $f  |"
   $DBG -R "ea_get /system/product/$f security.selinux" "$OUT" 2>/dev/null | grep -q system_file || { echo "  $f: missing label"; exit 1; }
 done

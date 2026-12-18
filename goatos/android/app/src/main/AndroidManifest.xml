@@ -32,6 +32,7 @@
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:directBootAware="true"
             android:screenOrientation="nosensor"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation|uiMode"
             android:windowSoftInputMode="adjustResize">
@@ -42,6 +43,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- boot roar: fx.sh (init) asks for it; only the shell / root hold DUMP -->
+        <receiver
+            android:name=".BootFx"
+            android:exported="true"
+            android:directBootAware="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="net.goatberry.goatos.FX_PREPARE" />
+                <action android:name="net.goatberry.goatos.FX_ROAR" />
+            </intent-filter>
+        </receiver>
 
         <!-- device owner: lets goat_os hide Android's pull-down and lock screen, and restart the G1 -->
         <receiver
