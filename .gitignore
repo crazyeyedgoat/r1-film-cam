@@ -4,3 +4,5 @@ lab/.env
 lab/data/
 __pycache__/
 *.pyc
+build.log
+pi/update.log
