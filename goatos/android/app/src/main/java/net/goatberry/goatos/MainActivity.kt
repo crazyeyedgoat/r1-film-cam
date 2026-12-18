@@ -155,6 +155,7 @@ class MainActivity : Activity() {
     // goat_os "lock": screen fully dark, touch and wheel ignored, the side button wakes it.
     // (real sleep is avoided: the r1's touchscreen doesn't come back reliably after it.)
     @Volatile var locked = false
+    @Volatile var rawKeys = false      // only the key test screen wants raw keycodes
     fun setLocked(on: Boolean) = main.post {
         locked = on
         if (on) { main.removeCallbacks(dim); setBrightness(0f) } else poke()
@@ -184,14 +185,14 @@ class MainActivity : Activity() {
 
     // single / double / triple click, counted here so every page gets them
     private var clicks = 0
-    private val clickGapMs = 320L
+    private val clickGapMs = 260L
     private val clickRunnable = Runnable {
         val n = clicks; clicks = 0
         val onGoat = isGoatUi()
         when {
             n >= 3 -> if (onGoat) emit("triple") else goHome()
             n == 2 -> if (onGoat) emit("double") else goHome()
-            else -> { emit("press"); emitRabbit("sideClick") }
+            else -> js("window.goat && goat.input && goat.input('press', 0); window.dispatchEvent(new Event('sideClick'))")
         }
     }
     private fun isGoatUi(): Boolean {
@@ -217,7 +218,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
         poke()
-        js("window.goat && goat.onRawKey && goat.onRawKey($code, ${event.action == KeyEvent.ACTION_DOWN})")
+        if (rawKeys) js("window.goat && goat.onRawKey && goat.onRawKey($code, ${event.action == KeyEvent.ACTION_DOWN})")
         when (keyRole(code)) {
             "up" -> { if (event.action == KeyEvent.ACTION_DOWN && !locked) wheel(-1); return true }
             "down" -> { if (event.action == KeyEvent.ACTION_DOWN && !locked) wheel(1); return true }
@@ -248,10 +249,8 @@ class MainActivity : Activity() {
         return super.dispatchGenericMotionEvent(ev)
     }
 
-    private fun wheel(dir: Int) {
-        emit("wheel", dir)
-        emitRabbit(if (dir < 0) "scrollUp" else "scrollDown")
-    }
+    private fun wheel(dir: Int) =
+        js("window.goat && goat.input && goat.input('wheel', $dir); window.dispatchEvent(new Event('${if (dir < 0) "scrollUp" else "scrollDown"}'))")
 
     private fun emit(kind: String, arg: Int = 0) =
         js("window.goat && goat.input && goat.input('$kind', $arg)")

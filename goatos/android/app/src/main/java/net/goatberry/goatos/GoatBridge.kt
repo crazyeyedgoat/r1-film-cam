@@ -45,6 +45,8 @@ class GoatBridge(private val a: MainActivity) {
     /** key test: make a raw Android keycode act as up / down / side / back (or null to clear) */
     /** goat_os lock: dark screen, touch and wheel off; the side button wakes it */
     @JavascriptInterface fun lock(on: Boolean) = a.setLocked(on)
+    /** key test screen: start / stop sending raw keycodes */
+    @JavascriptInterface fun rawKeys(on: Boolean) { a.rawKeys = on }
 
     @JavascriptInterface fun mapKey(code: Int, role: String?) = a.setPref("key_$code", role)
 

@@ -278,7 +278,7 @@ function drawStack() {
   scr.querySelectorAll(".card").forEach((el, i) => {
     const rel = i - focus;
     const t = rel < 0 ? 128 - H / 2 + rel * S - 4 : rel === 0 ? 128 - H / 2 : 128 + H / 2 + (rel - 1) * S + 4;
-    el.style.top = t + "px"; el.style.height = (rel === 0 ? H : S - 3) + "px";
+    el.style.transform = `translateY(${t}px)`; el.style.height = (rel === 0 ? H : S - 3) + "px";
     el.style.opacity = t < 16 || t > 270 ? 0 : 1; el.style.zIndex = 10 - Math.abs(rel);
     el.classList.toggle("f", rel === 0);
   });
@@ -298,6 +298,7 @@ function show(id) {
   if (id === "apps") loadApps();
   if (id === "settings") drawSettings();
   if (id === "keys") drawRoles();
+  if (N && N.rawKeys) N.rawKeys(id === "keys");
   if (id === "tr") drawLangs();
 }
 let tt = 0;
@@ -573,7 +574,7 @@ addEventListener("keyup", (e) => {
   if (holding) { holding = false; goat.input("holdEnd"); return; }
   if (locked) { goat.input("press"); return; }
   taps++; clearTimeout(tapT);
-  tapT = setTimeout(() => { const n = taps; taps = 0; goat.input(n >= 3 ? "triple" : n === 2 ? "double" : "press"); }, 320);
+  tapT = setTimeout(() => { const n = taps; taps = 0; goat.input(n >= 3 ? "triple" : n === 2 ? "double" : "press"); }, 260);
 });
 let taps = 0, tapT = 0;
 let acc = 0;
@@ -615,7 +616,8 @@ tick(); setInterval(tick, 15000); setInterval(checkLab, 60000);
 $("#hwave").innerHTML = $("#cwave").innerHTML = $("#twave").innerHTML = Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${(i % 5) * 70}ms"></i>`).join("");
 let last = 0;
 function loop(t) {
-  const dt = t - last; last = t;
+  if (t - last < 40) { requestAnimationFrame(loop); return; }   // ~24fps is plenty for pixel art, and leaves the G1 free for input
+  const dt = Math.min(t - last, 200); last = t;
   if (blinkT > 0) blinkT -= dt; else if (Math.random() < .006) blinkT = 140;
   if (earT > 0) earT -= dt; else if (Math.random() < .004) earT = 220;
   if (glitchT > 0) glitchT -= dt; else if (Math.random() < .002) glitchT = 120;
