@@ -446,7 +446,7 @@ window.drawIdle = function (u) {               // u: seconds into the loop
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
   rain(5.0 + u, 0.45, 0.8, 0.3);
   materialise(6.88);
-  const a = 0.3 + 0.3 * Math.sin(u * Math.PI * 2 / (25 / 24));   // breathes in step with the 50-frame loop
+  const a = 0.3 + 0.3 * Math.sin(u * Math.PI * 2 / (25 / 24));   // breathes once per 25-frame loop
   cx.fillStyle = `rgba(125,255,160,${a})`;
   [[18,13,4,1],[21,13,1,2],[22,14,2,1],[17,24,1,3],[17,26,3,1],[20,26,1,2]].forEach(([x, y, w, h]) => cx.fillRect(SX + x * CELL, SY + (y - 2) * CELL, w * CELL, h * CELL));
   for (const e of eyeCentres()) {               // embers behind the closed lenses
