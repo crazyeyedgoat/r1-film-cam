@@ -27,11 +27,14 @@ const DEFAULTS = {
   filmcam: "https://crazyeyedgoat.github.io/r1-film-cam/",
   filmcamLab: "https://goatberrypi.tail3e550a.ts.net",
   voice: "on",
+  sounds: "on",
   lang: "en-AU",
 };
 let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") }; } catch (e) {}
-const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} };
+const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} if (window.SFX) SFX.setLevel(cfg.sounds); };
+const sfx = (n) => { if (window.SFX) SFX.play(n); };
+if (window.SFX) SFX.setLevel(cfg.sounds);
 
 /* ---------- talking to the lab on goatberrypi ---------- */
 async function lab(path, body) {
@@ -55,7 +58,7 @@ let blinkT = 0, earT = 0, glitchT = 0, talking = false;
    transient moods (startled, happy, thinking, listening, glance) beat context (kuro),
    which beats status (god mode while charging, no signal, sleepy). battery sets damage. */
 const M = { mood: "idle", until: 0, glance: 0, glanceUntil: 0, battery: 82, charging: false, online: true, lastInput: performance.now(), wheelHits: [] };
-function setMood(m, ms) { M.mood = m; M.until = performance.now() + ms; }
+function setMood(m, ms) { if (m === "psycho" && M.mood !== "psycho") sfx("glitch"); M.mood = m; M.until = performance.now() + ms; }
 function poke() {                       // any input: wake him up (and he's not pleased about it)
   const asleep = performance.now() - M.lastInput > 30000;
   M.lastInput = performance.now();
@@ -283,7 +286,10 @@ function drawStack() {
 }
 function setCardLine(id, b) { const i = CARDS.findIndex((c) => c.id === id); const el = scr.querySelector(`.card[data-i="${i}"] .big`); if (el) el.textContent = b; }
 
+let quietShow = true, backing = false;
 function show(id) {
+  if (!quietShow && id !== cur) sfx(backing ? "close" : id === "kuro" ? "kuro" : "open");
+  backing = false;
   cur = id;
   scr.querySelectorAll(".scr").forEach((s) => s.classList.toggle("on", s.id === id));
   $("#back").hidden = id === "home" || id === "boot";
@@ -297,7 +303,7 @@ let tt = 0;
 function toast(m, ms = 1600) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), ms); }
 
 // leaving goat_os for a page (film_cam, kuro_world, the lab): back on the r1 brings you home
-function go(url) { toast("opening..."); setTimeout(() => { location.href = url; }, 150); }
+function go(url) { sfx("open"); toast("opening..."); setTimeout(() => { location.href = url; }, 150); }
 function openCard() {
   const id = CARDS[focus].id;
   if (id === "cam") {
@@ -353,9 +359,9 @@ async function askClaude(text) {
     const { reply } = await lab("/api/claude", { text, history: history.slice(-10) });
     history.push({ role: "user", text }, { role: "assistant", text: reply }); history = history.slice(-20);
     localStorage.setItem("goatos:history", JSON.stringify(history));
-    M.until = 0; typeOut(el, reply, () => setMood("happy", 1100));
+    M.until = 0; sfx("reply"); typeOut(el, reply, () => setMood("happy", 1100));
     if (N && cfg.voice === "on") N.speak(reply, cfg.lang);
-  } catch (e) { M.until = 0; setMood("startled", 900); el.textContent = "x " + e.message; el.className = "u"; }
+  } catch (e) { M.until = 0; sfx("error"); setMood("startled", 900); el.textContent = "x " + e.message; el.className = "u"; }
 }
 async function flushOutbox() {
   if (!outbox.length || !M.online) return;
@@ -380,15 +386,15 @@ async function translateIt(text) {
   setMood("thinking", 30000);
   try {
     const r = await lab("/api/translate", { text, to, source: flip ? LANGS[li][1] : "en" });
-    M.until = 0; out.textContent = ""; typeOut(out, r.text, () => { setMood("happy", 900); $("#tspk").textContent = "\u25B6 speaking " + (flip ? "english" : LANGS[li][0]); });
+    M.until = 0; sfx("reply"); out.textContent = ""; typeOut(out, r.text, () => { setMood("happy", 900); $("#tspk").textContent = "\u25B6 speaking " + (flip ? "english" : LANGS[li][0]); });
     if (N) N.speak(r.text, speakIn);
-  } catch (e) { M.until = 0; setMood("startled", 900); out.textContent = ""; $("#tsaid").textContent = "x " + e.message; }
+  } catch (e) { M.until = 0; sfx("error"); setMood("startled", 900); out.textContent = ""; $("#tsaid").textContent = "x " + e.message; }
 }
 
 /* ---------- hold to talk: speech on the r1, typing in a browser ---------- */
 let listenFor = null, partial = "";
 function startTalk() {
-  talking = true; poke();
+  talking = true; poke(); sfx("talkOn");
   if (cur === "tr") { listenFor = "tr"; $("#twave").classList.add("on"); $("#tpt").style.visibility = "hidden"; $("#tsaid").textContent = "listening..."; $("#tout").textContent = ""; }
   else {
     listenFor = "claude";
@@ -399,7 +405,7 @@ function startTalk() {
   if (N) N.listen(listenFor === "tr" ? (flip ? LANGS[li][2] : cfg.lang) : cfg.lang);
 }
 function endTalk() {
-  talking = false;
+  talking = false; sfx("talkOff");
   $("#hwave").classList.remove("on"); $("#cwave").classList.remove("on"); $("#twave").classList.remove("on");
   $("#cpt").style.visibility = ""; $("#tpt").style.visibility = "";
   if (cur === "home") show("claude");
@@ -416,7 +422,7 @@ $("#typebox").addEventListener("submit", (e) => {
 });
 function heard(text) {
   M.until = 0;
-  if (!text) { toast("didn't catch that"); return; }
+  if (!text) { sfx("error"); toast("didn't catch that"); return; }
   if (listenFor === "tr") translateIt(text); else askClaude(text);
 }
 
@@ -426,6 +432,7 @@ const SETS = [
   { k: "token", label: "token", edit: true, secret: true },
   { k: "kuro", label: "kuro_world", edit: true },
   { k: "voice", label: "voice", toggle: ["on", "off"] },
+  { k: "sounds", label: "sounds", toggle: ["on", "quiet", "off"] },
   { k: "lang", label: "my language", toggle: ["en-AU", "en-US", "en-GB"] },
   { k: "_keys", label: "key test", action: () => show("keys") },
   { k: "_reload", label: "update ui", action: () => (N ? N.reloadUi() : location.reload()) },
@@ -443,7 +450,7 @@ function drawSettings() {
 function activateSetting() {
   const s = SETS[setF];
   if (s.action) return s.action();
-  if (s.toggle) { const i = s.toggle.indexOf(cfg[s.k]); cfg[s.k] = s.toggle[(i + 1) % s.toggle.length]; saveCfg(); return drawSettings(); }
+  if (s.toggle) { const i = s.toggle.indexOf(cfg[s.k]); cfg[s.k] = s.toggle[(i + 1) % s.toggle.length]; saveCfg(); if (s.k === "sounds") sfx("select"); return drawSettings(); }
   if (s.edit) {
     const f = $("#edit"); f.hidden = false; f.dataset.k = s.k;
     $("#editl").textContent = s.label; $("#editin").value = s.secret ? "" : cfg[s.k] || "";
@@ -478,15 +485,16 @@ function wheel(d) {
   if (M.wheelHits.length >= 12) { setMood("psycho", 1600); M.wheelHits = []; }
   else if (M.wheelHits.length === 7) setMood("startled", 900);
   if (cur === "home") { show("stack"); return; }
-  if (cur === "stack") { focus = Math.max(0, Math.min(CARDS.length - 1, focus + d)); drawStack(); }
-  else if (cur === "apps") { appF = Math.max(0, Math.min(apps.length - 1, appF + d)); drawApps(); }
-  else if (cur === "tr") { li = (li + d + LANGS.length) % LANGS.length; drawLangs(); toast(LANGS[li][0], 600); }
-  else if (cur === "settings") { setF = Math.max(0, Math.min(SETS.length - 1, setF + d)); drawSettings(); }
-  else if (cur === "claude") { $("#log").scrollTop += d * 20; }
+  const step = (v, n) => { const w = Math.max(0, Math.min(n - 1, v + d)); sfx(w === v ? "edge" : "tick"); return w; };
+  if (cur === "stack") { focus = step(focus, CARDS.length); drawStack(); }
+  else if (cur === "apps") { appF = step(appF, apps.length); drawApps(); }
+  else if (cur === "tr") { sfx("tick"); li = (li + d + LANGS.length) % LANGS.length; drawLangs(); toast(LANGS[li][0], 600); }
+  else if (cur === "settings") { setF = step(setF, SETS.length); drawSettings(); }
+  else if (cur === "claude") { sfx("tick"); $("#log").scrollTop += d * 20; }
 }
 function press() {
   if (cur === "boot") return;
-  poke();
+  poke(); sfx("select");
   if (cur === "home") show("stack");
   else if (cur === "stack") openCard();
   else if (cur === "kuro") go(cfg.kuro);
@@ -495,12 +503,13 @@ function press() {
   else if (cur === "settings") activateSetting();
 }
 function back() {
-  poke();
-  if (!$("#edit").hidden) { $("#edit").hidden = true; $("#editin").blur(); return; }
-  if (!$("#typebox").hidden) { $("#typebox").hidden = true; $("#typein").blur(); return; }
+  poke(); backing = true;
+  if (!$("#edit").hidden) { backing = false; sfx("close"); $("#edit").hidden = true; $("#editin").blur(); return; }
+  if (!$("#typebox").hidden) { backing = false; sfx("close"); $("#typebox").hidden = true; $("#typein").blur(); return; }
   if (cur === "keys") show("settings");
   else if (cur === "stack") show("home");
   else if (cur !== "home" && cur !== "boot") show("stack");
+  else { backing = false; sfx("edge"); }
 }
 
 // what the launcher calls
@@ -514,11 +523,11 @@ window.goat = {
   back, home() { show("home"); },
   onRawKey(code, down) { if (!down) return; lastRaw = code; keylog.unshift(code); keylog.length = Math.min(keylog.length, 8); if (cur === "keys") { $("#rawkey").textContent = code; $("#keylog").textContent = "recent: " + keylog.join(" "); } },
   onSpeech(text, final) { if (!final) { partial = text; if (listenFor === "tr") $("#tsaid").textContent = text; else $("#mood").textContent = text.slice(-30); return; } heard(text || partial); },
-  onSpeechError(msg) { M.until = 0; talking = false; setMood("startled", 900); toast(msg.includes("7") ? "didn't catch that" : msg, 1800); },
+  onSpeechError(msg) { sfx("error"); M.until = 0; talking = false; setMood("startled", 900); toast(msg.includes("7") ? "didn't catch that" : msg, 1800); },
   onLevel() {},
-  onBattery(level, charging) { M.battery = level; M.charging = charging; syncStatus(); },
-  onNet(on) { M.online = on; syncStatus(); if (on) { flushOutbox(); checkLab(); } else setMood("offline", 1200); },
-  onState(s) { M.battery = s.battery; M.charging = s.charging; M.online = s.online; syncStatus(); },
+  onBattery(level, charging) { power(level, charging); syncStatus(); },
+  onNet(on) { if (on !== M.online) sfx(on ? "online" : "offline"); M.online = on; syncStatus(); if (on) { flushOutbox(); checkLab(); } else setMood("offline", 1200); },
+  onState(s) { power(s.battery, s.charging); M.online = s.online; syncStatus(); },
   onDim(d) { document.body.classList.toggle("dimmed", d); },
   onResume() { checkLab(); },
 };
@@ -542,6 +551,17 @@ let acc = 0;
 addEventListener("wheel", (e) => { if (N) return; acc += e.deltaY; if (Math.abs(acc) > 40) { goat.input("wheel", acc > 0 ? 1 : -1); acc = 0; } }, { passive: true });
 $("#back").addEventListener("click", (e) => { e.stopPropagation(); back(); });
 $("#patch").addEventListener("click", () => { poke(); show("stack"); });
+
+/* ---------- power: charger in/out and low-battery warnings ---------- */
+let powerKnown = false;
+function power(level, charging) {
+  if (powerKnown) {
+    if (charging && !M.charging) sfx("plugIn");
+    else if (!charging && M.charging) sfx("unplug");
+    else if (!charging && ((M.battery > 25 && level <= 25) || (M.battery > 10 && level <= 10))) sfx("lowBatt");
+  }
+  powerKnown = true; M.battery = level; M.charging = charging;
+}
 
 /* ---------- status bar ---------- */
 function syncStatus() {
@@ -582,7 +602,7 @@ requestAnimationFrame(loop);
 if (N) { try { const s = JSON.parse(N.state()); goat.onState(s); } catch (e) {} } else { M.battery = 100; }
 syncStatus();
 const BOOT = ["[ 0.000] goat_os // r1 mt6765", "[ 0.140] scrapwire.ko loaded", "[ 0.320] wheel + side button: armed", N ? "[ 0.410] native bridge: up" : "[ 0.410] browser mode: space/arrows", "[ 0.600] looking for lab_01..."];
-const bl = $("#bootlog"); show("boot");
+const bl = $("#bootlog"); show("boot"); sfx("boot");
 let bi = 0;
 const biv = setInterval(() => {
   if (bi < BOOT.length) { bl.innerHTML += esc(BOOT[bi++]) + "<br>"; return; }
@@ -591,7 +611,7 @@ const biv = setInterval(() => {
     bl.innerHTML += esc(labOk ? "[ 0.810] lab_01: online" : "[ 0.810] lab_01: not reachable") + "<br>";
     if (!cfg.token) bl.innerHTML += "[ 0.900] no token yet: settings<br>";
     $("#bootbig").classList.add("on");
-    setTimeout(() => { show("home"); flushOutbox(); }, 700);
+    setTimeout(() => { show("home"); quietShow = false; flushOutbox(); }, 700);
   });
 }, reduce ? 0 : 120);
 }
