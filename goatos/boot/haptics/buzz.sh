@@ -8,7 +8,8 @@ buzz() {   # buzz <ms>
   else cmd vibrator_manager synced -f oneshot "$1" >/dev/null 2>&1; fi
 }
 z() { sleep "$1"; }            # wait (seconds, decimals ok)
-on_for() { buzz "$1"; z "$(echo "$1" | awk '{printf "%.3f", $1/1000}')"; }   # buzz and wait it out
+zm() { sleep "$(echo "$1" | awk '{printf "%.3f", $1/1000}')"; }               # wait <ms>
+on_for() { buzz "$1"; zm "$1"; }                                             # buzz and wait it out
 
 intro() {
   z 0.25
@@ -19,11 +20,11 @@ intro() {
   z 0.15
   # ascii burn-in: a jolt as it tears in, then stuttering glitch bursts
   on_for 70; z 0.08
-  for g in 30 15 45 20 15 60 25 15 35 50 15 20 40; do on_for $g; z 0.0$((g % 7 + 2)); done
+  for g in 30 15 45 20 15 60 25 15 35 50 15 20 40; do on_for $g; zm $((g % 7 * 10 + 20)); done
   z 0.1
   # materialise: a rising buzz as the code falls into place, gaps closing up
   for s in "10 110" "12 100" "14 90" "16 80" "18 70" "20 62" "24 54" "28 46" "32 40" "36 34" "40 28" "46 22" "52 18" "60 14" "70 10" "80 8"; do
-    set -- $s; on_for $1; z 0.0$(printf "%02d" $2)
+    set -- $s; on_for $1; zm $2
   done
   # holding: a heartbeat until Android is up (then "roar" takes over)
   n=0
