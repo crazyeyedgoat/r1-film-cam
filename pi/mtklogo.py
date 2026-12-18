@@ -7,6 +7,7 @@ Each blob inflates to raw pixels for one screen (or a small sprite, like chargin
 
   mtklogo.py info    logo.bin
   mtklogo.py dump    logo.bin outdir/ [W H]     -> outdir/NN.png (guesses size from the r1's 480x640)
+  mtklogo.py peek    logo.bin IDX [IDX ...]      -> text thumbnails
   mtklogo.py replace logo.bin out.bin IDX image.png [IDX image.png ...]
 """
 import struct, sys, zlib, os
@@ -108,6 +109,17 @@ def main():
         open(dst, "wb").write(out)
         read(dst)                                       # parses back cleanly
         print(f"wrote {dst} ({len(out)} bytes, same as the partition)")
+    elif cmd == "peek":                                 # rough text thumbnails, for a terminal with no image viewer
+        from PIL import Image
+        raw, name, blobs = read(sys.argv[2])
+        for i in [int(a) for a in sys.argv[3:]]:
+            px = zlib.decompress(blobs[i]); f, W, H = fmt_for(len(px))
+            if not f:
+                continue
+            to_png(px, f, W, H, "/tmp/_peek.png")
+            im = Image.open("/tmp/_peek.png").convert("L").resize((36, 16))
+            print(f"-- {i}")
+            print("\n".join("".join(" .:-=+*#%@"[min(9, im.getpixel((x, y)) // 26)] for x in range(36)) for y in range(16)))
     else:
         print(__doc__)
 
