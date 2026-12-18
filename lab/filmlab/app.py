@@ -29,6 +29,7 @@ app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET",
                    allow_headers=["X-Filmlab-Token", "Content-Type"])
 
 
+
 def check_token(x_filmlab_token: str = Header(default=""), token: str = Form(default="")):
     if TOKEN and TOKEN not in (x_filmlab_token, token):
         raise HTTPException(401, "bad token")
@@ -78,6 +79,49 @@ def develop_now():
         raise HTTPException(400, "nothing to develop")
     rolls.start_developing(r["id"])
     return {"roll": r["id"], "state": "developing", "frames": len(r["frames"])}
+
+
+# ---------- goat_os: Claude and translation (key stays on the Pi) --------
+
+from pydantic import BaseModel  # noqa: E402
+
+from . import assistant  # noqa: E402
+
+
+class ChatIn(BaseModel):
+    text: str
+    history: list = []
+
+
+class TranslateIn(BaseModel):
+    text: str
+    to: str
+    source: str = "auto"
+
+
+def check_header_token(x_filmlab_token: str = Header(default="")):
+    if TOKEN and x_filmlab_token != TOKEN:
+        raise HTTPException(401, "bad token")
+
+
+@app.post("/api/claude", dependencies=[Depends(check_header_token)])
+def claude_chat(body: ChatIn):
+    if not body.text.strip():
+        raise HTTPException(400, "empty")
+    try:
+        return {"reply": assistant.chat(body.text, body.history)}
+    except Exception as e:
+        raise HTTPException(502, f"claude unavailable: {e}")
+
+
+@app.post("/api/translate", dependencies=[Depends(check_header_token)])
+def translate(body: TranslateIn):
+    if not body.text.strip():
+        raise HTTPException(400, "empty")
+    try:
+        return {"text": assistant.translate(body.text, body.to, body.source)}
+    except Exception as e:
+        raise HTTPException(502, f"translator unavailable: {e}")
 
 
 # ---------- files --------------------------------------------------------

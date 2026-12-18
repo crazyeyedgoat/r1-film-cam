@@ -1,0 +1,285 @@
+package net.goatberry.goatos
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.webkit.PermissionRequest
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
+
+/**
+ * goat_os home screen.
+ *
+ * A full-screen WebView runs the UI (docs/goatos in the repo). This activity:
+ *  - is the Android launcher (HOME intent),
+ *  - turns the r1's wheel and side button into UI events (press / hold / wheel),
+ *    and also fires the rabbitOS-style events (sideClick, scrollUp...) so r1 creations like film_cam work unchanged,
+ *  - gives the UI speech-to-text, a voice, app launching, battery and network state (see GoatBridge),
+ *  - never lets the screen fully sleep: Android on the r1 can lose the touchscreen after a screen-off,
+ *    so it dims instead.
+ */
+class MainActivity : Activity() {
+
+    lateinit var web: WebView
+    lateinit var bridge: GoatBridge
+    private val main = Handler(Looper.getMainLooper())
+    private val prefs by lazy { getSharedPreferences("goatos", Context.MODE_PRIVATE) }
+
+    // live UI from GitHub Pages, with the copy bundled in the APK as the fallback
+    private val remoteUi get() = prefs.getString("ui_url", DEFAULT_UI) ?: DEFAULT_UI
+    private val bundledUi = "https://appassets.androidplatform.net/assets/ui/index.html"
+    private var usingBundled = false
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
+        val loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .build()
+
+        web = WebView(this)
+        bridge = GoatBridge(this)
+        web.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            loadWithOverviewMode = true
+            useWideViewPort = false
+            textZoom = 100
+        }
+        web.setBackgroundColor(0xFF030504.toInt())
+        web.isVerticalScrollBarEnabled = false
+        web.addJavascriptInterface(bridge, "GoatNative")
+        web.webChromeClient = object : WebChromeClient() {
+            // camera + mic for film_cam and voice, only for our own pages
+            override fun onPermissionRequest(request: PermissionRequest) {
+                val host = request.origin?.host ?: ""
+                if (host.endsWith("github.io") || host == "appassets.androidplatform.net" || host.endsWith("ts.net")) {
+                    request.grant(request.resources)
+                } else request.deny()
+            }
+        }
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
+                loader.shouldInterceptRequest(request.url)
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                // no signal or GitHub down: fall back to the copy inside the APK
+                if (request.isForMainFrame && !usingBundled && request.url.toString().startsWith(remoteUi)) {
+                    usingBundled = true
+                    view.loadUrl(bundledUi)
+                }
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                bridge.pushState()
+            }
+        }
+        setContentView(web)
+        web.loadUrl(remoteUi)
+
+        requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), 1)
+        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        watchNetwork()
+        poke()
+    }
+
+    override fun onDestroy() {
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) {}
+        bridge.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        poke()
+        js("window.goat && goat.onResume && goat.onResume()")
+    }
+
+    // pressing home while already home: go back to the goat_os home screen
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) js("window.goat && goat.home && goat.home()")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        js("window.goat && goat.back ? goat.back() : history.back()")
+    }
+
+    private fun hideSystemBars() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
+    }
+
+    fun js(code: String) = main.post { if (::web.isInitialized) web.evaluateJavascript(code, null) }
+
+    // ---------------- dim, never sleep ----------------
+    private val dimAfterMs = 30_000L
+    private val dim = Runnable { setBrightness(0.03f); js("window.goat && goat.onDim && goat.onDim(true)") }
+    private fun poke() {
+        main.removeCallbacks(dim)
+        setBrightness(-1f)
+        main.postDelayed(dim, dimAfterMs)
+    }
+    private fun setBrightness(v: Float) {
+        val lp = window.attributes
+        if (lp.screenBrightness != v) { lp.screenBrightness = v; window.attributes = lp }
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.action == MotionEvent.ACTION_DOWN) poke()
+        return super.dispatchTouchEvent(ev)
+    }
+
+    // ---------------- the wheel and the side button ----------------
+    private var sideDownAt = 0L
+    private var holdFired = false
+    private val holdMs = 380L
+    private val holdRunnable = Runnable { holdFired = true; emit("holdStart"); emitRabbit("longPressStart") }
+
+    private fun keyRole(code: Int): String? {
+        // anything the UI's key test has assigned wins
+        prefs.getString("key_$code", null)?.let { return it }
+        return when (code) {
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_PAGE_UP, KeyEvent.KEYCODE_VOLUME_UP -> "up"
+            KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN -> "down"
+            KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A,
+            KeyEvent.KEYCODE_PTT, KeyEvent.KEYCODE_ASSIST, KeyEvent.KEYCODE_VOICE_ASSIST -> "side"
+            KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
+            else -> null
+        }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        poke()
+        js("window.goat && goat.onRawKey && goat.onRawKey($code, ${event.action == KeyEvent.ACTION_DOWN})")
+        when (keyRole(code)) {
+            "up" -> { if (event.action == KeyEvent.ACTION_DOWN) wheel(-1); return true }
+            "down" -> { if (event.action == KeyEvent.ACTION_DOWN) wheel(1); return true }
+            "back" -> { if (event.action == KeyEvent.ACTION_UP) js("window.goat && goat.back && goat.back()"); return true }
+            "side" -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    sideDownAt = event.downTime; holdFired = false
+                    main.postDelayed(holdRunnable, holdMs)
+                } else if (event.action == KeyEvent.ACTION_UP) {
+                    main.removeCallbacks(holdRunnable)
+                    if (holdFired) { emit("holdEnd"); emitRabbit("longPressEnd") }
+                    else { emit("press"); emitRabbit("sideClick") }
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    // some ROMs send the wheel as a mouse scroll instead of keys
+    override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
+        if (ev.isFromSource(InputDevice.SOURCE_CLASS_POINTER) && ev.action == MotionEvent.ACTION_SCROLL) {
+            val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (v != 0f) { poke(); wheel(if (v > 0) -1 else 1); return true }
+        }
+        return super.dispatchGenericMotionEvent(ev)
+    }
+
+    private fun wheel(dir: Int) {
+        emit("wheel", dir)
+        emitRabbit(if (dir < 0) "scrollUp" else "scrollDown")
+    }
+
+    private fun emit(kind: String, arg: Int = 0) =
+        js("window.goat && goat.input && goat.input('$kind', $arg)")
+
+    // the same events rabbitOS gives creations, so pages like film_cam work inside goat_os
+    private fun emitRabbit(name: String) =
+        js("window.dispatchEvent(new Event('$name'))")
+
+    // ---------------- battery and network ----------------
+    var batteryLevel = 100
+    var charging = false
+    private val batteryReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+            val status = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
+            if (level >= 0) batteryLevel = level * 100 / scale
+            charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+            js("window.goat && goat.onBattery && goat.onBattery($batteryLevel, $charging)")
+        }
+    }
+
+    var online = true
+    private fun watchNetwork() {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        online = cm.activeNetwork?.let { cm.getNetworkCapabilities(it)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) } == true
+        cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) { online = true; js("window.goat && goat.onNet && goat.onNet(true)") }
+            override fun onLost(network: Network) { online = false; js("window.goat && goat.onNet && goat.onNet(false)") }
+        })
+    }
+
+    // ---------------- helpers for the bridge ----------------
+    fun launch(pkg: String): Boolean {
+        val i = packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivity(i)
+        return true
+    }
+
+    fun openExternal(url: String) {
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    fun setPref(k: String, v: String?) = prefs.edit().apply { if (v == null) remove(k) else putString(k, v) }.apply()
+    fun getPref(k: String): String? = prefs.getString(k, null)
+
+    fun reloadUi() = main.post { usingBundled = false; web.loadUrl(remoteUi) }
+
+    fun hasPermission(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
+
+    fun stateJson(): String = JSONObject()
+        .put("battery", batteryLevel).put("charging", charging).put("online", online)
+        .put("bundled", usingBundled).put("version", BuildConfigVersion.name(this)).toString()
+
+    companion object {
+        const val DEFAULT_UI = "https://crazyeyedgoat.github.io/r1-film-cam/goatos/"
+    }
+}
+
+object BuildConfigVersion {
+    fun name(c: Context): String = try {
+        c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?"
+    } catch (_: Exception) { "?" }
+}

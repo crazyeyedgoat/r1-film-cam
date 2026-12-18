@@ -1,0 +1,120 @@
+package net.goatberry.goatos
+
+import android.Manifest
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.webkit.JavascriptInterface
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.Locale
+
+/**
+ * What the goat_os UI can ask of the r1, as window.GoatNative in the page.
+ * Everything that comes back goes through window.goat.* callbacks.
+ */
+class GoatBridge(private val a: MainActivity) {
+
+    private var stt: SpeechRecognizer? = null
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    init {
+        tts = TextToSpeech(a) { ttsReady = it == TextToSpeech.SUCCESS }
+    }
+
+    fun shutdown() {
+        a.runOnUiThread { stt?.destroy(); stt = null }
+        tts?.shutdown()
+    }
+
+    fun pushState() = a.js("window.goat && goat.onState && goat.onState(${a.stateJson()})")
+
+    private fun q(s: String) = JSONObject.quote(s)
+
+    // ---------------- device ----------------
+    @JavascriptInterface fun isNative(): Boolean = true
+    @JavascriptInterface fun state(): String = a.stateJson()
+    @JavascriptInterface fun reloadUi() = a.reloadUi()
+    @JavascriptInterface fun getPref(k: String): String? = a.getPref(k)
+    @JavascriptInterface fun setPref(k: String, v: String?) = a.setPref(k, v)
+
+    /** key test: make a raw Android keycode act as up / down / side / back (or null to clear) */
+    @JavascriptInterface fun mapKey(code: Int, role: String?) = a.setPref("key_$code", role)
+
+    // ---------------- apps ----------------
+    @JavascriptInterface
+    fun listApps(): String {
+        val pm = a.packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val out = JSONArray()
+        pm.queryIntentActivities(i, 0)
+            .filter { it.activityInfo.packageName != a.packageName }
+            .sortedBy { it.loadLabel(pm).toString().lowercase() }
+            .forEach { out.put(JSONObject().put("label", it.loadLabel(pm).toString()).put("pkg", it.activityInfo.packageName)) }
+        return out.toString()
+    }
+
+    @JavascriptInterface fun launch(pkg: String): Boolean = a.launch(pkg)
+    @JavascriptInterface fun openExternal(url: String) = a.runOnUiThread { a.openExternal(url) }
+
+    // ---------------- voice in: hold the button and talk ----------------
+    @JavascriptInterface
+    fun listen(lang: String?) = a.runOnUiThread {
+        if (!a.hasPermission(Manifest.permission.RECORD_AUDIO)) {
+            a.js("window.goat && goat.onSpeechError && goat.onSpeechError('no microphone permission')"); return@runOnUiThread
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(a)) {
+            a.js("window.goat && goat.onSpeechError && goat.onSpeechError('no speech recogniser installed')"); return@runOnUiThread
+        }
+        stt?.destroy()
+        stt = SpeechRecognizer.createSpeechRecognizer(a).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onPartialResults(b: Bundle) {
+                    val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: return
+                    a.js("window.goat && goat.onSpeech && goat.onSpeech(${q(t)}, false)")
+                }
+                override fun onResults(b: Bundle) {
+                    val t = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                    a.js("window.goat && goat.onSpeech && goat.onSpeech(${q(t)}, true)")
+                }
+                override fun onError(error: Int) {
+                    a.js("window.goat && goat.onSpeechError && goat.onSpeechError(${q("speech error $error")})")
+                }
+                override fun onRmsChanged(rms: Float) {
+                    a.js("window.goat && goat.onLevel && goat.onLevel($rms)")
+                }
+                override fun onReadyForSpeech(p: Bundle?) {}
+                override fun onBeginningOfSpeech() {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() {}
+                override fun onEvent(t: Int, p: Bundle?) {}
+            })
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1500L)
+            if (!lang.isNullOrBlank()) intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, lang)
+            startListening(intent)
+        }
+    }
+
+    /** button released: stop listening, the final result arrives through onSpeech(text, true) */
+    @JavascriptInterface fun stopListening() = a.runOnUiThread { stt?.stopListening() }
+
+    // ---------------- voice out ----------------
+    @JavascriptInterface
+    fun speak(text: String, lang: String?) {
+        val t = tts ?: return
+        if (!ttsReady) return
+        val loc = if (lang.isNullOrBlank()) Locale.getDefault() else Locale.forLanguageTag(lang)
+        if (t.isLanguageAvailable(loc) >= TextToSpeech.LANG_AVAILABLE) t.language = loc
+        t.setPitch(0.85f)       // a little lower: he's a scrapyard goat
+        t.speak(text, TextToSpeech.QUEUE_FLUSH, null, "goat")
+    }
+
+    @JavascriptInterface fun stopSpeaking() { tts?.stop() }
+}

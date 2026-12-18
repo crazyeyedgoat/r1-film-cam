@@ -1,0 +1,50 @@
+name: goat_os apk
+
+on:
+  push:
+    branches: [main]
+    paths: ["goatos/**", "docs/goatos/**", ".github/workflows/goatos-apk.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Bundle the UI into the APK (fallback when there's no signal)
+        run: |
+          mkdir -p goatos/android/app/src/main/assets/ui
+          cp -r docs/goatos/. goatos/android/app/src/main/assets/ui/
+
+      - name: Build
+        run: gradle -p goatos/android --no-daemon assembleRelease
+
+      - name: Name the APK
+        run: cp goatos/android/app/build/outputs/apk/release/app-release.apk goat_os-${{ github.run_number }}.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: goat_os-${{ github.run_number }}
+          path: goat_os-${{ github.run_number }}.apk
+
+      - name: Publish as a release the Pi can download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "goatos-${{ github.run_number }}" "goat_os-${{ github.run_number }}.apk" \
+            --title "goat_os build ${{ github.run_number }}" \
+            --notes "Built from ${{ github.sha }}. Sideload onto the r1 with adb install -r." \
+            --prerelease
