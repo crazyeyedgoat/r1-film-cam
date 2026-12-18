@@ -2,7 +2,7 @@
  * One grimy chain for all of it: voices -> bitcrush (amplitude quantise) -> soft clip -> lo-fi low-pass -> out.
  * Think cheap 90s hardware: relay clicks, servo whine, CRT hum, radio squelch, dial-up chirps.
  *   SFX.play("tick" | "edge" | "open" | "close" | "select" | "plugIn" | "unplug" | "lowBatt" | "talkOn" |
- *            "talkOff" | "reply" | "error" | "boot" | "glitch" | "offline" | "online" | "kuro")
+ *            "talkOff" | "reply" | "error" | "boot" | "glitch" | "offline" | "online" | "kuro" | "eject" | "shutter" | "lock" | "unlock")
  *   SFX.level = "on" | "quiet" | "off"
  */
 (function () {
@@ -140,6 +140,33 @@
     },
     offline(t) { tone("sine", 800, 0, t, 0.003, 0.12, 0.12); tone("sine", 400, 0, t + 0.15, 0.003, 0.2, 0.12); noise(t + 0.1, 0.01, 0.3, 0.1, "bandpass", 2000, 400, 2); },
     online(t) { tone("sine", 400, 0, t, 0.003, 0.08, 0.12); tone("sine", 800, 0, t + 0.1, 0.003, 0.14, 0.12); },
+    // double click: eject. two clunks and a pneumatic hiss
+    eject(t) {
+      noise(t, 0.001, 0.03, 0.45, "bandpass", 1100, 0, 3);
+      tone("square", 300, 150, t, 0.001, 0.05, 0.1);
+      noise(t + 0.06, 0.001, 0.035, 0.4, "bandpass", 800, 0, 3);
+      noise(t + 0.08, 0.02, 0.22, 0.18, "highpass", 5000, 2500, 1);
+    },
+    // triple click: film camera. mirror slap, shutter, motor-drive wind
+    shutter(t) {
+      noise(t, 0.001, 0.02, 0.55, "bandpass", 2400, 0, 2);
+      noise(t + 0.045, 0.001, 0.03, 0.5, "bandpass", 3600, 0, 3);
+      for (let i = 0; i < 5; i++) tone("sawtooth", 180 + i * 6, 0, t + 0.12 + i * 0.045, 0.002, 0.035, 0.12);
+      noise(t + 0.12, 0.01, 0.22, 0.12, "bandpass", 1400, 1800, 2);
+    },
+    // lock: the tube collapses to a line and dies
+    lock(t) {
+      tone("sine", 6000, 300, t, 0.002, 0.3, 0.06);
+      noise(t, 0.002, 0.12, 0.2, "bandpass", 3000, 500, 2);
+      tone("sine", 110, 45, t + 0.18, 0.002, 0.25, 0.6);
+      noise(t + 0.2, 0.001, 0.05, 0.25, "lowpass", 700, 0, 1);
+    },
+    // wake from lock: a short spark-up
+    unlock(t) {
+      noise(t, 0.001, 0.04, 0.3, "highpass", 3500, 0, 1);
+      tone("square", 220, 660, t + 0.02, 0.005, 0.16, 0.09);
+      tone("sine", 990, 0, t + 0.2, 0.003, 0.08, 0.1);
+    },
     // kuro's tile: a tiny, slightly broken synth "mrrp"
     kuro(t) { tone("triangle", 520, 880, t, 0.02, 0.12, 0.18); tone("triangle", 880, 620, t + 0.14, 0.01, 0.16, 0.15); },
   };

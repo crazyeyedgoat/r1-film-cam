@@ -43,6 +43,9 @@ class GoatBridge(private val a: MainActivity) {
     @JavascriptInterface fun setPref(k: String, v: String?) = a.setPref(k, v)
 
     /** key test: make a raw Android keycode act as up / down / side / back (or null to clear) */
+    /** goat_os lock: dark screen, touch and wheel off; the side button wakes it */
+    @JavascriptInterface fun lock(on: Boolean) = a.setLocked(on)
+
     @JavascriptInterface fun mapKey(code: Int, role: String?) = a.setPref("key_$code", role)
 
     // ---------------- apps ----------------

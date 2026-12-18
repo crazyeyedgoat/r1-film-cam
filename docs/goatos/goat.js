@@ -288,7 +288,8 @@ function setCardLine(id, b) { const i = CARDS.findIndex((c) => c.id === id); con
 
 let quietShow = true, backing = false;
 function show(id) {
-  if (!quietShow && id !== cur) sfx(backing ? "close" : id === "kuro" ? "kuro" : "open");
+  if (!quietShow && !quietOnce && id !== cur) sfx(backing ? "close" : id === "kuro" ? "kuro" : "open");
+  quietOnce = false;
   backing = false;
   cur = id;
   scr.querySelectorAll(".scr").forEach((s) => s.classList.toggle("on", s.id === id));
@@ -303,7 +304,7 @@ let tt = 0;
 function toast(m, ms = 1600) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("on"), ms); }
 
 // leaving goat_os for a page (film_cam, kuro_world, the lab): back on the r1 brings you home
-function go(url) { sfx("open"); toast("opening..."); setTimeout(() => { location.href = url; }, 150); }
+function go(url) { if (!quietGo) sfx("open"); quietGo = false; toast("opening..."); setTimeout(() => { location.href = url; }, 150); }
 function openCard() {
   const id = CARDS[focus].id;
   if (id === "cam") {
@@ -504,21 +505,46 @@ function press() {
 }
 function back() {
   poke(); backing = true;
-  if (!$("#edit").hidden) { backing = false; sfx("close"); $("#edit").hidden = true; $("#editin").blur(); return; }
-  if (!$("#typebox").hidden) { backing = false; sfx("close"); $("#typebox").hidden = true; $("#typein").blur(); return; }
+  if (!$("#edit").hidden) { backing = false; quietOnce = false; sfx("close"); $("#edit").hidden = true; $("#editin").blur(); return; }
+  if (!$("#typebox").hidden) { backing = false; quietOnce = false; sfx("close"); $("#typebox").hidden = true; $("#typein").blur(); return; }
   if (cur === "keys") show("settings");
   else if (cur === "stack") show("home");
   else if (cur !== "home" && cur !== "boot") show("stack");
-  else { backing = false; sfx("edge"); }
+  else { backing = false; if (!quietOnce) sfx("edge"); quietOnce = false; }
 }
+
+/* ---------- side button: 1 click open, 2 clicks back, 3 clicks film_cam, hold = lock (talk on claude / translator) ---------- */
+let locked = false, lockT = 0;
+const TALK_SCREENS = ["claude", "tr"];
+function lockNow() {
+  if (locked) return;
+  locked = true; talking = false; sfx("lock");
+  const l = $("#lockscr"); l.classList.remove("wake"); l.classList.add("on");
+  setTimeout(() => { if (locked && N) N.lock(true); }, 330);     // let the CRT collapse play, then go dark
+}
+function unlockNow() {
+  if (!locked) return;
+  locked = false; if (N) N.lock(false); sfx("unlock"); poke();
+  const l = $("#lockscr"); l.classList.add("wake");
+  setTimeout(() => { l.classList.remove("on", "wake"); }, 280);
+}
+function doubleClick() { if (cur === "boot") return; sfx("eject"); poke(); backing = true; quietOnce = true; back(); }
+function tripleClick() { if (cur === "boot") return; sfx("shutter"); poke(); quietGo = true; focus = CARDS.findIndex((c) => c.id === "cam"); openCard(); }
+let quietOnce = false, quietGo = false;
 
 // what the launcher calls
 window.goat = {
   input(kind, arg) {
+    if (locked) { if (kind === "press" || kind === "double" || kind === "triple") unlockNow(); return; }
     if (kind === "wheel") wheel(arg);
     else if (kind === "press") press();
-    else if (kind === "holdStart" && cur !== "boot") startTalk();
-    else if (kind === "holdEnd" && talking) endTalk();
+    else if (kind === "double") doubleClick();
+    else if (kind === "triple") tripleClick();
+    else if (kind === "holdStart" && cur !== "boot") {
+      if (TALK_SCREENS.includes(cur)) startTalk();
+      else { clearTimeout(lockT); lockT = setTimeout(lockNow, 420); }        // keep holding (~0.8s in all) to lock
+    }
+    else if (kind === "holdEnd") { clearTimeout(lockT); if (talking) endTalk(); }
   },
   back, home() { show("home"); },
   onRawKey(code, down) { if (!down) return; lastRaw = code; keylog.unshift(code); keylog.length = Math.min(keylog.length, 8); if (cur === "keys") { $("#rawkey").textContent = code; $("#keylog").textContent = "recent: " + keylog.join(" "); } },
@@ -545,8 +571,12 @@ addEventListener("keydown", (e) => {
 addEventListener("keyup", (e) => {
   if (N || e.key !== " " || !downAt) return;
   clearTimeout(holdT); downAt = 0;
-  if (holding) { holding = false; goat.input("holdEnd"); } else goat.input("press");
+  if (holding) { holding = false; goat.input("holdEnd"); return; }
+  if (locked) { goat.input("press"); return; }
+  taps++; clearTimeout(tapT);
+  tapT = setTimeout(() => { const n = taps; taps = 0; goat.input(n >= 3 ? "triple" : n === 2 ? "double" : "press"); }, 320);
 });
+let taps = 0, tapT = 0;
 let acc = 0;
 addEventListener("wheel", (e) => { if (N) return; acc += e.deltaY; if (Math.abs(acc) > 40) { goat.input("wheel", acc > 0 ? 1 : -1); acc = 0; } }, { passive: true });
 $("#back").addEventListener("click", (e) => { e.stopPropagation(); back(); });

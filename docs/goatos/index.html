@@ -131,6 +131,13 @@ html,body{margin:0;height:100%;background:#030504;overflow:hidden;touch-action:m
 .roles button{font:9px "Share Tech Mono",monospace;color:var(--g);background:#07100b;border:1px solid var(--gf);padding:8px 0}
 .roles button:active{border-color:var(--g)}
 .dimmed #screen{filter:brightness(.55)}
+#lockscr{position:absolute;inset:0;z-index:60;background:#000;display:none;pointer-events:none}
+#lockscr.on{display:block}
+#lockscr i{position:absolute;left:0;right:0;top:50%;height:2px;margin-top:-1px;background:#cfe9d7;box-shadow:0 0 8px #7dffa0;transform:scaleX(0)}
+#lockscr.on i{animation:crt .32s ease-in forwards}
+#lockscr.wake i{animation:crtup .28s ease-out forwards}
+@keyframes crt{0%{transform:scale(1,140);opacity:1}55%{transform:scale(1,1);opacity:1}85%{transform:scale(.02,1);opacity:1}100%{transform:scale(0,0);opacity:0}}
+@keyframes crtup{0%{transform:scale(0,1);opacity:1}45%{transform:scale(1,1)}100%{transform:scale(1,140);opacity:0}}
 </style>
 </head>
 <body>
@@ -139,6 +146,7 @@ html,body{margin:0;height:100%;background:#030504;overflow:hidden;touch-action:m
   <div class="sb"><span class="t" id="clock">--:--</span><canvas id="mini" width="18" height="18" aria-label="Scrapwire status face"></canvas><span class="r"><span id="sbnet">wifi ▮▮▮</span><span id="sbbat">▮▮▮▯</span></span></div>
   <div class="back" id="back" role="button" aria-label="Back" hidden>&lt;</div>
 
+  <div id="lockscr"><i></i></div>
   <section class="scr" id="boot"><div id="bootlog"></div><div class="big" id="bootbig">g o a t _ o s</div></section>
 
   <section class="scr" id="home">

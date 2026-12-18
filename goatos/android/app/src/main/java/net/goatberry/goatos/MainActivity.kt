@@ -152,7 +152,15 @@ class MainActivity : Activity() {
     // ---------------- dim, never sleep ----------------
     private val dimAfterMs = 30_000L
     private val dim = Runnable { setBrightness(0.03f); js("window.goat && goat.onDim && goat.onDim(true)") }
+    // goat_os "lock": screen fully dark, touch and wheel ignored, the side button wakes it.
+    // (real sleep is avoided: the r1's touchscreen doesn't come back reliably after it.)
+    @Volatile var locked = false
+    fun setLocked(on: Boolean) = main.post {
+        locked = on
+        if (on) { main.removeCallbacks(dim); setBrightness(0f) } else poke()
+    }
     private fun poke() {
+        if (locked) return
         main.removeCallbacks(dim)
         setBrightness(-1f)
         main.postDelayed(dim, dimAfterMs)
@@ -163,6 +171,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (locked) return true
         if (ev.action == MotionEvent.ACTION_DOWN) poke()
         return super.dispatchTouchEvent(ev)
     }
@@ -171,7 +180,25 @@ class MainActivity : Activity() {
     private var sideDownAt = 0L
     private var holdFired = false
     private val holdMs = 380L
-    private val holdRunnable = Runnable { holdFired = true; emit("holdStart"); emitRabbit("longPressStart") }
+    private val holdRunnable = Runnable { clicks = 0; main.removeCallbacks(clickRunnable); holdFired = true; emit("holdStart"); emitRabbit("longPressStart") }
+
+    // single / double / triple click, counted here so every page gets them
+    private var clicks = 0
+    private val clickGapMs = 320L
+    private val clickRunnable = Runnable {
+        val n = clicks; clicks = 0
+        val onGoat = isGoatUi()
+        when {
+            n >= 3 -> if (onGoat) emit("triple") else goHome()
+            n == 2 -> if (onGoat) emit("double") else goHome()
+            else -> { emit("press"); emitRabbit("sideClick") }
+        }
+    }
+    private fun isGoatUi(): Boolean {
+        val u = if (::web.isInitialized) web.url ?: "" else ""
+        return u.startsWith(remoteUi) || u.startsWith(DEFAULT_UI) || u.startsWith(bundledUi.substringBeforeLast("/"))
+    }
+    private fun goHome() { if (locked) setLocked(false); reloadUi() }
 
     private fun keyRole(code: Int): String? {
         // anything the UI's key test has assigned wins
@@ -192,8 +219,8 @@ class MainActivity : Activity() {
         poke()
         js("window.goat && goat.onRawKey && goat.onRawKey($code, ${event.action == KeyEvent.ACTION_DOWN})")
         when (keyRole(code)) {
-            "up" -> { if (event.action == KeyEvent.ACTION_DOWN) wheel(-1); return true }
-            "down" -> { if (event.action == KeyEvent.ACTION_DOWN) wheel(1); return true }
+            "up" -> { if (event.action == KeyEvent.ACTION_DOWN && !locked) wheel(-1); return true }
+            "down" -> { if (event.action == KeyEvent.ACTION_DOWN && !locked) wheel(1); return true }
             "back" -> { if (event.action == KeyEvent.ACTION_UP) js("window.goat && goat.back && goat.back()"); return true }
             "side" -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -202,7 +229,8 @@ class MainActivity : Activity() {
                 } else if (event.action == KeyEvent.ACTION_UP) {
                     main.removeCallbacks(holdRunnable)
                     if (holdFired) { emit("holdEnd"); emitRabbit("longPressEnd") }
-                    else { emit("press"); emitRabbit("sideClick") }
+                    else if (locked) { emit("press") }                       // waking up: no waiting for more clicks
+                    else { clicks++; main.removeCallbacks(clickRunnable); main.postDelayed(clickRunnable, clickGapMs) }
                 }
                 return true
             }
@@ -214,6 +242,7 @@ class MainActivity : Activity() {
     override fun dispatchGenericMotionEvent(ev: MotionEvent): Boolean {
         if (ev.isFromSource(InputDevice.SOURCE_CLASS_POINTER) && ev.action == MotionEvent.ACTION_SCROLL) {
             val v = ev.getAxisValue(MotionEvent.AXIS_VSCROLL)
+            if (locked) return true
             if (v != 0f) { poke(); wheel(if (v > 0) -1 else 1); return true }
         }
         return super.dispatchGenericMotionEvent(ev)
