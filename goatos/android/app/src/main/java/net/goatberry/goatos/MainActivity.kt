@@ -59,6 +59,10 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // goat_os is the only face the r1 has: draw over Android's lock screen and wake straight into it
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+        (getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager).requestDismissKeyguard(this, null)
         hideSystemBars()
 
         val loader = WebViewAssetLoader.Builder()
