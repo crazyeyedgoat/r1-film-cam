@@ -149,15 +149,15 @@ def make_contact_sheet(roll, per_strip=6, tw=300):
     strips = max(1, -(-n // per_strip))
     W = per_strip * (tw + pad) + pad
     H = strips * (strip_h + 30) + 70
-    sheet = np.full((H, W, 3), 238, np.uint8)  # paper white
-    cv2.putText(sheet, f"{roll['camera_name']}  /  roll {roll['id']}", (pad, 40),
-                cv2.FONT_HERSHEY_SIMPLEX, 0.7, (40, 40, 40), 1, cv2.LINE_AA)
+    sheet = np.full((H, W, 3), (5, 8, 4), np.uint8)  # lab-bench black
+    cv2.putText(sheet, f"{roll['camera_name'].lower()}  //  roll {roll['id']}", (pad, 40),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (160, 255, 125), 1, cv2.LINE_AA)
     for s in range(strips):
         y0 = 60 + s * (strip_h + 30)
-        cv2.rectangle(sheet, (0, y0), (W, y0 + strip_h), (22, 18, 16), -1)  # film base
+        cv2.rectangle(sheet, (0, y0), (W, y0 + strip_h), (14, 16, 12), -1)  # film base
         for x in range(8, W, 24):                                             # sprocket holes
             for yy in (y0 + 5, y0 + strip_h - 17):
-                cv2.rectangle(sheet, (x, yy), (x + 12, yy + 12), (225, 225, 225), -1)
+                cv2.rectangle(sheet, (x, yy), (x + 12, yy + 12), (40, 52, 44), -1)
         for i in range(per_strip):
             k = s * per_strip + i
             if k >= n:
@@ -174,5 +174,5 @@ def make_contact_sheet(roll, per_strip=6, tw=300):
                 oy = y0 + hole_band + (th - im.shape[0]) // 2
                 sheet[oy:oy + im.shape[0], ox:ox + im.shape[1]] = im
             cv2.putText(sheet, f"{fr['n']}", (x0 + 4, y0 + hole_band + th + 15),
-                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (40, 150, 255), 1, cv2.LINE_AA)
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.45, (160, 255, 125), 1, cv2.LINE_AA)
     cv2.imwrite(str(d / "contact.jpg"), sheet, [cv2.IMWRITE_JPEG_QUALITY, 88])

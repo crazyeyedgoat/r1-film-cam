@@ -11,6 +11,8 @@ import os
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 
 from . import rolls
 from .cameras import CAMERAS, DEFAULT_CAMERA, ROLL_SIZE
@@ -22,6 +24,7 @@ TOKEN = os.environ.get("FILMLAB_TOKEN", "")
 # The r1 app is served from GitHub Pages, so let that site call this API.
 _origins = [o.strip() for o in os.environ.get(
     "FILMLAB_CORS_ORIGINS", "https://crazyeyedgoat.github.io").split(",") if o.strip()]
+app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
 app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET", "POST"],
                    allow_headers=["X-Filmlab-Token", "Content-Type"])
 
@@ -101,76 +104,149 @@ def print_file(roll_id: str, n: int):
 
 
 # ---------- pages --------------------------------------------------------
+# Same look as the r1 app: terminal green, blood red, grime.
+
+SHORT = {"cybershot": ("cybershot", "2003 / 2mp"), "powershot": ("powershot", "2003 / 3mp"),
+         "disposable": ("disposable", "1998 / iso 400"), "pointshoot": ("point-n-shoot", "1999 / iso 200"),
+         "vga": ("phone cam", "2005 / vga"), "coldteal": ("cold teal", "2002 / night grade"),
+         "phosphor": ("phosphor", "1999 / crt green"), "sodium": ("sodium", "2001 / street amber"),
+         "ps1": ("psx", "1997 / 320x240"), "cctv": ("cctv", "2003 / cam 03")}
+
+
+def _label(key):
+    return SHORT.get(key, (key, ""))
+
+
+def _spaced(text):
+    return " ".join(text)
+
 
 CSS = """
-:root{--paper:#f3ead8;--ink:#2a2420;--muted:#7a6f63;--orange:#ff9628;--envelope:#c9452f}
-*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);
-font:16px/1.45 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
-header{background:var(--envelope);color:#fff8ec;padding:18px 20px 14px;border-bottom:4px dashed #fff8ec55}
-header h1{margin:0;font:700 26px/1 Georgia,serif;letter-spacing:.5px}
-header p{margin:6px 0 0;opacity:.85;font-size:14px}
-main{max-width:1100px;margin:0 auto;padding:20px}
-a{color:var(--envelope)}
-.status{background:#fffaf0;border:1px solid #e3d6bd;border-radius:6px;padding:14px 16px;margin-bottom:22px;
-display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
-.counter{font:700 28px/1 ui-monospace,Menlo,monospace;color:var(--orange);background:#1c1714;
-padding:6px 10px;border-radius:4px;letter-spacing:2px}
-.rolls{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px}
-.roll{background:#fffaf0;border:1px solid #e3d6bd;border-radius:6px;overflow:hidden;text-decoration:none;color:inherit}
-.roll img{width:100%;display:block;background:#1c1714}.roll div{padding:10px 12px;font-size:14px}
-.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:#e9dcc2;color:var(--muted)}
-.prints{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:28px 22px;margin-top:22px}
-figure{margin:0;background:#fff;padding:10px 10px 14px;box-shadow:0 2px 8px #0002}
-figure:nth-child(3n+1){transform:rotate(-.8deg)}figure:nth-child(3n+2){transform:rotate(.6deg)}
+@font-face{font-family:STM;src:url(/static/fonts/share-tech-mono.woff2) format("woff2")}
+@font-face{font-family:VT;src:url(/static/fonts/vt323.woff2) format("woff2")}
+:root{--g:#7dffa0;--gd:#3fa868;--gf:#1f5a3a;--gt:#8fd9a4;--dim:#6fae86;--red:#d11a2a;--redt:#ff5a66;--bg:#040605}
+*{box-sizing:border-box}
+html{background:var(--bg)}
+body{margin:0;min-height:100vh;color:var(--gt);font:15px/1.6 STM,ui-monospace,monospace;letter-spacing:.5px;
+ background:radial-gradient(ellipse at 50% -10%,#0b1a12,transparent 60%),var(--bg)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:99;
+ background:repeating-conic-gradient(rgba(0,0,0,.18) 0 25%,transparent 0 50%) 0 0/2px 2px,
+ repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px),
+ radial-gradient(circle at 12% 80%,rgba(92,70,44,.25) 0 2px,transparent 3px),
+ radial-gradient(circle at 88% 22%,rgba(92,70,44,.22) 0 3px,transparent 5px),
+ radial-gradient(ellipse at 100% 100%,rgba(70,48,24,.25),transparent 35%),
+ radial-gradient(ellipse at 0% 0%,rgba(60,40,20,.2),transparent 30%);
+ box-shadow:inset 0 0 120px 30px rgba(0,0,0,.7)}
+a{color:var(--g)}a:hover{color:#b8ffcb}
+.lcd{font-family:VT,monospace;letter-spacing:1px}
+.glow{color:var(--g);text-shadow:0 0 10px rgba(125,255,160,.45)}
+header{border-bottom:1px solid var(--gf);background:rgba(0,0,0,.55)}
+.wrap{max-width:1100px;margin:0 auto;padding:0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;justify-content:space-between;padding-top:18px;padding-bottom:14px}
+header h1{margin:0;font-weight:400;font-size:22px;letter-spacing:4px}
+header h1 a{text-decoration:none}
+header p{margin:0;font-size:13px;color:var(--dim);letter-spacing:2px}
+.on{color:var(--g)}.off{color:var(--redt)}
+main{padding-top:24px;padding-bottom:60px}
+h2{font-weight:400;font-size:13px;letter-spacing:4px;color:var(--g);margin:34px 0 12px;
+ padding-bottom:8px;border-bottom:1px solid var(--gf);display:flex;justify-content:space-between}
+h2 span:last-child{color:var(--gd);letter-spacing:1px}
+.panel{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:center;justify-content:space-between;
+ padding:18px 20px;background:linear-gradient(160deg,#07100c,#030504 70%,#0a0705);border:1px solid #16261d;
+ border-left:3px solid var(--red);box-shadow:0 0 24px rgba(125,255,160,.05);position:relative}
+.tag{font-size:11px;letter-spacing:3px;color:var(--dim)}
+.cam{font-size:22px;letter-spacing:5px;color:var(--g);text-shadow:0 0 10px rgba(125,255,160,.45);margin:4px 0 2px}
+.sub{font-size:12px;letter-spacing:2px;color:var(--dim)}
+.count{text-align:right}
+.count .lcd{font-size:64px;line-height:.9;color:var(--g);text-shadow:0 0 14px rgba(125,255,160,.5),2px 0 0 rgba(209,26,42,.45)}
+.ticks{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;width:100%}
+.ticks i{height:8px;border:1px solid var(--gf)}.ticks i.f{background:var(--g);border-color:var(--g);box-shadow:0 0 4px rgba(125,255,160,.5)}
+.ctl{display:flex;flex-wrap:wrap;gap:12px}
+.ctl form{display:flex;flex-wrap:wrap;gap:8px;align-items:center;flex:1 1 300px;padding:12px;border:1px solid #13281b;background:rgba(0,0,0,.35)}
+.ctl label{width:100%;font-size:11px;letter-spacing:3px;color:var(--dim)}
+select,input{font:inherit;font-size:13px;letter-spacing:1px;color:var(--g);background:#07100b;border:1px solid var(--gf);padding:8px 10px;max-width:100%;border-radius:0}
+input[type=file]{flex:1 1 180px;min-width:0}
+input[type=file]::file-selector-button{font:inherit;color:var(--g);background:transparent;border:1px solid var(--gd);padding:4px 8px;margin-right:8px;cursor:pointer}
+select{flex:1 1 180px}
+button{font:inherit;font-size:13px;letter-spacing:2px;color:var(--redt);background:transparent;border:1px solid var(--red);
+ padding:8px 14px;cursor:pointer;box-shadow:0 0 10px rgba(209,26,42,.3)}
+button:hover,button:focus-visible{background:rgba(209,26,42,.15)}
+:focus-visible{outline:2px solid var(--g);outline-offset:2px}
+.rolls{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px;align-items:start}
+.roll{display:block;text-decoration:none;color:inherit;border:1px solid #16261d;background:#050807;position:relative}
+.roll:hover{border-color:var(--gd);box-shadow:0 0 16px rgba(125,255,160,.12)}
+.roll img{width:100%;display:block;filter:contrast(1.05) brightness(.92)}
+.roll .info{padding:10px 12px;border-top:1px solid #13281b}
+.roll .t{color:var(--g);letter-spacing:3px}
+.roll .m{font-size:12px;color:var(--dim);letter-spacing:1px}
+.tank{padding:26px 16px;text-align:center}
+.tank .t{color:var(--redt)}
+.blink{animation:bl 1.2s steps(2) infinite}@keyframes bl{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.blink{animation:none}}
+.empty{color:var(--dim);font-size:13px;letter-spacing:2px}
+.contact{width:100%;display:block;border:1px solid #16261d;margin-top:4px}
+.prints{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:22px}
+figure{margin:0;background:#050807;border:1px solid #16261d;padding:8px}
 figure img{width:100%;display:block}
-figcaption{font:19px/1.2 "Bradley Hand","Segoe Print","Comic Sans MS",cursive;color:#2b3a8f;margin-top:8px}
-.meta{font-size:12px;color:var(--muted);margin-top:4px}
-form{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-select,button,input[type=file]{max-width:100%;font:inherit;padding:8px 12px;border-radius:5px;border:1px solid #cdbd9f;background:#fff}
-button{background:var(--envelope);color:#fff;border:0;cursor:pointer}
-.contact{width:100%;margin-top:10px;border:1px solid #e3d6bd}
+figcaption{margin-top:10px;color:var(--g);font-size:15px;letter-spacing:1px;text-shadow:0 0 6px rgba(125,255,160,.35)}
+figcaption::before{content:"> ";color:var(--red)}
+.meta{font-size:11px;color:var(--dim);letter-spacing:1px;margin-top:4px}
+.back{font-size:13px;letter-spacing:2px;text-decoration:none}
+@media (max-width:520px){header h1{font-size:17px;letter-spacing:1px}.count{text-align:left}}
 """
 
 
 def page(title, body):
-    return HTMLResponse(f"""<!doctype html><html><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>
-<style>{CSS}</style></head><body><header><h1>1-Hour Photo</h1>
-<p>Prints ready when the roll's done. No peeking.</p></header><main>{body}</main></body></html>""")
+    return HTMLResponse(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#040605">
+<title>{html.escape(title)}</title><link rel="icon" href="/static/icon.png"><style>{CSS}</style></head><body>
+<header><div class="wrap"><h1><a class="glow" href="/">1 - h o u r _ p h o t o</a></h1>
+<p>lab_01 // prints ready when the roll's done. no peeking.</p></div></header>
+<main class="wrap">{body}</main></body></html>""")
 
 
 def _token_field():
-    return '<input type="password" name="token" placeholder="token">' if TOKEN else ""
+    return '<input type="password" name="token" placeholder="token" aria-label="upload token">' if TOKEN else ""
 
 
 @app.get("/", response_class=HTMLResponse)
 def home():
     r = rolls.current_roll()
-    opts = "".join(f'<option value="{k}">{html.escape(v["name"])}</option>' for k, v in CAMERAS.items())
+    opts = "".join(f'<option value="{k}">{html.escape(_label(k)[0])}  //  {html.escape(_label(k)[1])}</option>' for k in CAMERAS)
     if r:
-        left = ROLL_SIZE - len(r["frames"])
-        status_html = f"""<div><div class="tag">in the camera</div>
-<h3 style="margin:6px 0 2px">{html.escape(r['camera_name'])}</h3>
-<div class="meta">{len(r['frames'])} taken</div></div><div class="counter">{left:02d}</div>"""
+        n = len(r["frames"])
+        lab, sub = _label(r["camera"])
+        ticks = "".join(f'<i class="{"f" if i < n else ""}"></i>' for i in range(ROLL_SIZE))
+        status = f"""<div><div class="tag">in the camera</div><div class="cam">{html.escape(_spaced(lab))}</div>
+<div class="sub">{html.escape(sub)} // {n} exposed</div></div>
+<div class="count"><div class="lcd">{ROLL_SIZE - n:02d}</div><div class="tag">exp left</div></div>
+<div class="ticks" aria-hidden="true">{ticks}</div>"""
     else:
-        status_html = "<div>No film loaded. Pick a camera and load a roll.</div>"
+        status = """<div><div class="tag">in the camera</div><div class="cam">n o _ f i l m</div>
+<div class="sub">load a roll below, or hold the r1's side button</div></div>
+<div class="count"><div class="lcd">--</div><div class="tag">exp left</div></div>"""
+    all_rolls = rolls.list_rolls()
     cards = []
-    for x in rolls.list_rolls():
+    for x in all_rolls:
+        lab, _ = _label(x["camera"])
         if x["state"] == "developed":
-            cards.append(f"""<a class="roll" href="/rolls/{x['id']}"><img src="/rolls/{x['id']}/contact.jpg" loading="lazy">
-<div><b>{html.escape(x['camera_name'])}</b><br><span class="meta">{x['developed_at'][:10]} · {len(x['frames'])} prints</span></div></a>""")
+            cards.append(f"""<a class="roll" href="/rolls/{x['id']}"><img src="/rolls/{x['id']}/contact.jpg" alt="contact sheet, {html.escape(lab)} roll" loading="lazy">
+<div class="info"><div class="t">{html.escape(lab)}</div><div class="m">roll {x['id'][4:13]} // {len(x['frames'])} prints // {x['developed_at'][:10]}</div></div></a>""")
         elif x["state"] == "developing":
-            cards.append(f"""<div class="roll"><div><span class="tag">at the lab</span><br>
-<b>{html.escape(x['camera_name'])}</b><br><span class="meta">{len(x['frames'])} frames developing… refresh soon</span></div></div>""")
-    return page("Film Lab", f"""
-<div class="status">{status_html}</div>
-<div class="status"><form action="/shoot" method="post" enctype="multipart/form-data">
-<input type="file" name="photo" accept="image/*" capture="environment" required>{_token_field()}
-<button>Take shot</button></form></div>
-<div class="status"><form action="/load" method="post"><select name="camera">{opts}</select>{_token_field()}
-<button>Load new roll</button></form>
-<form action="/develop" method="post">{_token_field()}<button>Develop now</button></form></div>
-<h2>Your prints</h2><div class="rolls">{''.join(cards) or '<p class="meta">Nothing back from the lab yet.</p>'}</div>""")
+            cards.append(f"""<div class="roll"><div class="tank"><div class="t blink">d e v e l o p i n g</div>
+<div class="m">{html.escape(lab)} // {len(x['frames'])} frames in the tank</div><div class="m">refresh in a minute</div></div></div>""")
+    developed = sum(1 for x in all_rolls if x["state"] == "developed")
+    return page("1-hour photo", f"""
+<div class="panel">{status}</div>
+<h2><span>m a n u a l</span><span>no r1 needed</span></h2>
+<div class="ctl">
+<form action="/shoot" method="post" enctype="multipart/form-data"><label for="ph">take a shot</label>
+<input id="ph" type="file" name="photo" accept="image/*" capture="environment" required>{_token_field()}<button>expose</button></form>
+<form action="/load" method="post"><label for="cm">load film</label><select id="cm" name="camera">{opts}</select>{_token_field()}<button>load 24</button></form>
+<form action="/develop" method="post"><label>finish early</label>{_token_field()}<button>develop now</button></form>
+</div>
+<h2><span>p r i n t s</span><span>{developed:02d} rolls</span></h2>
+<div class="rolls">{''.join(cards) or '<p class="empty">nothing back from the lab yet.</p>'}</div>""")
 
 
 @app.post("/shoot", dependencies=[Depends(check_token)])
@@ -196,15 +272,18 @@ def develop_form():
 @app.get("/rolls/{roll_id}", response_class=HTMLResponse)
 def roll_page(roll_id: str):
     r = _roll_or_404(roll_id)
+    lab, sub = _label(r["camera"])
     figs = []
     for fr in r["frames"]:
         if fr.get("error"):
             continue
         cap = html.escape(fr.get("caption") or "")
-        figs.append(f"""<figure><a href="/rolls/{roll_id}/{fr['n']}.jpg"><img src="/rolls/{roll_id}/{fr['n']}.jpg" loading="lazy"></a>
-<figcaption>{cap or '&nbsp;'}</figcaption><div class="meta">#{fr['n']} · {fr['taken_at'][:16].replace('T', ' ')}</div></figure>""")
-    return page(f"Roll {roll_id}", f"""<a href="/">← all rolls</a>
-<h2 style="margin-bottom:0">{html.escape(r['camera_name'])}</h2>
-<div class="meta">developed {r['developed_at'][:16].replace('T', ' ')}</div>
-<img class="contact" src="/rolls/{roll_id}/contact.jpg">
+        st = fr.get("settings") or {}
+        flash = f" // flash {round(float(st.get('flash', 0)) * 100)}%" if st else ""
+        figs.append(f"""<figure><a href="/rolls/{roll_id}/{fr['n']}.jpg"><img src="/rolls/{roll_id}/{fr['n']}.jpg" alt="print {fr['n']}{': ' + cap if cap else ''}" loading="lazy"></a>
+{f'<figcaption>{cap}</figcaption>' if cap else ''}<div class="meta">#{fr['n']:02d} // {fr['taken_at'][5:16].replace('T', ' ')}{flash}</div></figure>""")
+    return page(f"{lab} // roll {roll_id}", f"""<a class="back" href="/">&lt;&lt; all rolls</a>
+<h2><span>{html.escape(_spaced(lab))}</span><span>{html.escape(sub)} // developed {r['developed_at'][:16].replace('T', ' ')}</span></h2>
+<img class="contact" src="/rolls/{roll_id}/contact.jpg" alt="contact sheet">
+<h2><span>p r i n t s</span><span>{len(figs):02d}</span></h2>
 <div class="prints">{''.join(figs)}</div>""")
