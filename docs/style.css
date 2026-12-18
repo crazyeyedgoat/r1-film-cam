@@ -38,10 +38,11 @@ html, body {
 #novideo { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
   text-align: center; padding: 20px; color: var(--gt); font-size: 10px; background: radial-gradient(circle at 50% 40%, #0a1510, #020302 70%); }
 #novideo.on { display: flex; }
-.hud { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 8px;
-  padding: 7px 10px; font-size: 10px; letter-spacing: 1px; white-space: nowrap;
+.hud { position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 6px;
+  padding: 7px 8px; font-size: 9px; letter-spacing: 1px; white-space: nowrap;
   background: rgba(0,0,0,.85); border-bottom: 1px solid #16301f; z-index: 5; }
 .hud .rec { margin-left: auto; color: #ff3344; }
+#eyeDir { color: #6fd893; }
 .hud .rec.off { color: #5a2a2e; }
 #focus { position: absolute; left: 82px; top: 100px; width: 76px; height: 62px; z-index: 4; }
 #focus i { position: absolute; width: 12px; height: 12px; border: 0 solid var(--g); }

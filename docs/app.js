@@ -1,7 +1,7 @@
 /* film_cam: r1 creation.
- * Side button = shutter, scroll wheel = switch filter, long press = load a new roll.
+ * Side button = shutter, scroll wheel = switch filter, tap the screen = flip the eye, long press = new roll.
  * Shots queue on the r1 and upload to the film lab on the Pi whenever it can be reached.
- * On a computer: space = side button, arrow keys = wheel, M or Esc = long press, tap/click works too.
+ * On a computer: space = side button, arrow keys = wheel, M or Esc = long press, F or click = flip the eye.
  * Each shot carries the filter that was on when it was taken, so a roll can mix looks.
  */
 (() => {
@@ -88,7 +88,7 @@
 
   /* ---------------- state ---------------- */
   let cfg = { lab: "", token: "" };
-  let state = { camera: "cybershot", shots: 0, loaded: false };
+  let state = { camera: "cybershot", shots: 0, loaded: false, facing: "environment" };
   let screen = "view";
   let zoom = 1;                   // fixed at 1: the wheel picks filters now
   let filterT = 0;
@@ -127,7 +127,9 @@
     } else st.style.display = "none";
     const i = CAMERAS.findIndex((c) => c.key === cam.key);
     $("zoom").textContent = `${String(i + 1).padStart(2, "0")}/${CAMERAS.length}`;
-    $("video").style.transform = `scale(${zoom})`;
+    // selfie preview is mirrored like any front camera; the saved photo isn't
+    $("video").style.transform = `scale(${zoom})` + (state.facing === "user" ? " scaleX(-1)" : "");
+    $("eyeDir").textContent = state.facing === "user" ? "eye:self" : "eye:rear";
     $("net").textContent = labOnline ? "\u25AE\u25AE\u25AE lab" : "offline";
     $("net").style.color = labOnline ? "" : "#ff4a57";
     $("rec").classList.toggle("off", !state.loaded && state.shots === 0);
@@ -165,12 +167,30 @@
   }
 
   /* ---------------- camera ---------------- */
+  // the r1's eye is one camera on a motor: asking for the front or rear camera is what turns it
+  let cams = [];
+  function stopCamera() {
+    const v = $("video");
+    if (v.srcObject) v.srcObject.getTracks().forEach((t) => t.stop());
+    v.srcObject = null; videoReady = false;
+  }
+  async function openStream(facing) {
+    const size = { width: { ideal: 1920 }, height: { ideal: 1440 } };
+    try {
+      return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, ...size }, audio: false });
+    } catch (e) {
+      if (e && e.name === "NotAllowedError") throw e;
+      // no exact match: fall back to picking a camera by position in the device list
+      if (!cams.length) cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      const pick = cams.length > 1 ? cams[facing === "user" ? 1 : 0] : cams[0];
+      return navigator.mediaDevices.getUserMedia({ video: pick ? { deviceId: { exact: pick.deviceId }, ...size } : { facingMode: facing, ...size }, audio: false });
+    }
+  }
   async function startCamera() {
     const v = $("video");
+    stopCamera();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false,
-      });
+      const stream = await openStream(state.facing || "environment");
       v.srcObject = stream;
       await v.play().catch(() => {});
       await new Promise((r) => (v.readyState >= 2 ? r() : v.addEventListener("loadeddata", r, { once: true })));
@@ -182,6 +202,18 @@
       $("novideo").classList.add("on");
       $("novideo").firstElementChild.innerHTML = "camera offline<br><br>" + (e && e.name === "NotAllowedError" ? "camera permission blocked" : "side button retries");
     }
+  }
+
+  let flipping = false;
+  async function flipEye() {
+    if (flipping) return;
+    flipping = true;
+    state.facing = state.facing === "user" ? "environment" : "user"; await saveState();
+    $("blink").classList.add("on");
+    toast(state.facing === "user" ? "eye: turning to you" : "eye: turning out", 1200);
+    await startCamera();
+    $("blink").classList.remove("on");
+    renderView(); flipping = false;
   }
 
   function capture() {
@@ -320,9 +352,11 @@
     else if (e.key === "ArrowUp") wheel(-1);
     else if (e.key === "ArrowDown") wheel(1);
     else if (e.key === "m" || e.key === "M" || e.key === "Escape") longPress();
+    else if (e.key === "f" || e.key === "F") { if (screen === "view") flipEye(); }
   });
   // touch fallback: tap the screen = side button
-  app.addEventListener("click", () => side());
+  // touch: tap the viewfinder to flip the eye; anywhere else a tap = side button
+  app.addEventListener("click", () => (screen === "view" ? flipEye() : side()));
 
   window.addEventListener("online", flush);
   setInterval(flush, 20000);
