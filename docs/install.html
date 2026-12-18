@@ -23,9 +23,9 @@ input:focus { outline: 2px solid var(--g); outline-offset: 1px; }
 button { margin-top: 22px; padding: 12px 18px; background: transparent; color: #ff5a66; border: 1px solid var(--red);
   font: inherit; letter-spacing: 2px; cursor: pointer; box-shadow: 0 0 10px rgba(209,26,42,.35); }
 button:hover { background: rgba(209,26,42,.15); }
-#qr { background: #e8ffe9; padding: 16px; display: inline-block; min-height: 40px; }
+#qr { background: #fff; padding: 24px; display: inline-block; min-height: 40px; }
 #qr:empty { display: none; }
-#qr img, #qr svg { display: block; width: 280px; height: 280px; }
+#qr img, #qr svg { display: block; width: min(420px, 80vw); height: auto; aspect-ratio: 1; }
 ol { padding-left: 20px; margin: 0; }
 li { margin-bottom: 8px; }
 .warn { color: #ff6b77; font-size: 13px; }
@@ -50,7 +50,8 @@ code { color: var(--g); }
   <div class="col">
     <div id="qr"></div>
     <ol id="steps" hidden>
-      <li>On the r1, open the camera and point it at this code.</li>
+      <li>On the r1, swipe left from the home screen and tap <code>click to scan</code>.</li>
+      <li>Hold it about 20&ndash;30 cm from the screen, turn your screen brightness up, and keep it steady.</li>
       <li>Confirm to add the <code>film_cam</code> creation.</li>
       <li>Open it from the card stack. Hold the side button to load film.</li>
     </ol>
@@ -66,17 +67,18 @@ document.getElementById("f").addEventListener("submit", (e) => {
   const app = new URL("./", location.href);
   app.searchParams.set("lab", lab);
   if (token) app.searchParams.set("token", token);
+  // keep the code as small as possible: the r1's camera struggles with dense codes on a screen
   const data = JSON.stringify({
     title: "film_cam",
     url: app.toString(),
-    description: "24 shots, no previews. developed by the lab.",
+    description: "24 shots, no previews.",
     iconUrl: new URL("icon.png", location.href).toString(),
     themeColor: "#040605",
   });
-  const qr = qrcode(0, "M");
+  const qr = qrcode(0, "L");
   qr.addData(data);
   qr.make();
-  document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+  document.getElementById("qr").innerHTML = qr.createSvgTag({ cellSize: 8, margin: 4, scalable: true });
   document.getElementById("steps").hidden = false;
   document.getElementById("warn").hidden = !token;
 });
