@@ -288,7 +288,7 @@
         } catch (e) { labOnline = false; break; }       // no signal: try later
         labOnline = true;
         if (res.ok) { await queue.remove(item.id); continue; }
-        if (res.status === 401) { toast("lab refused: wrong token. re-scan the qr code", 4000); break; }
+        if (res.status === 401) { toast("lab is asking for a token: old setup?", 4000); break; }
         if (res.status === 400 || res.status === 413) { await queue.remove(item.id); toast("lab rejected one frame", 2500); continue; }
         break;                                           // lab error: try later
       }
@@ -368,7 +368,7 @@
     // the install QR opens ?lab=https://...&token=...: remember it, then hide it from the address
     const q = new URLSearchParams(location.search);
     const saved = (await kv.get("cfg")) || {};
-    cfg = { lab: (q.get("lab") || saved.lab || "").replace(/\/+$/, ""), token: q.get("token") || saved.token || "" };
+    cfg = { lab: (q.get("lab") || saved.lab || "https://goatberrypi.tail3e550a.ts.net").replace(/\/+$/, ""), token: q.get("token") || saved.token || "" };
     if (q.get("lab")) { await kv.set("cfg", cfg); history.replaceState(null, "", location.pathname); }
     state = { ...state, ...((await kv.get("state")) || {}) };
 

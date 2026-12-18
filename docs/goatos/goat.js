@@ -40,10 +40,10 @@ if (window.SFX) SFX.setLevel(cfg.sounds);
 async function lab(path, body) {
   const r = await fetch(cfg.lab.replace(/\/+$/, "") + path, {
     method: body ? "POST" : "GET",
-    headers: body ? { "Content-Type": "application/json", "X-Filmlab-Token": cfg.token } : {},
+    headers: body ? Object.assign({ "Content-Type": "application/json" }, cfg.token ? { "X-Filmlab-Token": cfg.token } : {}) : {},
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (r.status === 401) throw new Error("lab refused the token. set it in settings");
+  if (r.status === 401) throw new Error("lab is asking for a token. is it on an old setup?");
   if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || "lab error " + r.status);
   return r.json();
 }
@@ -268,7 +268,7 @@ const CARDS = [
   { id: "lab",      n: "1-hour photo", s: "prints from the lab",     b: "> opens the gallery",      e: "#e07a2a", ic: "film" },
   { id: "term",     n: "terminal",     s: "root. no limits.",        b: "> opens termux",           e: "#3fa868", ic: "term" },
   { id: "apps",     n: "apps",         s: "full android",            b: "> anything that runs",     e: "#5aa0b0", ic: "grid" },
-  { id: "settings", n: "settings",     s: "lab, token, keys",        b: "> tune it",                e: "#7f8f88", ic: "cog" },
+  { id: "settings", n: "settings",     s: "lab, sounds, keys",        b: "> tune it",                e: "#7f8f88", ic: "cog" },
 ];
 let focus = 0;
 $("#cards").innerHTML = CARDS.map((c, i) => `<div class="card" style="--e:${c.e}" data-i="${i}"><span class="n">${c.n}</span><svg class="ic" viewBox="0 0 16 16" style="color:${c.e}">${ICONS[c.ic]}</svg><span class="s">${c.s}</span><span class="big">${c.b}</span></div>`).join("");
@@ -309,7 +309,7 @@ function openCard() {
   const id = CARDS[focus].id;
   if (id === "cam") {
     const u = new URL(cfg.filmcam);
-    if (cfg.token) { u.searchParams.set("lab", cfg.filmcamLab); u.searchParams.set("token", cfg.token); }
+    u.searchParams.set("lab", cfg.filmcamLab); if (cfg.token) u.searchParams.set("token", cfg.token);
     return go(u.toString());
   }
   if (id === "lab") return go(cfg.lab);
@@ -430,7 +430,6 @@ function heard(text) {
 /* ---------- settings ---------- */
 const SETS = [
   { k: "lab", label: "lab", edit: true },
-  { k: "token", label: "token", edit: true, secret: true },
   { k: "kuro", label: "kuro_world", edit: true },
   { k: "voice", label: "voice", toggle: ["on", "off"] },
   { k: "sounds", label: "sounds", toggle: ["on", "quiet", "off"] },
@@ -639,7 +638,6 @@ const biv = setInterval(() => {
   clearInterval(biv);
   checkLab().then(() => {
     bl.innerHTML += esc(labOk ? "[ 0.810] lab_01: online" : "[ 0.810] lab_01: not reachable") + "<br>";
-    if (!cfg.token) bl.innerHTML += "[ 0.900] no token yet: settings<br>";
     $("#bootbig").classList.add("on");
     setTimeout(() => { show("home"); quietShow = false; flushOutbox(); }, 700);
   });
