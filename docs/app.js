@@ -1,7 +1,8 @@
 /* film_cam: r1 creation.
- * Side button = shutter, scroll wheel = zoom, long press = load film.
+ * Side button = shutter, scroll wheel = switch filter, long press = load a new roll.
  * Shots queue on the r1 and upload to the film lab on the Pi whenever it can be reached.
  * On a computer: space = side button, arrow keys = wheel, M or Esc = long press, tap/click works too.
+ * Each shot carries the filter that was on when it was taken, so a roll can mix looks.
  */
 (() => {
   "use strict";
@@ -89,7 +90,8 @@
   let cfg = { lab: "", token: "" };
   let state = { camera: "cybershot", shots: 0, loaded: false };
   let screen = "view";
-  let zoom = 1;
+  let zoom = 1;                   // fixed at 1: the wheel picks filters now
+  let filterT = 0;
   let sel = 0;
   let videoReady = false;
   let labOnline = false;
@@ -123,7 +125,8 @@
       st.textContent = `'${String(cam.era).slice(2)} ${d.getMonth() + 1} ${d.getDate()}`;
       st.style.color = cam.stamp; st.style.display = "";
     } else st.style.display = "none";
-    $("zoom").textContent = zoom > 1 ? "x" + zoom.toFixed(1) : "";
+    const i = CAMERAS.findIndex((c) => c.key === cam.key);
+    $("zoom").textContent = `${String(i + 1).padStart(2, "0")}/${CAMERAS.length}`;
     $("video").style.transform = `scale(${zoom})`;
     $("net").textContent = labOnline ? "\u25AE\u25AE\u25AE lab" : "offline";
     $("net").style.color = labOnline ? "" : "#ff4a57";
@@ -272,8 +275,8 @@
       const s = await r.json();
       labOnline = true;
       if (s.loaded) {
-        // the lab is the source of truth once everything has uploaded
-        state.camera = s.camera; state.shots = s.shots_taken; state.loaded = true;
+        // the lab is the source of truth for the count; the filter stays whatever is on the wheel
+        state.shots = s.shots_taken; state.loaded = true;
         await saveState();
       }
     } catch (e) { labOnline = false; }
@@ -293,7 +296,19 @@
   }
   function wheel(dir) {
     if (screen === "menu") { sel = (sel + dir + CAMERAS.length) % CAMERAS.length; renderMenu(); }
-    else if (screen === "view") { zoom = Math.min(3, Math.max(1, Math.round((zoom + dir * 0.25) * 4) / 4)); renderView(); }
+    else if (screen === "view") switchFilter(dir);
+  }
+
+  // scroll wheel in the viewfinder: next/previous filter, live tint, name flashes up
+  function switchFilter(dir) {
+    const i = Math.max(0, CAMERAS.findIndex((c) => c.key === state.camera));
+    const cam = CAMERAS[(i + dir + CAMERAS.length) % CAMERAS.length];
+    state.camera = cam.key; saveState(); renderView();
+    const f = $("filterName");
+    f.querySelector("b").textContent = cam.label.split(" ").map((w) => w.split("").join(" ")).join("   ");
+    f.querySelector("small").textContent = cam.sub;
+    f.classList.add("on");
+    clearTimeout(filterT); filterT = setTimeout(() => f.classList.remove("on"), 900);
   }
 
   window.addEventListener("sideClick", side);

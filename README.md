@@ -27,10 +27,10 @@ Secrets (`.env`) and photos stay on the Pi and are never committed.
 | | viewfinder | load film menu |
 |---|---|---|
 | side button | take a shot | load a fresh 24-shot roll |
-| scroll wheel | digital zoom (up to 3x) | pick the camera |
-| hold side button | open the load film menu | back |
+| scroll wheel | switch filter (live tint, name flashes up) | pick the starting filter |
+| hold side button | open the new roll menu | back |
 
-No previews, ever. Shots are stored on the r1 and upload whenever the lab can be reached, so you can shoot with
+Each shot is developed with the filter that was on when you took it, so a roll can mix looks. No previews, ever. Shots are stored on the r1 and upload whenever the lab can be reached, so you can shoot with
 no signal. Every push to `main` updates the app the next time it opens.
 
 Testing on a computer: space = side button, arrow keys = wheel, M = hold.

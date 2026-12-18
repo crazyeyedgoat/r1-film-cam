@@ -108,3 +108,16 @@ html, body {
 .grade-cctv #video { filter: grayscale(.9) contrast(1.15) brightness(.95); }
 .grade-vga #video { filter: saturate(1.25) contrast(1.15) sepia(.15); }
 .grade-disposable #video, .grade-pointshoot #video { filter: sepia(.25) saturate(1.1) contrast(1.1); }
+
+/* filter name flash when the wheel turns */
+#filterName { position: absolute; left: 0; right: 0; top: 104px; z-index: 6; text-align: center; padding: 10px 0;
+  background: rgba(2,3,2,.78); border-top: 1px solid var(--red); border-bottom: 1px solid var(--red);
+  opacity: 0; transition: opacity .18s; pointer-events: none; }
+#filterName.on { opacity: 1; }
+#filterName b { display: block; white-space: pre; font-weight: 400; font-size: 15px; letter-spacing: 3px; color: var(--g);
+  text-shadow: 0 0 8px rgba(125,255,160,.5), 1px 0 0 rgba(209,26,42,.5); }
+#filterName small { font-size: 9px; color: #ff6b77; }
+.grade-cybershot #video { filter: saturate(1.15) contrast(1.1) hue-rotate(-6deg); }
+.grade-powershot #video { filter: contrast(1.05) saturate(1.05); }
+.grade-ps1 #video { filter: contrast(1.1) saturate(1.1) blur(.6px); }
+@media (prefers-reduced-motion: reduce) { #filterName { transition: none; } }

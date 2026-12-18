@@ -91,17 +91,22 @@ def shoot(image_bytes: bytes, camera: str | None = None):
     """Expose one frame. No preview: you see it when the roll is developed."""
     load_image(image_bytes)  # validate early
     with _lock:
+        if camera and camera not in CAMERAS:
+            raise ValueError(f"unknown camera '{camera}'")
         roll = current_roll()
-        if roll is None or (camera and camera != roll["camera"] and not roll["frames"]):
+        if roll is None:
             roll = load_roll(camera or DEFAULT_CAMERA)
+        # each frame keeps the filter it was shot with, so one roll can mix looks
+        cam = camera or roll["camera"]
         n = len(roll["frames"]) + 1
         (_roll_dir(roll["id"]) / "originals" / f"{n:02d}.jpg").write_bytes(image_bytes)
-        roll["frames"].append({"n": n, "taken_at": dt.datetime.now().isoformat(timespec="seconds")})
+        roll["frames"].append({"n": n, "camera": cam,
+                               "taken_at": dt.datetime.now().isoformat(timespec="seconds")})
         _save(roll)
         left = ROLL_SIZE - n
         if left == 0:
             start_developing(roll["id"])
-        return {"roll": roll["id"], "frame": n, "shots_left": left, "camera": roll["camera_name"]}
+        return {"roll": roll["id"], "frame": n, "shots_left": left, "camera": cam}
 
 
 def start_developing(roll_id):
@@ -118,8 +123,8 @@ def start_developing(roll_id):
 def _develop_roll(roll_id):
     roll = get_roll(roll_id)
     d = _roll_dir(roll_id)
-    cam = roll["camera"]
     for fr in roll["frames"]:
+        cam = fr.get("camera") or roll["camera"]
         try:
             src = load_image((d / "originals" / f"{fr['n']:02d}.jpg").read_bytes())
             notes = read_frame(src, cam)

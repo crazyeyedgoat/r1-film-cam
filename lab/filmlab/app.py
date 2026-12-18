@@ -41,7 +41,8 @@ def status():
     r = rolls.current_roll()
     if not r:
         return {"loaded": False, "cameras": list(CAMERAS)}
-    return {"loaded": True, "roll": r["id"], "camera": r["camera"], "camera_name": r["camera_name"],
+    last = r["frames"][-1].get("camera", r["camera"]) if r["frames"] else r["camera"]
+    return {"loaded": True, "roll": r["id"], "camera": last, "camera_name": CAMERAS[last]["name"],
             "shots_taken": len(r["frames"]), "shots_left": ROLL_SIZE - len(r["frames"])}
 
 
@@ -115,6 +116,17 @@ SHORT = {"cybershot": ("cybershot", "2003 / 2mp"), "powershot": ("powershot", "2
 
 def _label(key):
     return SHORT.get(key, (key, ""))
+
+
+def _roll_label(roll):
+    cams = []
+    for f in roll["frames"]:
+        c = f.get("camera", roll["camera"])
+        if c not in cams:
+            cams.append(c)
+    if len(cams) > 1:
+        return "mixed", " / ".join(_label(c)[0] for c in cams[:4]) + (" ..." if len(cams) > 4 else "")
+    return _label(cams[0] if cams else roll["camera"])
 
 
 def _spaced(text):
@@ -215,10 +227,10 @@ def home():
     opts = "".join(f'<option value="{k}">{html.escape(_label(k)[0])}  //  {html.escape(_label(k)[1])}</option>' for k in CAMERAS)
     if r:
         n = len(r["frames"])
-        lab, sub = _label(r["camera"])
+        lab, sub = _label(r["frames"][-1].get("camera", r["camera"]) if n else r["camera"])
         ticks = "".join(f'<i class="{"f" if i < n else ""}"></i>' for i in range(ROLL_SIZE))
         status = f"""<div><div class="tag">in the camera</div><div class="cam">{html.escape(_spaced(lab))}</div>
-<div class="sub">{html.escape(sub)} // {n} exposed</div></div>
+<div class="sub">{html.escape(sub)} // {n} exposed // filter on the wheel</div></div>
 <div class="count"><div class="lcd">{ROLL_SIZE - n:02d}</div><div class="tag">exp left</div></div>
 <div class="ticks" aria-hidden="true">{ticks}</div>"""
     else:
@@ -228,7 +240,7 @@ def home():
     all_rolls = rolls.list_rolls()
     cards = []
     for x in all_rolls:
-        lab, _ = _label(x["camera"])
+        lab, _ = _roll_label(x)
         if x["state"] == "developed":
             cards.append(f"""<a class="roll" href="/rolls/{x['id']}"><img src="/rolls/{x['id']}/contact.jpg" alt="contact sheet, {html.escape(lab)} roll" loading="lazy">
 <div class="info"><div class="t">{html.escape(lab)}</div><div class="m">roll {x['id'][4:13]} // {len(x['frames'])} prints // {x['developed_at'][:10]}</div></div></a>""")
@@ -272,7 +284,7 @@ def develop_form():
 @app.get("/rolls/{roll_id}", response_class=HTMLResponse)
 def roll_page(roll_id: str):
     r = _roll_or_404(roll_id)
-    lab, sub = _label(r["camera"])
+    lab, sub = _roll_label(r)
     figs = []
     for fr in r["frames"]:
         if fr.get("error"):
@@ -280,6 +292,7 @@ def roll_page(roll_id: str):
         cap = html.escape(fr.get("caption") or "")
         st = fr.get("settings") or {}
         flash = f" // flash {round(float(st.get('flash', 0)) * 100)}%" if st else ""
+        flash = f" // {html.escape(_label(fr.get('camera', r['camera']))[0])}" + flash
         figs.append(f"""<figure><a href="/rolls/{roll_id}/{fr['n']}.jpg"><img src="/rolls/{roll_id}/{fr['n']}.jpg" alt="print {fr['n']}{': ' + cap if cap else ''}" loading="lazy"></a>
 {f'<figcaption>{cap}</figcaption>' if cap else ''}<div class="meta">#{fr['n']:02d} // {fr['taken_at'][5:16].replace('T', ' ')}{flash}</div></figure>""")
     return page(f"{lab} // roll {roll_id}", f"""<a class="back" href="/">&lt;&lt; all rolls</a>
