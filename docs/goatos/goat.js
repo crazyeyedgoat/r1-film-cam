@@ -338,7 +338,7 @@ function openCard() {
     return go(u.toString());
   }
   if (id === "lab") return go(where("lab"));
-  if (id === "beastz") return go(location.origin + "/r1-film-cam/codebeastz/");
+  if (id === "beastz") return go("https://crazyeyedgoat.github.io/r1-film-cam/codebeastz/");
   if (id === "claudeai") { if (N && N.openWeb) { sfx("open"); return N.openWeb("https://claude.ai/new"); } return go("https://claude.ai/new"); }      // the real account: chats, projects, memory
   if (id === "term") {
     if (N && N.launch("com.termux")) return;
