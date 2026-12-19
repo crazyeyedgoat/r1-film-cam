@@ -81,7 +81,7 @@ fi
 if cmp -s .rw.orig .rw.new; then
   echo "  rw-system.sh: nvdata scan line not found, left as is"
 else
-  printf 'rm /system/bin/rw-system.sh\nwrite .rw.new /system/bin/rw-system.sh\nsif /system/bin/rw-system.sh mode 0100%s\nsif /system/bin/rw-system.sh uid %s\nsif /system/bin/rw-system.sh gid %s\nea_set -f .rwctx /system/bin/rw-system.sh security.selinux\n' "$mode" "$uid" "$gid" > .rwcmds
+  printf 'rm /system/bin/rw-system.sh\nwrite .rw.new /system/bin/rw-system.sh\nsif /system/bin/rw-system.sh mode 0100%s\nsif /system/bin/rw-system.sh uid %s\nsif /system/bin/rw-system.sh gid %s\nea_set -f .rwctx /system/bin/rw-system.sh security.selinux\n' "${mode#0}" "$uid" "$gid" > .rwcmds
   $DBG -w -f .rwcmds "$OUT" >/dev/null 2>&1
   echo "  rw-system.sh: nvdata scan dropped (mode $mode, uid $uid, gid $gid, label $(tr -d '\0' < .rwctx))"
 fi
