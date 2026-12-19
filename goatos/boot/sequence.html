@@ -615,47 +615,58 @@ window.drawP2 = function (u) { draw(6.9 + u); };
 
 /* ===================== v3: the skull ===================== */
 // a goat skull built from signed distance fields, ray-marched into ascii
-const SK = { cols: 53, rows: 40, cw: 9, ch: 15, ox: 1, oy: 30 };
+const SK = { cols: 64, rows: 50, cw: 7.5, ch: 12.2, ox: 0, oy: 18 };
 const sdSph = (x, y, z, cx, cy, cz, r) => Math.hypot(x - cx, y - cy, z - cz) - r;
 const sdEll = (x, y, z, cx, cy, cz, rx, ry, rz) => { const k0 = Math.hypot((x - cx) / rx, (y - cy) / ry, (z - cz) / rz), k1 = Math.hypot((x - cx) / (rx * rx), (y - cy) / (ry * ry), (z - cz) / (rz * rz)); return k0 * (k0 - 1) / (k1 || 1e-6); };
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * 0.25; };
-const HORN = [], SPIKE = [];
-for (let i = 0; i <= 26; i++) {                       // thick ridged devil horns: up and out into a V, tips hooking in
-  const u = i / 26;
-  HORN.push([0.27 + 0.78 * u - 0.28 * u * u * u, 0.6 + 0.95 * Math.sin(u * 1.75), -0.04 - 0.32 * u, (0.21 * Math.pow(1 - u, 0.8) + 0.02) * (1 + 0.14 * Math.sin(u * 46))]);
+const HORN = [], SPIKE = [], TEETH = [];
+// curled demon ram horns: out of the temples, up and back, then down and forward round the side of the head
+// spiral plane tilted outward and back, so the curl shows from the front: out, back, down, then forward and in
+{
+  const C = [0.7, 0.3, -0.06], dir = [0.82, 0, -0.57];
+  for (let i = 0; i <= 34; i++) {
+    const u = i / 34, a = Math.PI / 2 + 0.3 - u * Math.PI * 2 * 1.25, Rh = 0.46 * (1 - 0.72 * u);
+    HORN.push([C[0] + dir[0] * Rh * Math.cos(a), C[1] + Rh * Math.sin(a), C[2] + dir[2] * Rh * Math.cos(a), (0.165 * (1 - 0.8 * u) + 0.025) * (1 + 0.13 * Math.sin(u * 70))]);
+  }
 }
-for (let i = 0; i <= 6; i++) { const u = i / 6; SPIKE.push([0.1 + 0.04 * u, 0.8 + 0.3 * u, 0.14 + 0.12 * u, 0.065 * (1 - u) + 0.012]); }
-const SOCK_A = -0.45;                                    // slant of the eye sockets (outer corners up: angry)
+// the upper teeth (no lower jaw): a curved row, long canines
+for (let i = -6; i <= 6; i++) {
+  const x = i * 0.043, z = 0.47 - x * x * 1.6, canine = Math.abs(i) === 4;
+  TEETH.push([[x, -0.5, z], [x, canine ? -0.76 : -0.64, z + 0.005], canine ? 0.026 : 0.02]);
+}
+const SOCK_A = -0.35;                                   // slant of the eye sockets (outer corners up: angry)
 function sockQ(ax, y, z) {
-  const dx = ax - 0.27, dy = y - 0.12, c = Math.cos(SOCK_A), s2 = Math.sin(SOCK_A);
+  const dx = ax - 0.22, dy = y - 0.07, c = Math.cos(SOCK_A), s2 = Math.sin(SOCK_A);
   const lx = dx * c + dy * s2, ly = -dx * s2 + dy * c;
-  return (lx / 0.2) ** 2 + (ly / 0.12) ** 2 + ((z - 0.4) / 0.3) ** 2;
+  return (lx / 0.18) ** 2 + (ly / 0.15) ** 2 + ((z - 0.42) / 0.32) ** 2;
 }
 function sdCap(x, y, z, a, b, r) { const pax = x - a[0], pay = y - a[1], paz = z - a[2], bax = b[0] - a[0], bay = b[1] - a[1], baz = b[2] - a[2]; const h = Math.max(0, Math.min(1, (pax * bax + pay * bay + paz * baz) / (bax * bax + bay * bay + baz * baz))); return Math.hypot(pax - bax * h, pay - bay * h, paz - baz * h) - r; }
 function skullSDF(x, y, z) {
   const ax = Math.abs(x);
-  let d = sdEll(x, y, z, 0, 0.34, -0.08, 0.6, 0.52, 0.58);                        // cranium, broad
-  d = smin(d, sdEll(x, y, z, 0, -0.4, 0.2, 0.28, 0.52, 0.28), 0.24);              // snout
-  d = smin(d, sdEll(ax, y, z, 0.36, 0.0, 0.14, 0.2, 0.16, 0.25), 0.15);           // cheekbones
-  d = smin(d, sdCap(ax, y, z, [0.04, 0.22, 0.53], [0.5, 0.38, 0.34], 0.08), 0.08);    // heavy angry brow
-  d = Math.max(d, (1 - Math.sqrt(sockQ(ax, y, z))) * 0.1);                         // slanted, deep sockets
-  d = Math.max(d, -sdEll(x, y, z, 0, -0.45, 0.45, 0.11, 0.17, 0.14));             // nasal cavity
-  d = Math.max(d, -sdEll(ax, y, z, 0.42, 0.3, 0.05, 0.12, 0.14, 0.2));            // temple hollows
-  d = Math.max(d, -(Math.abs(x - 0.1 + y * 0.2) - 0.012) - (y < 0.35 || y > 0.85 || z < 0.1 ? 1 : 0));   // cracks
-  d = Math.max(d, -(Math.abs(x + 0.22 - y * 0.35) - 0.01) - (y < 0.45 || y > 0.8 || z < 0.0 ? 1 : 0));
-  d = Math.min(d, sdCap(ax, y, z, [0.16, -0.76, 0.36], [0.13, -1.12, 0.4], 0.05));   // fangs
+  let d = sdEll(x, y, z, 0, 0.34, -0.06, 0.6, 0.62, 0.66);                        // cranium
+  d = smin(d, sdEll(x, y, z, 0, -0.06, 0.22, 0.48, 0.44, 0.38), 0.2);             // face
+  d = smin(d, sdEll(ax, y, z, 0.4, -0.08, 0.2, 0.14, 0.12, 0.2), 0.12);           // cheekbones
+  d = smin(d, sdEll(x, y, z, 0, -0.42, 0.3, 0.3, 0.15, 0.25), 0.12);              // upper jaw (the lower one is gone)
+  d = smin(d, sdCap(ax, y, z, [0.04, 0.2, 0.55], [0.4, 0.28, 0.44], 0.06), 0.07);  // heavy angry brow
+  d = Math.max(d, (1 - Math.sqrt(sockQ(ax, y, z))) * 0.1);                         // sockets
+  d = Math.max(d, -sdEll(x, y, z, 0, -0.24, 0.5, 0.08, 0.12, 0.16));              // nasal cavity
+  d = Math.max(d, -sdEll(ax, y, z, 0.5, 0.26, 0.02, 0.1, 0.14, 0.2));             // temples
+  d = Math.max(d, -(y + 0.52));                                                    // cut clean under the upper jaw
+  d = Math.max(d, -(Math.abs(x - 0.12 + y * 0.25) - 0.012) - (y < 0.35 || y > 0.95 || z < 0.1 ? 1 : 0));   // cracks
+  d = Math.max(d, -(Math.abs(x + 0.25 - y * 0.3) - 0.01) - (y < 0.5 || y > 0.9 || z < 0.0 ? 1 : 0));
   let h = 9;
+  for (const [a, b, r] of TEETH) h = Math.min(h, sdCap(x, y, z, a, b, r));
   for (let i = 0; i < HORN.length - 1; i++) h = Math.min(h, sdCap(ax, y, z, HORN[i], HORN[i + 1], HORN[i][3]));
-  for (let i = 0; i < SPIKE.length - 1; i++) h = Math.min(h, sdCap(ax, y, z, SPIKE[i], SPIKE[i + 1], SPIKE[i][3]));
   return Math.min(d, h);
 }
+const VU = 1.3, VV = 1.5, VOFF = 0.12;                     // the camera's framing of the skull
 const RAMP = " .,:;-=+*%#@";
 function skullGrid(theta, tilt) {
   const { cols, rows } = SK, out = [];
   const cT = Math.cos(theta), sT = Math.sin(theta), cX = Math.cos(tilt), sX = Math.sin(tilt);
   const L = [-0.45, 0.55, 0.7], ln = Math.hypot(...L);
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
-    const u = (c - cols / 2 + 0.5) / (cols / 2) * 1.12, v = -(r - rows / 2 + 0.5) / (rows / 2) * 1.45 + 0.12;
+    const u = (c - cols / 2 + 0.5) / (cols / 2) * VU, v = -(r - rows / 2 + 0.5) / (rows / 2) * VV + VOFF;
     let ox = u, oy = v, oz = 3, dx = 0, dy = 0, dz = -1;
     // rotate the ray into skull space (spin round Y, then a slight forward tilt)
     const rot = (x, y, z) => { const y1 = y * cX - z * sX, z1 = y * sX + z * cX; return [x * cT + z1 * sT, y1, -x * sT + z1 * cT]; };
@@ -672,16 +683,16 @@ function skullGrid(theta, tilt) {
     const lum = Math.min(0.999, 0.08 + dif * 0.85 + rim * 0.25);
     const ax = Math.abs(px);
     const inSocket = sockQ(ax, py, pz) < 1.08;
-    const inNose = (px / 0.13) ** 2 + ((py + 0.45) / 0.19) ** 2 + ((pz - 0.45) / 0.17) ** 2 < 1.05;
+    const inNose = (px / 0.09) ** 2 + ((py + 0.24) / 0.13) ** 2 + ((pz - 0.5) / 0.17) ** 2 < 1.05;
     if (inSocket) {                                         // a hole, with an ember burning at the back
-      const ember = Math.hypot(ax - 0.27, py - 0.12) < 0.08;
+      const ember = Math.hypot(ax - 0.22, py - 0.07) < 0.075;
       if (ember) out.push({ c, r, ch: "@", lum: 1, kind: 2 });
       continue;
     }
     if (inNose) continue;
-    const horn = (py > 0.6 && ax > 0.3) || (py > 0.8 && ax < 0.2) || (py < -0.8 && pz > 0.3 && ax > 0.1 && ax < 0.2);
+    const horn = ax > 0.5 && (py > 0.3 || ax > 0.6 || pz < -0.2);
     let ch = RAMP[1 + Math.floor(lum * (RAMP.length - 1))] || "@";
-    if (py < -0.78 && py > -0.92 && pz > 0.1 && ax < 0.14) ch = c % 2 ? "W" : "V";       // teeth
+    if (py < -0.5 && pz > 0.2 && ax < 0.3) ch = "|";                               // teeth
     out.push({ c, r, ch, lum, kind: horn ? 1 : 0 });
   }
   return out;
@@ -690,8 +701,8 @@ const SK_A = 8.7, SK_TURN = 13.0, SK_B = 13.7, EX_B = 14.4, FN_B = 16.4;   // sk
 const skAngle = (t) => t < SK_TURN ? Math.PI * 2 * ease(clamp((t - SK_A) / (SK_TURN - SK_A))) : 0;   // one slow turn, back to face you
 function skullColour(g, a, glow) {
   if (g.kind === 2) return `rgba(255,${150 + 90 * glow},${40 + 60 * glow},${a})`;                 // furnace eyes
-  if (g.kind === 1) return `rgba(${90 + 120 * g.lum},${40 + 60 * g.lum},${30 + 40 * g.lum},${a})`;  // charred horn
-  return `rgba(${150 + 105 * g.lum},${70 + 140 * g.lum},${50 + 110 * g.lum},${a})`;               // scorched bone
+  if (g.kind === 1) return `rgba(${95 + 130 * g.lum},${18 + 45 * g.lum},${16 + 30 * g.lum},${a})`;  // dark crimson horn
+  return `rgba(${170 + 85 * g.lum},${120 + 125 * g.lum},${90 + 110 * g.lum},${a})`;              // pale scorched bone
 }
 // hellfire licking up from the bottom of the screen
 function hellfire(t, k) {
@@ -716,7 +727,7 @@ function drawSkull(t) {
   hellfire(t, k * (t > SK_TURN ? 1.3 : 1));
   const th = skAngle(t), g = skullGrid(th, 0.18 + 0.06 * Math.sin(t * 1.7));
   const facing = Math.max(0, Math.cos(th)) * (t > SK_TURN ? 1 + 0.5 * Math.sin(t * 40) : 1);   // the glare
-  cx.font = "bold 15px monospace"; cx.textBaseline = "top";
+  cx.font = "bold 12px monospace"; cx.textBaseline = "top";
   const jit = (t > SK_B - 0.35) ? (hash(3, Math.floor(t * 40)) - 0.5) * 10 * (t - SK_B + 0.35) / 0.35 : 0;   // shudders before it blows
   for (const q of g) {
     const x = SK.ox + q.c * SK.cw + jit, y = SK.oy + q.r * SK.ch;
@@ -728,7 +739,7 @@ function drawSkull(t) {
   if (facing > 0.2) {
     cx.save(); cx.globalCompositeOperation = "lighter";
     for (const sx of [-1, 1]) {
-      const ex = 240 + sx * 0.27 / 1.12 * (SK.cols / 2) * SK.cw * Math.cos(th), ey = SK.oy + (SK.rows / 2 - (0.12 - 0.12) / 1.45 * (SK.rows / 2)) * SK.ch;
+      const ex = 240 + sx * 0.22 / VU * (SK.cols / 2) * SK.cw * Math.cos(th), ey = SK.oy + (SK.rows / 2 - (0.07 - VOFF) / VV * (SK.rows / 2)) * SK.ch;
       const rr = t > SK_TURN ? 70 : 46;
       const gg = cx.createRadialGradient(ex, ey, 1, ex, ey, rr); gg.addColorStop(0, `rgba(255,190,80,${0.6 * Math.min(1, facing) * k})`); gg.addColorStop(0.4, `rgba(255,60,20,${0.35 * Math.min(1, facing) * k})`); gg.addColorStop(1, "rgba(0,0,0,0)");
       cx.fillStyle = gg; cx.fillRect(ex - rr, ey - rr, rr * 2, rr * 2);
