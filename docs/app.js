@@ -7,6 +7,16 @@
 (() => {
   "use strict";
 
+  // fill whatever screen we're on: 240px wide design, zoomed to the width, as tall as the screen allows
+  // (stock r1 window = 240x282 -> unchanged; the G1 on LineageOS = full 480x640)
+  function fit() {
+    const w = window.innerWidth || 240, h = window.innerHeight || 282;
+    const z = w / 240, ht = Math.max(282, Math.round(h / z));
+    document.documentElement.style.zoom = z;
+    document.documentElement.style.setProperty("--h", ht + "px");
+  }
+  fit(); window.addEventListener("resize", fit);
+
   const ROLL = 24;
   const MAX_SIDE = 2048;          // upload size cap (long side, px)
   const CAMERAS = [
@@ -220,7 +230,7 @@
     const v = $("video");
     const vw = v.videoWidth, vh = v.videoHeight;
     // match what the 240x282 viewfinder shows (object-fit: cover, then zoom)
-    const viewAR = 240 / 282;
+    const viewAR = 240 / ($("app").offsetHeight || 282);
     let cw = vw, ch = vh;
     if (vw / vh > viewAR) cw = vh * viewAR; else ch = vw / viewAR;
     cw /= zoom; ch /= zoom;
