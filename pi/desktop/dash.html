@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>goat_os // goatberrypi</title>
+<style>
+@font-face { font-family: VT; src: url(vt323.woff2) format("woff2"); }
+@font-face { font-family: STM; src: url(share-tech-mono.woff2) format("woff2"); }
+:root { --g: #7dffa0; --gd: #3fa868; --gf: #1f5a3a; --red: #d11a2a; --redt: #ff4a57; --org: #e07a2a; --bg: #030504; --u: min(1vw, 1.78vh); }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--g); font: calc(var(--u) * 1.9) / 1.35 STM, monospace;
+  letter-spacing: .12em; overflow: hidden; user-select: none; cursor: default; }
+#rain { position: fixed; inset: 0; width: 100%; height: 100%; opacity: .5; }
+#grime { position: fixed; inset: 0; pointer-events: none; z-index: 40;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.35) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,.8));
+}
+.wrap { position: relative; z-index: 1; height: 100%; display: grid; gap: calc(var(--u) * 1.2); padding: calc(var(--u) * 1.4);
+  grid-template-columns: minmax(0, 30fr) minmax(0, 70fr); grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "top top" "side main" "side tiles"; }
+.box { background: rgba(2, 6, 4, .82); border: 1px solid var(--gf); box-shadow: inset 0 0 calc(var(--u) * 3) rgba(0,0,0,.9); position: relative; }
+.box > h2 { margin: 0; padding: calc(var(--u) * .5) calc(var(--u) * 1); font: inherit; font-size: .8em; color: var(--gd);
+  border-bottom: 1px solid var(--gf); display: flex; justify-content: space-between; text-transform: lowercase; }
+header { grid-area: top; display: flex; align-items: center; gap: calc(var(--u) * 2); }
+header .logo { font: calc(var(--u) * 4.2) VT, monospace; color: var(--g); text-shadow: 3px 2px 0 #6e0a12, 0 0 12px rgba(125,255,160,.5); letter-spacing: .08em; }
+header .host { color: var(--redt); font-size: .85em; }
+header .chips { margin-left: auto; display: flex; gap: calc(var(--u) * 1); font-size: .75em; }
+.chip { padding: .15em .6em; border: 1px solid var(--gf); color: var(--gd); }
+.chip.on { color: var(--g); border-color: var(--gd); box-shadow: 0 0 8px rgba(125,255,160,.25); }
+.chip.off { color: #6a2a2e; border-color: #3a1418; }
+#clock { font: calc(var(--u) * 4.2) VT, monospace; color: var(--org); text-shadow: 0 0 10px rgba(224,122,42,.4); }
+aside { grid-area: side; display: flex; flex-direction: column; gap: calc(var(--u) * 1.2); min-height: 0; }
+#scrapbox { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: calc(var(--u) * 1); }
+#scrap { image-rendering: pixelated; width: auto; height: 70%; max-width: 100%; aspect-ratio: 1; filter: drop-shadow(0 0 12px rgba(40,180,100,.45)); }
+#mood { font-size: .78em; color: var(--gd); margin-top: .4em; text-align: center; min-height: 1.4em; }
+#stats { padding: calc(var(--u) * 1); display: grid; gap: calc(var(--u) * .6); font-size: .8em; }
+.st { display: grid; grid-template-columns: 5.5em 1fr 4.2em; align-items: center; gap: .6em; }
+.st .bar { height: .7em; background: #07120c; border: 1px solid var(--gf); position: relative; overflow: hidden; }
+.st .bar i { position: absolute; inset: 0 auto 0 0; background: repeating-linear-gradient(90deg, var(--gd) 0 6px, transparent 6px 8px); }
+.st .bar i.hot { background: repeating-linear-gradient(90deg, var(--red) 0 6px, transparent 6px 8px); }
+.st b { font-weight: normal; text-align: right; color: var(--g); }
+main { grid-area: main; display: flex; flex-direction: column; min-height: 0; }
+main iframe { flex: 1; width: 100%; border: 0; background: #000; }
+#kuroOff { position: absolute; inset: 2.2em 0 0; display: none; align-items: center; justify-content: center; color: var(--gd); text-align: center; }
+.tiles { grid-area: tiles; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--u) * 1.2); }
+.tile { padding: calc(var(--u) * 1.1); cursor: pointer; white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: calc(var(--u) * 1); border-left: 3px solid var(--e, var(--gd)); transition: background .12s; }
+.tile:hover, .tile:active { background: rgba(31, 90, 58, .35); }
+.tile img { width: calc(var(--u) * 5); height: calc(var(--u) * 5); image-rendering: pixelated; }
+.tile .n { color: var(--e, var(--g)); font-size: .95em; letter-spacing: .08em; }
+.tile .s { letter-spacing: .05em; }
+.tile .s { color: var(--gd); font-size: .7em; display: block; }
+#ov { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: none; flex-direction: column; }
+#ov.on { display: flex; }
+#ov .bar { display: flex; align-items: center; padding: .4em 1em; border-bottom: 1px solid var(--gf); gap: 1em; }
+#ov .bar b { font-weight: normal; color: var(--g); }
+#ov .bar button { margin-left: auto; font: inherit; color: var(--redt); background: #120406; border: 1px solid #5a1a20; padding: .35em 1.2em; cursor: pointer; letter-spacing: .12em; }
+#ov iframe { flex: 1; border: 0; width: 100%; background: #000; }
+/* the little case screen (800x480): tighter, fewer words */
+@media (max-height: 520px) {
+  .wrap { grid-template-columns: minmax(0, 32fr) minmax(0, 68fr); }
+  header .host, .tile .s, #stats .st:nth-child(n+5) { display: none; }
+  .tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tile[data-go=reload] { display: none; }
+  .tile img { width: calc(var(--u) * 6); height: calc(var(--u) * 6); }
+}
+</style>
+</head>
+<body>
+<canvas id="rain"></canvas>
+<div class="wrap">
+  <header>
+    <span class="logo">GOAT_OS</span><span class="host">goatberrypi // node online</span>
+    <span class="chips"><span class="chip" id="cLab">film_lab</span><span class="chip" id="cKuro">kuro</span><span class="chip" id="cTs">tailscale</span><span class="chip" id="cG1">G1</span></span>
+    <span id="clock">--:--</span>
+  </header>
+  <aside>
+    <div class="box" id="scrapbox"><canvas id="scrap" width="48" height="48"></canvas><div id="mood">scrapwire // watching the den</div></div>
+    <div class="box"><h2><span>vitals</span><span id="up">up --</span></h2><div id="stats"></div></div>
+  </aside>
+  <main class="box">
+    <h2><span>kuro_world // live</span><span id="kuroWhere">:8080</span></h2>
+    <iframe id="kuro" title="Kuro's world"></iframe>
+    <div id="kuroOff">kuro's world isn't answering<br>(the kuro-world container on :8080)</div>
+  </main>
+  <div class="tiles">
+    <div class="box tile" style="--e:var(--org)" data-go="lab"><img src="icon_lab.png" alt=""><span><span class="n">film_lab</span><span class="s">prints + darkroom</span></span></div>
+    <div class="box tile" style="--e:#e8e2d0" data-go="kuro"><img src="icon_kuro.png" alt=""><span><span class="n">kuro</span><span class="s">full screen</span></span></div>
+    <div class="box tile" style="--e:var(--g)" data-go="g1"><img src="icon_dash.png" alt=""><span><span class="n" id="g1n">G1</span><span class="s" id="g1s">checking...</span></span></div>
+    <div class="box tile" style="--e:var(--redt)" data-go="reload"><img src="icon_dash.png" alt="" style="filter:hue-rotate(250deg)"><span><span class="n">refresh</span><span class="s">reload the dash</span></span></div>
+  </div>
+</div>
+<div id="ov"><div class="bar"><b id="ovt"></b><button id="ovx">[ close ]</button></div><iframe id="ovf" title="panel"></iframe></div>
+<div id="grime"></div>
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+const HOST = location.hostname || "127.0.0.1";
+const URLS = { lab: `http://${HOST}:8090`, kuro: `http://${HOST}:8080` };
+
+/* code rain, cheap: 12 fps */
+const rc = $("#rain"), rx = rc.getContext("2d"), GLY = "01アイウエオカキクケコサシスセソ#$%&@*+<>/\\|=ΞΨΔ";
+let cols = [], fs = 16;
+function sizeRain() { rc.width = innerWidth; rc.height = innerHeight; fs = Math.max(12, innerHeight / 40 | 0); cols = Array.from({ length: Math.ceil(innerWidth / fs) }, () => Math.random() * -50); }
+sizeRain(); addEventListener("resize", sizeRain);
+setInterval(() => {
+  rx.fillStyle = "rgba(3,5,4,.22)"; rx.fillRect(0, 0, rc.width, rc.height);
+  rx.font = fs + "px VT, monospace";
+  cols.forEach((y, i) => {
+    if (y > 0) { rx.fillStyle = Math.random() < .04 ? "#7dffa0" : "#1f5a3a"; rx.fillText(GLY[Math.random() * GLY.length | 0], i * fs, y * fs); }
+    cols[i] = y * fs > rc.height && Math.random() > .97 ? 0 : y + 1;
+  });
+}, 83);
+
+/* Scrapwire: the sprite, blinking, his red eye flaring now and then */
+const sc = $("#scrap"), sx = sc.getContext("2d"), sp = new Image(); sp.src = "scrap.png";
+const MOODS = ["scrapwire // watching the den", "chewing a cable", "guarding kuro", "listening to the lab hum", "counting packets", "the G1 is quiet. too quiet."];
+let blinkAt = 0, mi = 0;
+function drawScrap(t) {
+  sx.clearRect(0, 0, 48, 48);
+  if (sp.complete) sx.drawImage(sp, 0, Math.round(Math.sin(t / 700)), 48, 48);
+  if (t > blinkAt && t < blinkAt + 140) { sx.fillStyle = "#151a17"; sx.fillRect(14, 20, 8, 8); sx.fillRect(27, 20, 8, 8); }
+  if (t > blinkAt + 4000) blinkAt = t + 1000 + Math.random() * 3000;
+  requestAnimationFrame(drawScrap);
+}
+requestAnimationFrame(drawScrap);
+setInterval(() => { mi = (mi + 1) % MOODS.length; $("#mood").textContent = MOODS[mi]; }, 9000);
+
+/* clock */
+const tick = () => { const d = new Date(); $("#clock").textContent = d.toLocaleTimeString("en-AU", { hour: "2-digit", minute: "2-digit", hour12: false }); };
+tick(); setInterval(tick, 5000);
+
+/* vitals */
+const bar = (k, v, max, txt, hot) => `<div class="st"><span>${k}</span><span class="bar"><i class="${hot ? "hot" : ""}" style="width:${Math.min(100, v / max * 100)}%"></i></span><b>${txt}</b></div>`;
+const chip = (id, on) => { const c = $(id); c.classList.toggle("on", !!on); c.classList.toggle("off", !on); };
+const dur = (s) => { const d = s / 86400 | 0, h = s % 86400 / 3600 | 0, m = s % 3600 / 60 | 0; return d ? `${d}d ${h}h` : `${h}h ${m}m`; };
+let kuroLoaded = null;
+async function refresh() {
+  let s; try { s = await (await fetch("/stats", { cache: "no-store" })).json(); } catch (e) { return; }
+  $("#stats").innerHTML =
+    bar("temp", s.temp || 0, 85, s.temp ? s.temp.toFixed(0) + "°c" : "--", s.temp > 70) +
+    bar("cpu", s.load, s.cores, (s.load / s.cores * 100).toFixed(0) + "%", s.load > s.cores * .8) +
+    bar("mem", s.mem, 100, s.mem + "%", s.mem > 85) +
+    bar("disk", s.disk, 100, s.disk + "%", s.disk > 85) +
+    bar("G1", s.g1.linked ? +s.g1.battery || 0 : 0, 100, s.g1.linked ? s.g1.battery + "%" + (s.g1.charging ? "+" : "") : "--", s.g1.linked && s.g1.battery < 20);
+  $("#up").textContent = "up " + dur(s.uptime);
+  chip("#cLab", s.lab); chip("#cKuro", s.kuro); chip("#cTs", s.tailscale); chip("#cG1", s.g1.linked);
+  $("#g1n").textContent = s.g1.linked ? "G1 linked" : "G1 away";
+  $("#g1s").textContent = s.g1.linked ? `battery ${s.g1.battery}%${s.g1.charging ? " charging" : ""}` : "off the cable";
+  if (s.kuro !== kuroLoaded) {               // load or drop Kuro's view as her container comes and goes
+    kuroLoaded = s.kuro;
+    $("#kuro").src = s.kuro ? URLS.kuro : "about:blank";
+    $("#kuroOff").style.display = s.kuro ? "none" : "flex";
+  }
+}
+refresh(); setInterval(refresh, 5000);
+
+/* tiles + full-screen panel */
+function openPanel(title, url) { $("#ovt").textContent = title; $("#ovf").src = url; $("#ov").classList.add("on"); }
+$("#ovx").onclick = () => { $("#ov").classList.remove("on"); $("#ovf").src = "about:blank"; };
+addEventListener("keydown", (e) => { if (e.key === "Escape") $("#ovx").click(); });
+document.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", () => {
+  const g = t.dataset.go;
+  if (g === "lab") openPanel("film_lab // darkroom", URLS.lab);
+  else if (g === "kuro") openPanel("kuro_world", URLS.kuro);
+  else if (g === "reload") location.reload();
+  else if (g === "g1") refresh();
+}));
+</script>
+</body>
+</html>
