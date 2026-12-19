@@ -37,10 +37,10 @@ WantedBy=default.target
 UNIT
 systemctl --user daemon-reload && systemctl --user enable --now goatdesk.service >/dev/null 2>&1 && systemctl --user restart goatdesk.service
 
-echo "[3/6] wallpapers (0 = HDMI monitor, 1 = case screen)"
+echo "[3/6] wallpapers (0 = case screen, 1 = HDMI monitor)"
 mkdir -p "$CFG/pcmanfm/default"
 for i in 0 1; do
-  img="$DST/wall_hdmi.png"; [ $i = 1 ] && img="$DST/wall_case.png"
+  img="$DST/wall_case.png"; [ $i = 1 ] && img="$DST/wall_hdmi.png"
   f="$CFG/pcmanfm/default/desktop-items-$i.conf"
   [ -f "$f" ] || cp /etc/xdg/pcmanfm/default/desktop-items-$i.conf "$f" 2>/dev/null || printf '[*]\n' > "$f"
   for kv in "wallpaper_mode=crop" "wallpaper=$img" "desktop_bg=#030504" "desktop_fg=#7dffa0" "desktop_shadow=#000000" "desktop_font=Monospace 10" "show_trash=0" "show_mounts=0"; do
