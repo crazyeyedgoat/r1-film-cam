@@ -94,7 +94,7 @@ class MainActivity : Activity() {
             // camera + mic for film_cam and voice, only for our own pages
             override fun onPermissionRequest(request: PermissionRequest) {
                 val host = request.origin.host ?: ""
-                if (host.endsWith("github.io") || host == "appassets.androidplatform.net" || host.endsWith("ts.net") || host == "claude.ai") {
+                if (host.endsWith("github.io") || host == "appassets.androidplatform.net" || host.endsWith("ts.net")) {
                     request.grant(request.resources)
                 } else request.deny()
             }

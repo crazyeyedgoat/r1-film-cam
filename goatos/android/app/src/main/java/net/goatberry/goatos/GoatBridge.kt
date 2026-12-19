@@ -115,6 +115,10 @@ class GoatBridge(private val a: MainActivity) {
 
     @JavascriptInterface fun launch(pkg: String): Boolean = a.launch(pkg)
     @JavascriptInterface fun openExternal(url: String) = a.runOnUiThread { a.openExternal(url) }
+    /** claude.ai in its own screen, with no bridge */
+    @JavascriptInterface fun openWeb(url: String) = a.runOnUiThread {
+        a.startActivity(Intent(a, WebActivity::class.java).setData(android.net.Uri.parse(url)))
+    }
 
     // ---------------- voice in: hold the button and talk ----------------
     @JavascriptInterface

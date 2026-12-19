@@ -337,7 +337,7 @@ function openCard() {
     return go(u.toString());
   }
   if (id === "lab") return go(where("lab"));
-  if (id === "claudeai") return go("https://claude.ai/new");      // the real account: chats, projects, memory
+  if (id === "claudeai") { if (N && N.openWeb) { sfx("open"); return N.openWeb("https://claude.ai/new"); } return go("https://claude.ai/new"); }      // the real account: chats, projects, memory
   if (id === "term") {
     if (N && N.launch("com.termux")) return;
     return toast("install termux (f-droid) for a real shell", 2500);
