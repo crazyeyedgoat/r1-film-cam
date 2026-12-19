@@ -13,7 +13,7 @@
  *   CB.reader.decodeImageData(imageData)     → {text, format}|null   sync, ImageData-like {data, width, height}
  *   CB.reader.decodeLuminance(lum, w, h)     → {text, format}|null   sync, 8-bit greyscale, full effort (all stages +
  *                                              rotation). decodeImageData / decodeLuminance never confirm.
- *   CB.reader.openCamera(videoEl, facing?)   → Promise<MediaStream>  (G1-friendly fallback like film cam's openStream)
+ *   CB.reader.openCamera(videoEl, facing?)   → Promise<MediaStream>  (G1 rotating camera: 'environment' | 'user')
  *   CB.reader.closeCamera(videoEl)
  *   CB.reader.workerState()                  → 'none'|'starting'|'ready'|'failed'. Frames are decoded in src/reader.worker.js
  *                                              when it can start (http/https), else on the main thread (file://).
@@ -38,7 +38,11 @@
     // zxing scans 15 rows around the middle (~5 ms). We make up for it by alternating zoom / binarizer / rotation per frame.
     var r = new ZX.MultiFormatReader();
     r.setHints(hints);
-    zx = { reader: r, hints: hints, ZX: ZX };
+    // a second reader with TRY_HARDER (scans every row) for the occasional "hard" pass on low-contrast/blurry frames.
+    // ~50x slower, so it only runs every few frames, ideally in the worker.
+    var hh = new Map(hints); hh.set(ZX.DecodeHintType.TRY_HARDER, true);
+    var rh = new ZX.MultiFormatReader(); rh.setHints(hh);
+    zx = { reader: r, hard: rh, hints: hints, ZX: ZX };
     return zx;
   }
   reader.available = function () { return !!Z() || workerState === 'ready'; };
@@ -48,17 +52,17 @@
     return (typeof n === 'string' ? n : String(f)).toLowerCase();
   }
 
-  function tryOne(lum, w, h, global) {
-    var z = zx, ZX = z.ZX;
+  function tryOne(lum, w, h, global, hard) {
+    var z = zx, ZX = z.ZX, rd = hard ? z.hard : z.reader;
     try {
       var src = new ZX.RGBLuminanceSource(lum, w, h);
       var bin = global ? new ZX.GlobalHistogramBinarizer(src) : new ZX.HybridBinarizer(src);
-      var res = z.reader.decodeWithState(new ZX.BinaryBitmap(bin));
+      var res = rd.decodeWithState(new ZX.BinaryBitmap(bin));
       return res ? { text: res.getText(), format: fmtName(res.getBarcodeFormat()) } : null;
     } catch (e) {
       return null;   // NotFound / Checksum / Format exceptions are normal "no code in this frame"
     } finally {
-      try { z.reader.reset(); } catch (e2) { }
+      try { rd.reset(); } catch (e2) { }
     }
   }
   function transpose(lum, w, h) {
@@ -68,12 +72,26 @@
   }
   // 1D bars are vertical: averaging vf rows kills sensor noise without smearing the bars; an optional horizontal
   // unsharp mask counters focus blur. Returns a shorter image (h / vf rows).
-  function prep(lum, w, h, vf, amt, rad) {
+  // stretch the 2nd..98th luminance percentile to 0..255 (dim, low-contrast webcam frames)
+  function stretchContrast(a) {
+    var hist = new Uint32Array(256), n = a.length, i;
+    for (i = 0; i < n; i++) hist[a[i]]++;
+    var lo = 0, hi = 255, c = 0;
+    for (i = 0; i < 256; i++) { c += hist[i]; if (c >= n * 0.02) { lo = i; break; } }
+    c = 0;
+    for (i = 255; i >= 0; i--) { c += hist[i]; if (c >= n * 0.02) { hi = i; break; } }
+    if (hi - lo < 8 || (lo < 10 && hi > 245)) return a;
+    var k = 255 / (hi - lo);
+    for (i = 0; i < n; i++) a[i] = (a[i] - lo) * k;
+    return a;
+  }
+  function prep(lum, w, h, vf, amt, rad, stretch) {
     var h2 = Math.max(1, Math.floor(h / vf)), out = new Uint8ClampedArray(w * h2), x, y, k;
     for (y = 0; y < h2; y++) {
       var o = y * w, base = y * vf * w;
       for (x = 0; x < w; x++) { var s = 0; for (k = 0; k < vf; k++) s += lum[base + k * w + x]; out[o + x] = s / vf; }
     }
+    if (stretch) stretchContrast(out);
     if (!amt) return { lum: out, w: w, h: h2 };
     var sh = new Uint8ClampedArray(w * h2);
     for (y = 0; y < h2; y++) {
@@ -90,12 +108,14 @@
   var STAGES = [
     { vf: 4, global: true },                    // denoised rows (best all-rounder)
     { vf: 1, global: false },                   // raw frame, local thresholds (uneven light / shadows)
-    { vf: 8, amt: 1.5, rad: 2, global: true }   // heavy denoise + sharpen (out-of-focus)
+    { vf: 8, amt: 1.5, rad: 2, global: true },  // heavy denoise + sharpen (out-of-focus)
+    { vf: 8, stretch: true, global: true, hard: true }  // TRY_HARDER (every row) on denoised, contrast-stretched rows: every row, local thresholds (low contrast; slow, see HARD)
   ];
+  reader.HARD_STAGE = 3;
   function attempt(lum, w, h, st) {
-    if (st.vf === 1 && !st.amt) return tryOne(lum, w, h, st.global);
-    var p = prep(lum, w, h, st.vf, st.amt, st.rad);
-    return p.h >= 8 ? tryOne(p.lum, p.w, p.h, st.global) : null;
+    if (st.vf === 1 && !st.amt && !st.stretch) return tryOne(lum, w, h, st.global, st.hard);
+    var p = prep(lum, w, h, st.vf, st.amt, st.rad, st.stretch);
+    return p.h >= 8 ? tryOne(p.lum, p.w, p.h, st.global, st.hard) : null;
   }
   function scanLum(lum, w, h, stages) {
     for (var i = 0; i < stages.length; i++) { var r = attempt(lum, w, h, STAGES[stages[i]]); if (r) { r.stage = stages[i]; return r; } }
@@ -104,17 +124,17 @@
   // a second, different stage agreeing on the same frame = a confirmed read (stray misreads don't repeat across stages)
   function verify(lum, w, h, r) {
     for (var i = 0; i < STAGES.length; i++) {
-      if (i === r.stage) continue;
+      if (i === r.stage || STAGES[i].hard) continue;
       var x = attempt(lum, w, h, STAGES[i]);
       if (x && x.text === r.text) return true;
     }
     return false;
   }
-  // decodeLuminance(lum, w, h, {rotate:true, stages:[0,1,2], verify:false}) → {text, format, stage, rotated?, verified?}|null
+  // decodeLuminance(lum, w, h, {rotate:true, hard:false, stages:[0,1,2], verify:false}) → {text, format, stage, rotated?, verified?}|null
   reader.decodeLuminance = function (lum, w, h, opts) {
     opts = opts || {};
     if (!init()) return null;
-    var stages = opts.stages || [0, 1, 2];
+    var stages = opts.stages || (opts.hard ? [0, 1, 2, 3] : [0, 1, 2]);
     var r = opts.onlyRotated ? null : scanLum(lum, w, h, stages), L = lum, W = w, H = h;
     if (!r && (opts.rotate !== false || opts.onlyRotated)) {   // barcode held vertically
       L = transpose(lum, w, h); W = h; H = w;
@@ -161,7 +181,9 @@
   }
   // Per-frame strategies (zoom = centre crop factor, rot = barcode held vertically). We cycle through them, one per
   // frame, so each frame stays cheap on the G1; once one reads a code we stick to it for the next frames.
-  reader.STRATEGIES = [{ zoom: 1 }, { zoom: 2 }, { zoom: 1, rot: true }, { zoom: 3 }, { zoom: 2, rot: true }];
+  // `hard` adds the TRY_HARDER stage (dim / low contrast frames): only in the worker, where it can't stutter the UI,
+  // and only on the smaller zoomed crop to keep that frame affordable on the G1's MT6765.
+  reader.STRATEGIES = [{ zoom: 1 }, { zoom: 2 }, { zoom: 1, rot: true }, { zoom: 3 }, { zoom: 2, rot: true }, { zoom: 2, hard: true }];
   var sticky = null;
   function pickStrategy() {
     frameNo++;
@@ -178,7 +200,7 @@
     var img = grab(source, st.zoom, st.zoom === 1 ? 960 : 720);
     if (!img) return null;
     return { st: st, lum: toLum(img.data, img.width, img.height), w: img.width, h: img.height,
-      opts: { rotate: false, onlyRotated: !!st.rot, verify: true } };
+      opts: { rotate: false, onlyRotated: !!st.rot, verify: true, stages: st.hard && workerState === 'ready' ? [0, 1, 2, 3] : [0, 1, 2] } };
   }
   // sync, main thread
   reader.decodeFrame = function (source) {
@@ -301,18 +323,17 @@
   reader.running = function () { return !!loop; };
 
   // ---------------- camera helpers (optional; GUI may use its own) ----------------
+  // The G1's eye is one camera on a motor: asking for the front ('user') or rear ('environment') camera is what turns it.
+  // Same logic as film cam docs/app.js openStream(): facingMode exact first, else pick by position in the device list.
+  //   CB.reader.openCamera(video, facing='environment') → Promise<MediaStream> (resolves once the video has frames)
+  //   CB.reader.closeCamera(video)
   var cams = [];
   reader.openCamera = function (video, facing) {
     facing = facing || 'environment';
     var md = root.navigator && navigator.mediaDevices;
     if (!md || !md.getUserMedia) return Promise.reject(new Error('no camera api'));
     var size = { width: { ideal: 1280 }, height: { ideal: 960 } };
-    function attach(stream) {
-      video.setAttribute('playsinline', ''); video.muted = true;
-      video.srcObject = stream;
-      var p = video.play(); if (p && p.catch) p.catch(function () { });
-      return stream;
-    }
+    reader.closeCamera(video);
     return md.getUserMedia({ video: { facingMode: { exact: facing }, width: size.width, height: size.height }, audio: false })
       .catch(function (e) {
         if (e && e.name === 'NotAllowedError') throw e;
@@ -322,7 +343,17 @@
             return md.getUserMedia({ video: pick ? { deviceId: { exact: pick.deviceId }, width: size.width, height: size.height } : { facingMode: facing }, audio: false });
           });
       })
-      .then(attach);
+      .then(function (stream) {
+        video.setAttribute('playsinline', ''); video.muted = true;
+        video.srcObject = stream;
+        var p = video.play(); if (p && p.catch) p.catch(function () { });
+        return new Promise(function (res) {
+          if (video.readyState >= 2) return res(stream);
+          var done = false, fin = function () { if (!done) { done = true; res(stream); } };
+          video.addEventListener('loadeddata', fin, { once: true });
+          setTimeout(fin, 3000);
+        });
+      });
   };
   reader.closeCamera = function (video) {
     if (video && video.srcObject) { video.srcObject.getTracks().forEach(function (t) { t.stop(); }); video.srcObject = null; }

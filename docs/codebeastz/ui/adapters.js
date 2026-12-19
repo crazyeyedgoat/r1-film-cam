@@ -76,7 +76,7 @@
     g.drawImage(sil, 0, 0, size, size, o.x, o.y, 32 * s, 32 * s);
   };
 
-  gfx.EGG = function () { return (CB.art && CB.art.EGG_SIZE) || [24, 30]; };
+  gfx.EGG = function () { return (CB.art && CB.art.EGG_SIZE) || [24, 32]; };
   function phEgg(g, style, o) {
     var s = o.scale || 1, sz = gfx.EGG(), w = sz[0] * s, h = sz[1] * s;
     var x = o.x, y = o.y, wob = Math.sin((o.t || U.now) / 60) * (o.wobble || 0) * 2 * s;
@@ -175,6 +175,8 @@
     if (!CB.music) return;
     try { if (track) CB.music.play(track); else CB.music.stop(); } catch (e) { console.warn('[music]', e.message); }
   };
+  snd.loop = function (name, vol) { if (CB.sfx && CB.sfx.loop) try { CB.sfx.loop(name, vol); } catch (e) { } };
+  snd.stopLoop = function (name) { if (CB.sfx && CB.sfx.stopLoop) try { CB.sfx.stopLoop(name); } catch (e) { } };
   snd.restartMusic = function () { var t = curTrack; curTrack = null; snd.music(t); };
   snd.level = function (l) {
     if (l == null) return level;

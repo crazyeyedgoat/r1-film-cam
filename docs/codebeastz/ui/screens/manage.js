@@ -297,7 +297,7 @@
         T(g, G().mname(m2), 16, 230, { size: 16, color: vcol(m2.variant) });
         T(g, 'lv' + m2.lvl + ' ' + sp.cls + ' · ' + G().tribeName(sp.tribe) + (m2.variant !== 'normal' ? ' · ' + m2.variant : ''), 16, 247, { size: 14, color: C.g2 });
         T(g, 'hp ' + m2.hp + '/' + m2.stats.hp, 224, 230, { size: 14, align: 'right', color: C.g2 });
-      } else T(g, box.length ? 'empty slot' : 'box is empty. captures land here when the team is full', 16, 232, { size: 14, color: C.g3 });
+      } else U.textBox(g, box.length ? 'empty slot' : 'box is empty. captures land here when the team is full', 16, 232, 208, { size: 14, color: C.g3, max: 3, lh: 13 });
       U.hints(g, [['wheel', 'move'], ['press', 'open'], ['hold', 'back']]);
     },
     input: function (k, a) {
@@ -367,8 +367,8 @@
       if (r && r.egg) {
         var e = r.egg, sz = U.gfx.EGG();
         U.gfx.egg(g, e.style, { x: 16, y: 230, scale: 1.5 * 30 / sz[1] * 1.0, wobble: e.steps > 0 ? 0 : 0.5, holo: e.variant === 'holo', t: t });
-        T(g, e.steps > 0 ? 'warming. scan or battle ' + e.steps + ' more times' : 'it\'s moving! press to hatch', 60, 232, { size: 14, color: e.steps > 0 ? C.g2 : C.yellow });
-        T(g, 'from ' + (e.from || 'a code'), 60, 250, { size: 13, color: C.g3 });
+        U.textBox(g, e.steps > 0 ? 'warming. scan or battle ' + e.steps + ' more times' : 'it\'s moving! press to hatch', 52, 230, 174, { size: 14, color: e.steps > 0 ? C.g2 : C.yellow, max: 2, lh: 13 });
+        T(g, e.from === 'breed' ? 'spliced egg' : 'from code ' + (e.from || ''), 52, 260, { size: 12, color: C.g3 });
       } else if (r) {
         U.gfx.icon(g, r.icon, 14, 232, 2);
         U.textBox(g, r.it.desc, 52, 230, 174, { size: 14, color: C.bone, max: 3, lh: 14 });

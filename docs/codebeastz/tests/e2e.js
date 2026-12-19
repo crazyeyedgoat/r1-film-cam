@@ -144,7 +144,7 @@ async function fightToCapture(capture) {
     { const mi = await T.eval(() => CB.ui.screens.mon.actions().findIndex((a) => a.id === 'moves')); await T.wheel(mi); await T.press(); await T.wait(300); }    // moves
     if (await T.screen() === 'moves') { await shot('moves'); await T.hold(); }
     await T.hold(); await T.waitScreen('team');
-    await T.wheel(-1); await T.press(); await T.waitScreen('box'); await shot('box-empty'); await T.hold(); await T.waitScreen('team'); await T.hold();
+    await T.wheel(-2); await T.press(); await T.waitScreen('box'); await shot('box-empty'); await T.hold(); await T.waitScreen('team'); await T.hold();
     await homeTo(6); await T.waitScreen('bag'); await shot('bag');
     // use a patch kit on someone (wheel to it)
     const pk = await T.eval(() => CB.ui.screens.bag.rows().findIndex((r) => r.id === 'scrap_snack'));

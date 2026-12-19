@@ -22,7 +22,9 @@
       this.sel = this.sel || 0; this.rot = this.sel; this.hearts = []; this.walk = 0; this.dir = 1; this.wx = 0;
       G().tickAll();
       var st = G().state();
-      if (st.eggs && st.eggs.length && !a.welcome) U.toast(st.eggs.length + ' egg' + (st.eggs.length > 1 ? 's' : '') + ' waiting. open bag', 1800, C.rust2);
+      var ready = G().readyEggs().length;
+      if (ready && ready !== U._eggToast && !a.welcome && !a.toast) U.toast(ready + ' egg' + (ready > 1 ? 's are' : ' is') + ' ready to hatch. open bag', 2000, C.rust2);
+      U._eggToast = ready;
       if (a.welcome) { var m = st.team[0]; U.toast('welcome home, ' + G().mname(m).toLowerCase(), 2000); }
       if (a.toast) U.toast(a.toast, 2000);
       this.lastSave = U.now;
@@ -132,14 +134,16 @@
       T(g, 'the arena', 12, 10, { size: 22, color: C.red2 });
       U.rect(g, 12, 32, 216, 1, C.red);
       T(g, 'rank ' + (this.rank + 1) + ' / ' + G().arenaRanks(), 228, 14, { size: 14, align: 'right', color: C.bone });
-      T(g, 'next challenger:', 16, 42, { size: 14, color: C.g2 });
+      var info = CB.battle && CB.battle.arenaInfo ? CB.battle.arenaInfo(this.rank) : null;
+      T(g, info ? info.name.toLowerCase() : 'next challenger', 16, 38, { size: 17, color: C.bone });
+      if (info) T(g, info.title, 16, 53, { size: 12, color: C.g3 });
       var team = this.preview || [];
       for (var i = 0; i < team.length; i++) {
         var m = team[i], x = 16 + i * 72;
-        U.panel(g, x, 60, 66, 92, { border: C.red, notch: 3 });
-        U.gfx.monster(g, m.sp, m.variant, { x: x + 1, y: 64, scale: 2, frame: (t / 500 + i | 0) % 2, t: t });
-        T(g, G().sp(m.sp).name, x + 33, 128, { size: 12, align: 'center', color: C.bone });
-        T(g, 'lv' + m.lvl, x + 33, 139, { size: 12, align: 'center', color: C.g2 });
+        U.panel(g, x, 68, 66, 88, { border: C.red, notch: 3 });
+        U.gfx.monster(g, m.sp, m.variant, { x: x + 1, y: 70, scale: 2, frame: (t / 500 + i | 0) % 2, t: t });
+        T(g, G().sp(m.sp).name, x + 33, 134, { size: 12, align: 'center', color: C.bone });
+        T(g, 'lv' + m.lvl, x + 33, 144, { size: 12, align: 'center', color: C.g2 });
       }
       var st = G().state();
       var alive = st.team.filter(function (m) { return m.hp > 0; }).length;

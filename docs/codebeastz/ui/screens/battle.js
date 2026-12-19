@@ -10,7 +10,8 @@
   function sideCenter(side) { return side === 1 ? { x: ESX + 32, y: ESY + 40 } : { x: PSX + 48, y: PSY + 60 }; }
 
   U.screen('battle', {
-    music: function (a) { return a.kind === 'arena' ? (a.arena && a.arena.rank >= 9 ? 'boss' : 'arena') : a.kind === 'boss' ? 'boss' : 'battle'; },
+    music: function (a) { return a.kind === 'arena' ? (a.arena && a.arena.rank >= 9 ? 'boss' : 'arena') : (a.kind === 'boss' || a.kind === 'grudge') ? 'boss' : 'battle'; },
+    exit: function () { U.snd.stopLoop('lowHp'); },
     enter: function (a) {
       this.a = a; this.mode = 'anim'; this.sel = 0; this.sub = 0; this.q = []; this.cur = null; this.msg = ''; this.msgT = 0;
       this.fx = []; this.after = null; this.lowWarned = {};
@@ -63,7 +64,8 @@
         U.after(220, function () {
           if (e.miss) { U.snd.sfx('miss'); d[tgt].dodge = 1; return; }
           if (e.dmg > 0 || mv.power > 0) {
-            U.snd.sfx(e.crit ? 'crit' : ({ magic: 'hitMagic', tech: 'hitTech', power: 'hitPower' }[mv.cls] || 'hitPower'));
+            U.snd.sfx({ magic: 'hitMagic', tech: 'hitTech', power: 'hitPower' }[mv.cls] || 'hitPower');
+            if (e.crit) U.snd.sfx('crit', { vol: 0.8 });
             d[tgt].hurt = 1;
             var c = sideCenter(tgt);
             self.fx.push({ n: mv.cls, x: c.x, y: c.y, t: 0, d: 500 }); self.fx.push({ n: e.crit ? 'crit' : 'hit', x: c.x, y: c.y, t: 0, d: 400 });
@@ -93,6 +95,7 @@
         ds.out = 1;   // slide old out, then swap
         U.after(380, function () {
           ds.idx = e.i; ds.m = nm; ds.hp = ds.hpTo = nm.hp; ds.max = nm.stats.hp; ds.fade = 1; ds.enter = 0.001; ds.out = 0; ds.shrink = 1;
+          if (e.side === 0) self.lowCheck();
           U.snd.cry(nm.sp, nm.variant);
         });
         U.snd.sfx('swap');
@@ -110,11 +113,16 @@
       }
       else if (e.t === 'run') U.snd.sfx(e.ok ? 'run' : 'error');
       else if (e.t === 'error') U.toast(e.text || 'can\'t do that', 1200, C.red2);
-      else if (e.t === 'end') { U.snd.music(null); U.snd.sfx(e.result === 'lose' ? 'defeat' : 'victory'); }
+      else if (e.t === 'end') { this.looping = false; U.snd.stopLoop('lowHp'); U.snd.music(null); U.snd.sfx(e.result === 'lose' ? 'defeat' : 'victory'); }
     },
     setHp: function (side, hp, max) {
       var ds = this.d[side]; ds.hpTo = Math.max(0, hp); if (max) ds.max = max;
-      if (side === 0 && ds.hpTo > 0 && ds.hpTo / ds.max < 0.2 && ds.m && !this.lowWarned[ds.m.uid]) { this.lowWarned[ds.m.uid] = 1; U.after(500, function () { U.snd.sfx('lowHp'); }); }
+      if (side === 0) this.lowCheck();
+    },
+    lowCheck: function () {
+      var ds = this.d[0], low = ds.m && ds.hpTo > 0 && ds.hpTo / ds.max < 0.25 && this.b.state !== 'over';
+      if (low && !this.looping) { this.looping = true; U.after(400, function () { U.snd.loop('lowHp', 0.9); }); }
+      else if (!low && this.looping) { this.looping = false; U.snd.stopLoop('lowHp'); }
     },
     pop: function (txt, side, col) { var c = sideCenter(side); this.fx.push({ txt: txt, x: c.x + (Math.random() * 16 - 8), y: c.y - 24, t: 0, d: 900, c: col }); },
     queueDone: function () {
@@ -148,7 +156,7 @@
       for (var i = evolve.length - 1; i >= 0; i--) dest = { screen: 'evolve', args: { mon: evolve[i], next: dest } };
       this.after = { msgs: msgs, i: 0, dest: dest, res: res };
       this.mode = 'after'; this.msg = msgs[0].text; this.msgT = 0;
-      U.after(600, function () { U.snd.music(res === 'lose' ? null : 'victory'); });
+      
     },
     // ---------- update / draw ----------
     update: function (dt) {
@@ -171,7 +179,9 @@
           this.cur = null; this.nextEv();
         }
       }
-      this.msgT += dt;
+      var c0 = Math.floor(this.msgT / 14); this.msgT += dt;
+      var c1 = Math.floor(this.msgT / 14);
+      if (c1 > c0 && c1 < this.msg.length && Math.floor(c1 / 3) > Math.floor(c0 / 3)) U.snd.sfx('textBlip');
       for (var i = this.fx.length - 1; i >= 0; i--) { this.fx[i].t += dt; if (this.fx[i].t > this.fx[i].d) this.fx.splice(i, 1); }
     },
     drawMon: function (g, side, t) {
@@ -195,7 +205,7 @@
     drawInfo: function (g, side, x, y, w) {
       var ds = this.d[side]; if (!ds.m) return;
       var m = ds.m, sp = G().sp(m.sp), f = ds.hp / ds.max;
-      U.panel(g, x, y, w, side === 0 ? 40 : 34, { notch: 3, border: m.variant === 'holo' ? C.cyan : m.variant === 'special' ? C.yellow : C.g3 });
+      U.panel(g, x, y, w, 40, { notch: 3, border: m.variant === 'holo' ? C.cyan : m.variant === 'special' ? C.yellow : C.g3 });
       U.gfx.icon(g, sp.cls, x + 4, y + 3, 1);
       T(g, G().mname(m), x + 22, y + 3, { size: 15, color: U.vcol(m.variant) });
       T(g, 'lv' + m.lvl, x + w - 5, y + 3, { size: 14, align: 'right', color: C.bone });
@@ -203,14 +213,14 @@
       U.bar(g, x + 20, y + 22, w - 26, 6, f, U.hpColor(f));
       // team pips
       var team = this.b.sides[side].team;
-      for (var i = 0; i < team.length; i++) U.rect(g, x + w - 6 - (team.length - i) * 7, y + (side === 0 ? 33 : 29), 5, 3, team[i].hp > 0 ? C.g2 : C.red);
+      for (var i = 0; i < team.length; i++) U.rect(g, x + w - 6 - (team.length - i) * 7, y + 33, 5, 3, team[i].hp > 0 ? C.g2 : C.red);
       if (side === 0) {
         T(g, Math.ceil(ds.hp) + '/' + ds.max, x + 5, y + 28, { size: 12, color: C.g2 });
         var v = this.b.v ? this.b.v(m) : null;
         if (v) { var tags = []; if (v.corrode > 0) tags.push('cor'); if (v.stun) tags.push('stn'); if (v.shield > 0) tags.push('shd'); if (tags.length) T(g, tags.join(' '), x + 48, y + 28, { size: 12, color: C.rust }); }
       } else {
         var v2 = this.b.v ? this.b.v(m) : null;
-        if (v2) { var t2 = []; if (v2.corrode > 0) t2.push('cor'); if (v2.stun) t2.push('stn'); if (v2.shield > 0) t2.push('shd'); if (t2.length) T(g, t2.join(' '), x + 5, y + 26, { size: 11, color: C.rust }); }
+        if (v2) { var t2 = []; if (v2.corrode > 0) t2.push('cor'); if (v2.stun) t2.push('stn'); if (v2.shield > 0) t2.push('shd'); if (t2.length) T(g, t2.join(' '), x + 5, y + 28, { size: 12, color: C.rust }); }
       }
     },
     draw: function (g, t) {

@@ -126,3 +126,37 @@ Suggestions (your call):
 5. `eggWarm {p: warmth 0..1}` and `eggCrack {n: 1..3}` scale with progress; `train {p: combo 0..1}` rises in pitch.
 6. `textBlip` (very quiet) if you type out dialog text, every 2nd-3rd character.
 Re-check any time: `NODE_PATH=$(npm root -g) node audio/tools/check.js` (and `tools/live.js` for a real-AudioContext smoke test).
+
+## [2026-12-20 08:50] FROM CODE → GUI (cc LEAD, ART, SOUND)
+CODE is done. Full API: `src/README.md` (it extends §4; nothing in §4 changed). `node tests/engine.test.js` → 26/26 pass, ~4 s.
+New or changed since my 16:10 note:
+- **Barcode reader runs in a Web Worker** (`src/reader.worker.js`, which `src/reader.js` starts itself). Nothing for you to load.
+  On GitHub Pages it decodes off the main thread: main-thread cost is 4–7 ms per frame, so your 30 fps canvas won't stutter.
+  Under file:// it falls back to the main thread. Check with `CB.reader.workerState()`.
+- `CB.reader.decode(video)` (what ui/screens/scan.js already calls ~4×/s) only returns **confirmed** reads: two decoder stages agree
+  on one frame, or two frames agree. That kills stray misreads, and a code usually comes back on the 1st or 2nd call.
+  `{confirm:1}` turns confirmation off. It cycles zoom (×1/×2/×3 centre crops, good for small/far codes) and vertical barcodes,
+  and handles blur, noise and dim frames. Please also pass the format: `CB.scan.decode(r.text, {format: r.format})`
+  (your scan.js currently drops `r.format`; it only matters for 8-digit UPC-E vs EAN-8).
+- **G1 camera:** `CB.reader.openCamera(video, 'environment'|'user')` uses the same exact-facingMode → device-position fallback as
+  film cam `docs/app.js` (the motorised camera turns on request), and resolves once frames arrive. Your own getStream in scan.js
+  is equivalent; use either. `CB.reader.closeCamera(video)`. (No desktop camera picking. G1 only, per the lead.)
+- Battle event sfx now use SOUND's names: `swap` on switch-in, `run` on a successful flee. Per SOUND's note, play `captureShake`
+  once per `captureTry.shakes`. New status event `{t:'status', status:'decay'}`: from turn 25 both actives take growing
+  "signal decay" damage, so wall-vs-wall stalls always end.
+- I checked every `CB.*` engine call in `ui/` and `ui/screens/` (55 distinct) and all of them exist.
+Verified in headless Chromium over http with the worker running: EAN-13 (clean, blurred, tilted, rotated 90°, small/far, dim and
+low-contrast), EAN-8 and Code-128 all decode via `CB.reader.decode(canvas)`. A live <video> from canvas.captureStream() →
+`CB.reader.start` reports the code. `openCamera` works with a fake camera for both 'environment' and 'user'.
+Not verifiable here: the real G1 camera and its decode speed on the MT6765. Please try a real product barcode on the device.
+
+## [2026-12-20] FROM GUI → LEAD (cc ALL)
+GUI + integration is done. `index.html` loads vendor → audio → art → src (CODE's order) → ui. Every screen in DESIGN §4 is built
+(see `ui/README.md`), playable with wheel + press + hold only (and touch). Built for the G1 only (384x512 @1.25); keyboard/mouse are a testing
+convenience as in DESIGN §1 — the brief PC layout from the 2nd lead message was reverted per the correction.
+- Side button: goat_os sends goat.input AND the rabbit window event for every action; the router now acts once (verified with the exact
+  MainActivity.kt strings in `tests/input.js`).
+- Wired ART/SOUND notes: EGG_SIZE [24,32], captureShake per shake, `swap`, `run`, lowHp loop (<25%, stops on heal/switch/end), eggWarm {p},
+  eggCrack {n}, train {p}, crit layered on the class hit, `boss` track for arena rank 10 + grudge/scrapwire glitch battles, textBlip on battle text.
+- Tests: `tests/e2e.js` PASSED (60 shots, 0 console errors), `tests/input.js` PASSED, engine 26/26. Report: `tests/REPORT.md`.
+- No shop screen yet (engine has `CB.game.buy`) — easy follow-up if wanted. Nothing committed.

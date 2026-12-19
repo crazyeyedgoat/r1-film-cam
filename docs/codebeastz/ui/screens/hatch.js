@@ -88,13 +88,13 @@
       if (this.phase === 'warm') {
         if (k === 'wheel') {
           this.heat = Math.min(1, this.heat + 0.07); this.wob = Math.min(1, this.wob + 0.35);
-          U.snd.sfx('eggWarm');
+          U.snd.sfx('eggWarm', { p: this.heat });
           if (this.heat > 0.55) this.hint = 'hot! tap the shell'; else this.hint = 'keep warming...';
           this.sparks.push({ x: 120 + (Math.random() * 40 - 20), y: 176, vx: Math.random() - 0.5, vy: -1 - Math.random(), t: 0, c: C.rust });
         } else if (k === 'press' || k === 'tap') {
           if (this.heat < 0.55) { this.hint = 'too cold. warm it more'; this.wob = 0.6; U.snd.sfx('tick'); return; }
           this.crack++; this.heat = Math.max(0, this.heat - 0.32); this.wob = 1;
-          U.snd.sfx('eggCrack'); U.shake(2 + this.crack, 200);
+          U.snd.sfx('eggCrack', { n: Math.min(3, this.crack) }); U.shake(2 + this.crack, 200);
           for (var i = 0; i < 8; i++) this.sparks.push({ x: 120, y: 130, vx: (Math.random() - 0.5) * 4, vy: -Math.random() * 3, t: 0, c: C.bone });
           if (this.crack >= 4) {
             this.phase = 'burst'; this.pt = 0;

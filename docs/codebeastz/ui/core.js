@@ -43,11 +43,11 @@
 
   function fit() {
     var vw = window.innerWidth || W, vh = window.innerHeight || H;
-    var s = Math.min(vw / W, vh / H);
-    var cw = Math.floor(W * s), ch = Math.floor(H * s);
+    var sc = Math.min(vw / W, vh / H);
+    var cw = Math.floor(W * sc), ch = Math.floor(H * sc);
     stage.style.width = cw + 'px'; stage.style.height = ch + 'px';
     stage.style.left = Math.floor((vw - cw) / 2) + 'px'; stage.style.top = Math.floor((vh - ch) / 2) + 'px';
-    U.scale = s;
+    U.scale = sc;
     var dpr = window.devicePixelRatio || 1;
     var res = Math.max(2, Math.min(4, Math.round(cw * dpr / W)));
     if (res !== RES || cv.width !== W * res) { RES = res; cv.width = W * RES; cv.height = H * RES; overlay = null; }
@@ -88,6 +88,7 @@
     trans = { t: 0, dur: opt.dur || 140, phase: 0, name: name, args: args };
   };
   function swap(name, args) {
+    fx.toast = null;                                  // toasts belong to the screen that raised them
     while (stack.length) { var o = stack.pop(); if (o.s.exit) o.s.exit(); }
     enter(name, args);
   }
@@ -344,7 +345,7 @@
     window.addEventListener('longPressStart', function () { route('holdStart', 0, 'rabbit'); });
     window.addEventListener('longPressEnd', function () { route('holdEnd', 0, 'rabbit'); });
 
-    // keyboard: arrows = wheel, space/enter = press, esc = hold (back), B held = hold
+    // keyboard (testing convenience, DESIGN.md §1): arrows = wheel, space/enter = press, esc = hold (back), B held = hold
     var bDown = 0, bHold = false, bT = 0;
     window.addEventListener('keydown', function (e) {
       if (e.target && e.target.tagName === 'INPUT') return;
@@ -359,7 +360,7 @@
       } else if (k === '`') U.debug = !U.debug;
     });
     window.addEventListener('keyup', function (e) {
-      if (e.key === 'b' || e.key === 'B') { clearTimeout(bT); bDown = 0; if (bHold) route('holdEnd', 0, 'key'); else route('press', 0, 'key'); }
+      if ((e.key === 'b' || e.key === 'B') && bDown) { clearTimeout(bT); bDown = 0; if (bHold) route('holdEnd', 0, 'key'); else route('press', 0, 'key'); }
     });
     // mouse wheel
     var acc = 0;

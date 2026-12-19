@@ -687,6 +687,18 @@ test('reader: vendored ZXing decodes rendered EAN-13 / UPC-A / EAN-8 / Code-128 
     check(render(mods, { module: 2, gradient: 90, white: 200, black: 60, seed: i }), code, 'low contrast + shadow');
     check(render(mods, { module: 3, rotate: true }), code, 'rotated 90');
   }
+  // mirrored webcam image (modules reversed left↔right) and very low contrast (TRY_HARDER stage)
+  var hardOk = 0, hardN = 0;
+  for (var mI = 0; mI < 15; mI++) {
+    var mc = randomEAN13(r); if (mc[0] === '0') continue;
+    check(render(ean13Modules(mc).split('').reverse().join(''), { module: 3, noise: 15, seed: mI }), mc, 'mirrored');
+    var low = render(ean13Modules(mc), { module: 3, white: 160, black: 100, noise: 15, blur: 1, seed: mI });
+    hardN++;
+    var hr = CB.reader.decodeLuminance(low.lum, low.w, low.h, { hard: true });
+    if (hr && hr.text === mc) hardOk++;
+  }
+  console.log('       very low contrast with hard pass: ' + hardOk + '/' + hardN);
+  assert(hardOk / hardN >= 0.8, 'low contrast ' + hardOk + '/' + hardN);
   // UPC-A = EAN-13 with a leading 0 (zxing reports 12 digits as upc_a; the scan key must match)
   for (var u = 0; u < 10; u++) {
     var b = '0'; for (var d = 0; d < 11; d++) b += r.int(10);

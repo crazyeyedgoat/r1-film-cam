@@ -201,7 +201,7 @@
       if (!this.opts.wild) { ev.push({ t: 'run', ok: true, forfeit: true, text: 'you pull the plug. forfeit.' }); this.finish('lose', ev, { forfeit: true }); return this.flush(ev); }
       this.runTries++;
       var p = Math.min(0.95, 0.35 + 0.4 * this.stat(me, 'spd') / this.stat(this.active(1), 'spd') + 0.15 * (this.runTries - 1));
-      if (this.rng() < p) { ev.push({ t: 'run', ok: true, text: 'you yank the cable and escape', sfx: 'back' }); this.finish('run', ev); return this.flush(ev); }
+      if (this.rng() < p) { ev.push({ t: 'run', ok: true, text: 'you yank the cable and escape', sfx: 'run' }); this.finish('run', ev); return this.flush(ev); }
       ev.push({ t: 'run', ok: false, text: 'can\'t escape! the signal holds you', sfx: 'error' });
     } else if (a.switch != null) {
       this.doSwitch(0, a.switch, ev);
@@ -307,7 +307,7 @@
     s.active = i;
     var m = this.active(side);
     if (side === 0) this.seen[m.uid] = m;
-    ev.push({ t: 'switch', side: side, i: i, uid: m.uid, text: side === 0 ? 'go, ' + nm(m) + '!' : 'the foe sends out ' + nm(m), sfx: 'select' });
+    ev.push({ t: 'switch', side: side, i: i, uid: m.uid, text: side === 0 ? 'go, ' + nm(m) + '!' : 'the foe sends out ' + nm(m), sfx: 'swap' });
     this.enter(side, ev);
     if (side === 1) this.lastCpuSwitch = this.turn;
   };
@@ -545,7 +545,7 @@
     }
     var end = { t: 'end', result: result, xp: xp, loot: loot,
       text: result === 'win' ? 'victory. ' + xp + ' xp' : result === 'captured' ? 'captured! ' + xp + ' xp' : result === 'run' ? 'you got away' : 'your team is offline. defeat.',
-      sfx: result === 'lose' ? 'defeat' : result === 'run' ? 'back' : 'victory' };
+      sfx: result === 'lose' ? 'defeat' : result === 'run' ? 'run' : 'victory' };
     if (extra) for (var k in extra) end[k] = extra[k];
     this.result = end;
     ev.push(end);

@@ -263,6 +263,7 @@
       if (ph === 'pick') {
         var odds = A && B && CB.breed && CB.breed.odds ? CB.breed.odds(A, B, this.cat) : null;
         if (odds) {
+          U.rect(g, 24, 108, 192, 32, 'rgba(3,5,4,0.8)');
           var lines = odds.lines.slice(0, 2).map(function (l) { var seen = G().dexEntry(l.sp).seen.some(function (x) { return x; }); return (seen ? G().sp(l.sp).name.toLowerCase() : '???') + ' ' + Math.round(l.p * 100) + '%'; });
           T(g, lines.join(' · '), 120, 112, { size: 13, align: 'center', color: C.g2 });
           T(g, 'special ' + Math.round(odds.special * 100) + '% · holo ' + Math.round(odds.holo * 100) + '%', 120, 126, { size: 13, align: 'center', color: C.yellow });
