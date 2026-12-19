@@ -65,17 +65,25 @@ if grep -q '^on property:ro.sf.lcd_density=\*' .vndk.orig; then
   echo "  vndk.rc: removed the lcd_density -> restart surfaceflinger trigger ($(wc -l < .vndk.orig) -> $(wc -l < .vndk.new) lines)"
 fi
 
-# boot-time trace of TrebleDroid's rw-system.sh. Off by default: it takes 0.4 s (not 43 s), and SELinux keeps init from
-# turning off kmsg rate-limiting, so the trace was dropped anyway. TRACE_RW=1 to put it back.
+# faster boot: TrebleDroid's rw-system.sh greps the whole 64 MB nvdata partition for an Oppo model name
+# ("(RMX|CPH)[0-9]{4}") on every boot: 38 s on the G1, for nothing (it isn't an Oppo). Drop nvdata from that loop;
+# the rest of rw-system.sh runs as normal.
+# TRACE_RW=1 also adds a boot-time trace, guarded: an unguarded "exec 2>/dev/kmsg" made the script exit on its
+# first line (that's why it once looked like rw-system.sh took 0.4 s).
+$DBG -R "dump /system/bin/rw-system.sh .rw.orig" "$OUT" 2>/dev/null
+$DBG -R "ea_get -f .rwctx /system/bin/rw-system.sh security.selinux" "$OUT" 2>/dev/null
+st=$($DBG -R "stat /system/bin/rw-system.sh" "$OUT" 2>/dev/null)
+mode=$(echo "$st" | grep -o 'Mode: *[0-7]*' | grep -o '[0-7]*$'); uid=$(echo "$st" | grep -o 'User: *[0-9]*' | grep -o '[0-9]*$'); gid=$(echo "$st" | grep -o 'Group: *[0-9]*' | grep -o '[0-9]*$')
+sed 's|^\(for part in /dev/block/bootdevice/by-name/oppodycnvbk\) *  */dev/block/platform/bootdevice/by-name/nvdata;do|\1;do   # goat_os: nvdata scan dropped (38 s)|' .rw.orig > .rw.new
 if [ "${TRACE_RW:-0}" = 1 ]; then
-  $DBG -R "dump /system/bin/rw-system.sh .rw.orig" "$OUT" 2>/dev/null
-  $DBG -R "ea_get -f .rwctx /system/bin/rw-system.sh security.selinux" "$OUT" 2>/dev/null
-  st=$($DBG -R "stat /system/bin/rw-system.sh" "$OUT" 2>/dev/null)
-  mode=$(echo "$st" | grep -o 'Mode: *[0-7]*' | grep -o '[0-7]*$'); uid=$(echo "$st" | grep -o 'User: *[0-9]*' | grep -o '[0-9]*$'); gid=$(echo "$st" | grep -o 'Group: *[0-9]*' | grep -o '[0-9]*$')
-  awk 'NR==1{print; print "exec 2>/dev/kmsg; set -x   # goat_os: boot-time trace"; next} 1' .rw.orig > .rw.new
+  awk 'NR==1{print; print "if ( : 2>/dev/kmsg ) 2>/dev/null; then exec 2>/dev/kmsg; set -x; fi   # goat_os: boot-time trace"; next} 1' .rw.new > .rw.tmp && mv .rw.tmp .rw.new
+fi
+if cmp -s .rw.orig .rw.new; then
+  echo "  rw-system.sh: nvdata scan line not found, left as is"
+else
   printf 'rm /system/bin/rw-system.sh\nwrite .rw.new /system/bin/rw-system.sh\nsif /system/bin/rw-system.sh mode 0100%s\nsif /system/bin/rw-system.sh uid %s\nsif /system/bin/rw-system.sh gid %s\nea_set -f .rwctx /system/bin/rw-system.sh security.selinux\n' "$mode" "$uid" "$gid" > .rwcmds
   $DBG -w -f .rwcmds "$OUT" >/dev/null 2>&1
-  echo "  rw-system.sh traced (mode $mode, uid $uid, gid $gid, label $(tr -d '\0' < .rwctx))"
+  echo "  rw-system.sh: nvdata scan dropped (mode $mode, uid $uid, gid $gid, label $(tr -d '\0' < .rwctx))"
 fi
 
 echo "[4/5] checking"
