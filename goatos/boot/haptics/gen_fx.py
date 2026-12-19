@@ -6,7 +6,7 @@ random.seed(7)
 LOG = open(__file__.replace("gen_fx.py", "../sequence.html")).read().split("const LOG = [", 1)[1].split("];", 1)[0]
 LOG = [l.strip().rstrip(",").strip('"') for l in LOG.strip().splitlines() if l.strip().startswith('"')]
 RATE = 26 / 0.15
-P0_END, LOOP = 16.8, 1.0
+P0_END, LOOP = 18.4, 1.0
 ev = []                                  # (seconds, ms)
 def at(t, ms): ev.append((round(t, 3), int(ms)))
 
@@ -25,21 +25,27 @@ at(6.45, 80)
 for r in range(11): at(6.55 + r * 0.045, 9)
 x = 7.1
 while x < 8.5: at(x, random.choice([18, 25, 35, 45])); x += random.uniform(0.09, 0.2)
-# 3. the skull (8.7 - 13.7): a slow heartbeat while it turns, a rumble while it glares, a shudder before it blows
-import math
-x = 8.75
-while x < 13.0: at(x, 40); at(x + 0.16, 22); x += 0.95
-x = 13.02
-while x < 13.72: at(x, 30); x += 0.055                 # the glare: a growling rattle
-# 4. explosion (13.7), then the funnel (14.4 - 16.4): a whirl that tightens as the shards spiral down and land
-at(13.72, 220)
+# 3. v5: forming from behind (8.8 - 10.2): fine crackle; turning + glare (10.2 - 13.8): heartbeat, then a growling rattle
+x = 8.85
+while x < 10.15: at(x, random.choice([6, 8, 10])); x += random.uniform(0.06, 0.14)
+x = 10.2
+while x < 13.75: hard = x > 12.85; at(x, 55 if hard else 40); at(x + 0.16, 32 if hard else 22); x += 0.95
+x = 12.95
+while x < 13.78: at(x, 25); x += 0.06
+# 4. the bleed (13.8 - 15.4): a lurch, scattered drips, a heavy thud as the heap settles
+at(13.8, 120)
 x = 13.95
-while x < 14.4: at(x, random.choice([10, 15, 25])); x += random.uniform(0.03, 0.09)
-x = 14.4
-while x < 16.35:
-    p = (x - 14.4) / 1.95
-    at(x, 10 + 32 * p); x += 0.12 - 0.08 * p
-at(16.45, 90)
+while x < 15.2: at(x, random.choice([8, 12, 18])); x += random.uniform(0.05, 0.15)
+at(15.25, 150)
+# 5. the rise (15.6 - 16.9): a buzz that climbs as the swarm lifts
+x = 15.6
+while x < 16.9:
+    p = (x - 15.6) / 1.3
+    at(x, 10 + 40 * p); x += 0.13 - 0.08 * p
+# 6. the fall (16.9 - 18.3): rapid little landings, then the thunk
+x = 17.0
+while x < 18.2: at(x, random.choice([8, 10, 12])); x += random.uniform(0.04, 0.08)
+at(18.25, 90)
 intro = sorted(ev)
 
 # part2 (from the frame the eyes open): jolt, RUUU rattle, AHHH rumble, trail-off

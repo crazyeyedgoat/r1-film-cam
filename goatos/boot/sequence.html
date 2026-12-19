@@ -458,37 +458,41 @@ function buildIntroAudio(ctx) {
   noise(6.45, 0.25, 2500, 0.5, 0.6, "bandpass"); tone("sawtooth", 200, 50, 6.45, 0.25, 0.25);
   noise(6.5, 2.2, 1800, 0.6, 0.6); tone("square", 110, 0, 6.5, 2.2, 0.2, crush);
   for (let x = 6.55; x < 8.6; x += 0.07) tone("square", 600 + R() * 2400, 0, x, 0.03, 0.15);
-  // 3. the skull: a hellish drone, a heartbeat, whispers, a growl while it glares
-  const T0 = 8.7, T1 = 13.7;
-  const dr = ctx.createGain(); dr.gain.setValueAtTime(0.0001, T0); dr.gain.exponentialRampToValueAtTime(0.07, T0 + 0.8); dr.gain.setValueAtTime(0.07, T1 - 0.35); dr.gain.exponentialRampToValueAtTime(0.0001, T1 + 0.05);
-  const df = ctx.createBiquadFilter(); df.type = "lowpass"; df.frequency.setValueAtTime(160, T0); df.frequency.exponentialRampToValueAtTime(600, T1); df.Q.value = 6;
-  [[41, "sawtooth"], [41.7, "sawtooth"], [61.5, "square"], [20.5, "sine"]].forEach(([f, ty]) => { const o = ctx.createOscillator(); o.type = ty; o.frequency.value = f; o.connect(df); o.start(T0); o.stop(T1 + 0.1); });
+  // 3. v5: forming from behind (whispers, crackle) -> turning (drone + heartbeat) -> glare (growl)
+  const T0 = 8.8, T1 = 13.8, HB = 10.2;
+  const dr = ctx.createGain(); dr.gain.setValueAtTime(0.0001, T0); dr.gain.exponentialRampToValueAtTime(0.07, T0 + 1.2); dr.gain.setValueAtTime(0.07, T1 - 0.2); dr.gain.exponentialRampToValueAtTime(0.0001, T1 + 0.3);
+  const df = ctx.createBiquadFilter(); df.type = "lowpass"; df.frequency.setValueAtTime(140, T0); df.frequency.exponentialRampToValueAtTime(700, T1); df.Q.value = 6;
+  [[41, "sawtooth"], [41.7, "sawtooth"], [61.5, "square"], [20.5, "sine"]].forEach(([f, ty]) => { const o = ctx.createOscillator(); o.type = ty; o.frequency.value = f; o.connect(df); o.start(T0); o.stop(T1 + 0.4); });
   df.connect(dr); dr.connect(out);
-  for (let x = T0 + 0.05; x < T1 - 0.4; x += 0.95) { tone("sine", 70, 38, x, 0.18, 0.5); tone("sine", 62, 35, x + 0.16, 0.14, 0.35); }   // heartbeat
-  for (let x = T0 + 0.6; x < T1 - 0.6; x += 0.55 + R() * 0.5) noise(x, 0.35 + R() * 0.3, 1200 + R() * 1600, 8, 0.05, "bandpass", out, 700 + R() * 600);   // whispers
-  // the glare: a low, broken growl through a demonic formant
-  const G = 13.0, gd = 0.75, gr = ctx.createGain(); gr.gain.setValueAtTime(0.0001, G); gr.gain.exponentialRampToValueAtTime(0.25, G + 0.12); gr.gain.exponentialRampToValueAtTime(0.0001, G + gd);
+  for (let x = T0; x < HB; x += 0.03 + R() * 0.06) noise(x, 0.02, 2000 + R() * 3000, 6, 0.08 + R() * 0.1);   // glyphs crackling into place
+  for (let x = T0 + 0.2; x < T1 - 0.5; x += 0.5 + R() * 0.5) noise(x, 0.35 + R() * 0.3, 1200 + R() * 1600, 8, 0.05, "bandpass", out, 700 + R() * 600);   // whispers
+  for (let x = HB; x < T1 - 0.1; x += 0.95) {                       // the heartbeat, in step with the skull's throb
+    const loud = x > 12.9 ? 0.75 : 0.5;
+    tone("sine", 70, 38, x, 0.18, loud); tone("sine", 62, 35, x + 0.16, 0.14, loud * 0.7);
+  }
+  const G = 12.9, gd = 0.85, gr = ctx.createGain(); gr.gain.setValueAtTime(0.0001, G); gr.gain.exponentialRampToValueAtTime(0.25, G + 0.12); gr.gain.exponentialRampToValueAtTime(0.0001, G + gd);
   const gdrv = ctx.createWaveShaper(), gc = new Float32Array(2048); for (let i = 0; i < 2048; i++) { const x = i / 1023.5 - 1; gc[i] = Math.tanh(x * 5); } gdrv.curve = gc;
   const gf = ctx.createBiquadFilter(); gf.type = "bandpass"; gf.frequency.value = 420; gf.Q.value = 4;
   const trem = ctx.createGain(); trem.gain.value = 0.5; const lfo = ctx.createOscillator(); lfo.frequency.value = 26; const lg = ctx.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(trem.gain);
   [[48, "sawtooth"], [49.5, "sawtooth"], [24, "sawtooth"]].forEach(([f, ty]) => { const o = ctx.createOscillator(); o.type = ty; o.frequency.setValueAtTime(f * 1.1, G); o.frequency.exponentialRampToValueAtTime(f * 0.85, G + gd); o.connect(gdrv); o.start(G); o.stop(G + gd + 0.05); });
   gdrv.connect(gf); gf.connect(trem); gdrv.connect(trem); trem.connect(gr); gr.connect(out); lfo.start(G); lfo.stop(G + gd + 0.05);
-  // shudder rising into the blast
-  noise(13.35, 0.35, 300, 1, 0.3, "bandpass", out, 3000);
-  for (let x = 13.35; x < 13.68; x += 0.04) tone("square", 60 + (x - 13.35) * 400, 0, x, 0.025, 0.12);
-  // 4. explosion: a boom, a crack, debris raining down
-  const E = 13.7;
-  tone("sine", 95, 24, E, 0.9, 1.0, out, 0.002); noise(E, 0.5, 900, 0.6, 0.9, "lowpass", out, 120); noise(E, 0.08, 4000, 0.7, 0.7, "highpass");
-  for (let x = E + 0.08; x < 14.4; x += 0.02 + R() * 0.05) noise(x, 0.03, 1500 + R() * 4000, 6, 0.06 + R() * 0.08);
-  // 5. the funnel: a swirling whoosh rising in pitch, shards pinging into place, then the thud
-  const F0 = 14.4, F1 = 16.4;
+  // 4. the bleed (13.8 - 15.4): a glitch hit, a sinking slide, wet drips, a heavy thud as the heap settles
+  const B = 13.8;
+  noise(B, 0.2, 800, 0.8, 0.5, "bandpass", out, 200); tone("sawtooth", 180, 40, B, 0.25, 0.25);
+  tone("sawtooth", 110, 30, B + 0.1, 1.5, 0.12, crush);
+  for (let x = B + 0.1; x < 15.3; x += 0.025 + R() * 0.05) { const f0 = 900 + R() * 1600; tone("sine", f0, f0 * 0.45, x, 0.05, 0.07); noise(x, 0.03, f0 * 0.8, 10, 0.05); }
+  tone("sine", 90, 30, 15.25, 0.5, 0.9, out, 0.002); noise(15.25, 0.2, 500, 1, 0.5, "lowpass");
+  // 5. the rise (15.6 - 16.9): a rising whoosh as the heap lifts into a swarm
+  const U0 = 15.6, U1 = 16.9;
   const wh = ctx.createBufferSource(); wh.buffer = nb; wh.loop = true; const whf = ctx.createBiquadFilter(); whf.type = "bandpass"; whf.Q.value = 3;
-  whf.frequency.setValueAtTime(250, F0); whf.frequency.exponentialRampToValueAtTime(2600, F1);
-  const whg = ctx.createGain(); whg.gain.setValueAtTime(0.0001, F0); whg.gain.exponentialRampToValueAtTime(1.6, F0 + 0.3); whg.gain.setValueAtTime(1.6, F1 - 0.15); whg.gain.exponentialRampToValueAtTime(0.0001, F1 + 0.05);
-  const sw = ctx.createGain(); sw.gain.value = 0.6; const swl = ctx.createOscillator(); swl.frequency.setValueAtTime(3, F0); swl.frequency.exponentialRampToValueAtTime(18, F1); const swg = ctx.createGain(); swg.gain.value = 0.4; swl.connect(swg); swg.connect(sw.gain);
-  wh.connect(whf); whf.connect(sw); sw.connect(whg); whg.connect(out); wh.start(F0); wh.stop(F1 + 0.1); swl.start(F0); swl.stop(F1 + 0.1);
-  for (let x = F0 + 0.35; x < F1; x += 0.03 + R() * 0.05) tone("sine", 1500 + R() * 2500, 0, x, 0.025, 0.12);
-  tone("sine", 110, 40, 16.45, 0.35, 0.9, out, 0.002); noise(16.45, 0.12, 700, 1, 0.5, "lowpass");
+  whf.frequency.setValueAtTime(200, U0); whf.frequency.exponentialRampToValueAtTime(3500, U1);
+  const whg = ctx.createGain(); whg.gain.setValueAtTime(0.0001, U0); whg.gain.exponentialRampToValueAtTime(1.4, U1 - 0.1); whg.gain.exponentialRampToValueAtTime(0.0001, U1 + 0.15);
+  wh.connect(whf); whf.connect(whg); whg.connect(out); wh.start(U0); wh.stop(U1 + 0.2);
+  tone("sawtooth", 60, 400, U0, U1 - U0, 0.08, crush);
+  // 6. the fall (16.9 - 18.3): pings as each glyph lands, then the thunk
+  for (let x = 17.0; x < 18.2; x += 0.02 + R() * 0.04) tone("sine", 1500 + R() * 2500, 0, x, 0.025, 0.12);
+  noise(16.9, 1.3, 6000, 0.5, 0.08, "highpass");
+  tone("sine", 110, 40, 18.25, 0.35, 0.9, out, 0.002); noise(18.25, 0.12, 700, 1, 0.5, "lowpass");
 }
 /* ---------------- player ---------------- */
 let playing = false, start = 0, loop = false, raf = 0;
@@ -632,7 +636,7 @@ const HORN = [], SPIKE = [], TEETH = [];
 // the upper teeth (no lower jaw): a curved row, long canines
 for (let i = -6; i <= 6; i++) {
   const x = i * 0.043, z = 0.47 - x * x * 1.6, canine = Math.abs(i) === 4;
-  TEETH.push([[x, -0.5, z], [x, canine ? -0.76 : -0.64, z + 0.005], canine ? 0.026 : 0.02]);
+  TEETH.push([[x, -0.5, z], [x, canine ? -0.84 : -0.64, z + (canine ? 0.03 : 0.005)], canine ? 0.03 : 0.02]);
 }
 const SOCK_A = -0.35;                                   // slant of the eye sockets (outer corners up: angry)
 function sockQ(ax, y, z) {
@@ -647,7 +651,11 @@ function skullSDF(x, y, z) {
   d = smin(d, sdEll(x, y, z, 0, -0.06, 0.22, 0.48, 0.44, 0.38), 0.2);             // face
   d = smin(d, sdEll(ax, y, z, 0.4, -0.08, 0.2, 0.14, 0.12, 0.2), 0.12);           // cheekbones
   d = smin(d, sdEll(x, y, z, 0, -0.42, 0.3, 0.3, 0.15, 0.25), 0.12);              // upper jaw (the lower one is gone)
-  d = smin(d, sdCap(ax, y, z, [0.04, 0.2, 0.55], [0.4, 0.28, 0.44], 0.06), 0.07);  // heavy angry brow
+  d = smin(d, sdCap(ax, y, z, [0.04, 0.2, 0.56], [0.42, 0.3, 0.44], 0.075), 0.07); // heavy armoured brow
+  for (let k = 0; k < 4; k++) {                                                     // a row of spikes along the brow
+    const bx = 0.08 + k * 0.1, by = 0.27 + k * 0.025, bz = 0.55 - k * 0.03;
+    d = Math.min(d, sdCap(ax, y, z, [bx, by, bz], [bx + 0.02, by + 0.16 - k * 0.015, bz + 0.03], 0.03 * (1 - k * 0.12)));
+  }
   d = Math.max(d, (1 - Math.sqrt(sockQ(ax, y, z))) * 0.1);                         // sockets
   d = Math.max(d, -sdEll(x, y, z, 0, -0.24, 0.5, 0.08, 0.12, 0.16));              // nasal cavity
   d = Math.max(d, -sdEll(ax, y, z, 0.5, 0.26, 0.02, 0.1, 0.14, 0.2));             // temples
@@ -824,6 +832,143 @@ const P0V3_END = 16.8;
 
 
 // v3 bootloader still: key art. Scrapwire's face edge to edge, eyes lit, the bootloader's warning boxed in a censor bar
+
+/* ===================== v5: rear form -> turn -> glare -> bleed -> rise -> Scrapwire ===================== */
+const V5 = { FORM: 8.8, TURN: 10.2, GLARE: 12.9, BLEED: 13.8, PILE: 15.4, RISE: 15.6, FALL: 16.9, END: 18.4 };
+const v5Angle = (t) => t < V5.TURN ? Math.PI : t < V5.GLARE ? Math.PI * (1 - ease(clamp((t - V5.TURN) / (V5.GLARE - V5.TURN)))) : 0;
+let FRONT = null;
+function frontGrid() { if (!FRONT) FRONT = skullGrid(0, 0.18); return FRONT; }
+// a slowly turning ring of runes behind the skull: a hell sigil
+function sigil(t, k) {
+  if (k <= 0) return;
+  cx.save(); cx.translate(240, 300);
+  const g = cx.createRadialGradient(0, 0, 30, 0, 0, 260); g.addColorStop(0, `rgba(255,60,10,${0.28 * k})`); g.addColorStop(0.5, `rgba(120,0,0,${0.18 * k})`); g.addColorStop(1, "rgba(0,0,0,0)");
+  cx.fillStyle = g; cx.fillRect(-260, -260, 520, 520);
+  cx.font = "bold 15px monospace"; cx.textBaseline = "middle"; cx.textAlign = "center";
+  const RUNE = "ΨΞΔΣΩ¥ЖЯ#+X<>/\\|=*";
+  for (const [r, n, sp, al] of [[215, 44, 0.12, 0.55], [180, 36, -0.18, 0.35]]) {
+    for (let i = 0; i < n; i++) {
+      const a = i / n * Math.PI * 2 + t * sp;
+      cx.fillStyle = `rgba(255,${50 + 60 * hash(i, r)},20,${al * k * (0.6 + 0.4 * Math.sin(t * 3 + i))})`;
+      cx.fillText(RUNE[(i * 7 + r) % RUNE.length], Math.cos(a) * r, Math.sin(a) * r * 0.92);
+    }
+  }
+  cx.strokeStyle = `rgba(255,40,20,${0.35 * k})`; cx.lineWidth = 2;
+  cx.beginPath(); cx.ellipse(0, 0, 232, 213, 0, 0, Math.PI * 2); cx.stroke();
+  cx.beginPath(); cx.ellipse(0, 0, 163, 150, 0, 0, Math.PI * 2); cx.stroke();
+  cx.restore(); cx.textAlign = "left";
+}
+function drawSkullV5(t) {
+  if (t < V5.FORM || t >= V5.BLEED) return;
+  const k = clamp((t - V5.FORM) / 0.5), th = v5Angle(t), g = skullGrid(th, 0.18);
+  sigil(t, k * clamp((t - V5.FORM - 0.3) / 1.0));
+  hellfire(t, k * (t > V5.GLARE ? 1.25 : 0.9));
+  const facing = Math.max(0, Math.cos(th)) * (t > V5.GLARE ? 1 + 0.5 * Math.sin(t * 40) : 1);
+  const beat = (() => { const p = ((t - V5.TURN) % 0.95 + 0.95) % 0.95; return t > V5.TURN ? Math.exp(-p * 9) + 0.6 * Math.exp(-Math.max(0, p - 0.16) * 9) * (p > 0.16 ? 1 : 0) : 0; })();
+  const sc = 1 + 0.018 * beat;                                    // the whole skull throbs on each heartbeat
+  cx.font = "bold 12px monospace"; cx.textBaseline = "top";
+  for (const q of g) {
+    // forming: each glyph flickers in at its own moment over the first 1.3 s
+    const born = V5.FORM + 1.3 * hash(q.c * 17 + q.r, 5);
+    if (t < born) { if (t > born - 0.25 && hash(q.c, Math.floor(t * 30) + q.r) < 0.5) { cx.fillStyle = "rgba(255,120,60,0.5)"; cx.fillText(GLY[(q.c + q.r) % GLY.length], SK.ox + q.c * SK.cw, SK.oy + q.r * SK.ch); } continue; }
+    if (hash(q.c * 7 + q.r, Math.floor(t * 24)) < 0.02) continue;
+    const x = 240 + (SK.ox + q.c * SK.cw - 240) * sc, y = 330 + (SK.oy + q.r * SK.ch - 330) * sc;
+    cx.fillStyle = `rgba(255,30,30,${0.3 * k})`; cx.fillText(q.ch, x - 2, y);
+    cx.fillStyle = skullColour(q, k, facing); cx.fillText(q.ch, x, y);
+  }
+  if (facing > 0.2) {                                             // furnace eyes once it faces you
+    cx.save(); cx.globalCompositeOperation = "lighter";
+    for (const sx of [-1, 1]) {
+      const ex = 240 + sx * 0.22 / VU * (SK.cols / 2) * SK.cw * Math.cos(th), ey = SK.oy + (SK.rows / 2 - (0.07 - VOFF) / VV * (SK.rows / 2)) * SK.ch;
+      const rr = (t > V5.GLARE ? 75 : 46) * (1 + 0.25 * beat);
+      const gg = cx.createRadialGradient(ex, ey, 1, ex, ey, rr); gg.addColorStop(0, `rgba(255,200,90,${0.65 * Math.min(1, facing)})`); gg.addColorStop(0.4, `rgba(255,50,10,${0.38 * Math.min(1, facing)})`); gg.addColorStop(1, "rgba(0,0,0,0)");
+      cx.fillStyle = gg; cx.fillRect(ex - rr, ey - rr, rr * 2, rr * 2);
+    }
+    cx.restore();
+  }
+  cx.font = "13px monospace"; cx.fillStyle = `rgba(255,90,60,${0.85 * k})`;
+  const msg = t < V5.TURN ? "// something is out there" : t < V5.GLARE - 0.6 ? "// it heard you" : "// it sees you";
+  cx.fillText(msg, 240 - msg.length * 3.9, 612);
+}
+// the melt: every glyph bleeds down into a heap, the heap lifts to the top as a swarm, the swarm rains into Scrapwire
+let MELT = null;
+function buildMelt() {
+  if (MELT || !spriteReady) return;
+  const g = frontGrid(), R = rng(42);
+  const order = px48.map((p, i) => i).sort(() => R() - 0.5);
+  const heapH = (x) => 150 * Math.exp(-(((x - 240) / 150) ** 2)) + 12;
+  MELT = g.map((q, i) => {
+    const x0 = SK.ox + q.c * SK.cw, y0 = SK.oy + q.r * SK.ch;
+    const px = 240 + (x0 - 240) * 0.85 + (R() - 0.5) * 30;
+    const p = i < px48.length ? px48[order[i]] : null;                       // the glyphs Scrapwire needs; the rest dissolve
+    return { q, x0, y0, drip: V5.BLEED + 0.9 * hash(q.c, 3) + 0.25 * (1 - q.r / SK.rows) + R() * 0.25,
+             hx: px, hy: 628 - R() * heapH(px), rise: V5.RISE + R() * 0.7, cx: 40 + R() * 400, cy: 30 + R() * 110, swirl: R() * 6.28,
+             p, land: p ? V5.FALL + 0.15 + (p.y / 48) * 1.05 + R() * 0.2 : 0 };
+  });
+  // more glyphs than pixels? fine. Fewer? reuse glyphs for the remaining pixels
+  for (let i = g.length; i < px48.length; i++) {
+    const src = MELT[i % g.length], p = px48[order[i]];
+    MELT.push({ ...src, p, land: V5.FALL + 0.15 + (p.y / 48) * 1.05 + R() * 0.2, cx: 40 + R() * 400, cy: 30 + R() * 110, rise: V5.RISE + R() * 0.7 });
+  }
+}
+function drawMelt(t) {
+  if (t < V5.BLEED || !spriteReady) return;
+  buildMelt();
+  cx.font = "bold 12px monospace"; cx.textBaseline = "top";
+  if (t < V5.PILE + 0.4) hellfire(t, clamp(1 - (t - V5.BLEED) / 1.2));
+  for (const s of MELT) {
+    let x, y, a = 1, red = 0, ch = s.q.ch;
+    if (t < V5.RISE) {
+      if (t < s.drip) { x = s.x0; y = s.y0; red = clamp((t - V5.BLEED) / 0.8) * 0.5; }
+      else {                                                                 // bleeding down: gravity, a wobble, a red trail
+        const e = t - s.drip, fall = 260 * e * e + 40 * e;
+        const tgtY = s.hy, tgtX = s.hx;
+        const f = clamp(fall / Math.max(1, tgtY - s.y0));
+        x = s.x0 + (tgtX - s.x0) * f * f + Math.sin(e * 9 + s.swirl) * 2; y = s.y0 + (tgtY - s.y0) * f; red = 1;
+        if (f < 1) for (let k = 1; k <= 3; k++) { cx.fillStyle = `rgba(170,0,0,${0.35 / k})`; cx.fillText(ch, x, y - k * 9); }
+      }
+    } else if (!s.p) {                                                       // spare glyphs: sink into the floor
+      a = clamp(1 - (t - V5.RISE) / 0.6); x = s.hx; y = s.hy + (t - V5.RISE) * 40; red = 1;
+      if (a <= 0) continue;
+    } else if (t < s.land) {
+      const tx = SX + s.p.x * CELL, ty = SY + s.p.y * CELL;
+      if (t < V5.FALL) {                                                     // lifting to the top as a swarm
+        const f = ease(clamp((t - s.rise) / 0.9));
+        x = s.hx + (s.cx - s.hx) * f + Math.sin(t * 4 + s.swirl) * 30 * f * (1 - f) * 4; y = s.hy + (s.cy - s.hy) * f;
+        if (f > 0.98) { x = s.cx + Math.sin(t * 2.3 + s.swirl) * 6; y = s.cy + Math.cos(t * 1.9 + s.swirl) * 4; }
+        red = 1 - f * 0.7;
+      } else {                                                               // raining down into place
+        const sx = s.cx + Math.sin(V5.FALL * 2.3 + s.swirl) * 6, sy = s.cy;
+        const f = clamp((t - V5.FALL) / (s.land - V5.FALL)), e = f * f;
+        x = sx + (tx - sx) * ease(f); y = sy + (ty - sy) * e; red = 0.2;
+      }
+      if (hash(s.p.x * 3 + s.p.y, Math.floor(t * 18)) < 0.3) ch = GLY[(s.p.x + Math.floor(t * 20)) % GLY.length];
+    } else {                                                                 // landed: a solid Scrapwire pixel
+      const tx = SX + s.p.x * CELL, ty = SY + s.p.y * CELL, fl = clamp(1 - (t - s.land) / 0.2);
+      cx.fillStyle = s.p.eye ? `rgb(${20 + s.p.r * 0.1},${26 + s.p.g * 0.1},${22 + s.p.b * 0.1})`
+                             : `rgb(${Math.round(s.p.r + (200 - s.p.r) * fl * 0.7)},${Math.round(s.p.g + (255 - s.p.g) * fl * 0.7)},${Math.round(s.p.b + (215 - s.p.b) * fl * 0.7)})`;
+      cx.fillRect(tx, ty, CELL, CELL); continue;
+    }
+    const base = skullColour(s.q, a, 1).match(/[\d.]+/g).map(Number);
+    const r = base[0] + (200 - base[0]) * red, gg = base[1] * (1 - red * 0.85), b = base[2] * (1 - red * 0.85);
+    cx.fillStyle = `rgba(${r | 0},${gg | 0},${b | 0},${a})`; cx.fillText(ch, x, y);
+  }
+  if (t > V5.BLEED && t < V5.BLEED + 1.6) { cx.font = "13px monospace"; cx.fillStyle = `rgba(255,60,60,${clamp(1 - (t - V5.BLEED - 1.2) / 0.4)})`; cx.fillText("// it is bleeding into the system", 116, 612); }
+}
+window.drawP0v5 = function (t) {
+  cx.setTransform(1, 0, 0, 1, 0, 0);
+  cx.fillStyle = "#000"; cx.fillRect(0, 0, W, H);
+  const rainAmt = t < 6.5 ? 0.25 + t * 0.06 : t < V5.FORM ? 0.5 : t < V5.RISE ? 0.08 : t < V5.END ? 0.6 : 0.6;
+  rain(t, rainAmt, t > V5.FALL ? 2 : 1, 0.35);
+  codeLong(t);
+  if (t > 6.3 && t < 9.2) asciiBurn(t - 3.8);
+  drawSkullV5(t);
+  drawMelt(t);
+  const gl = (t > 6.45 && t < 6.9) ? 0.8 : (t > 8.7 && t < 8.95) ? 0.6 : (t > V5.BLEED - 0.1 && t < V5.BLEED + 0.25) ? 0.7 : (t > V5.FALL - 0.05 && t < V5.FALL + 0.15) ? 0.5 : hash(0, Math.floor(t * 8)) < 0.05 ? 0.3 : 0;
+  glitchSlices(t, gl);
+  grime(t);
+};
+
 window.drawLogoV3 = function () {
   cx.setTransform(1, 0, 0, 1, 0, 0);
   const bg = cx.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, "#020604"); bg.addColorStop(0.55, "#04100a"); bg.addColorStop(1, "#010302");
