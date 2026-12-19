@@ -1,5 +1,7 @@
 package net.goatberry.goatos
 
+import android.content.AttributionSource
+import android.content.ContextWrapper
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
@@ -19,6 +21,15 @@ import java.nio.ByteOrder
 object FxPlayer {
     private class Clip(val track: AudioTrack, val frames: Int, val rate: Int)
 
+    // During boot Android's package manager isn't up, so AudioTrack can't work out who's playing
+    // ("Failed to resolve AttributionSource"). Name ourselves explicitly instead.
+    private val bootContext = object : ContextWrapper(null) {
+        private val who = AttributionSource.Builder(android.os.Process.myUid()).setPackageName("android").build()
+        override fun getAttributionSource(): AttributionSource = who
+        override fun getOpPackageName(): String = "android"
+        override fun getDeviceId(): Int = 0
+    }
+
     private fun load(f: File): Clip? {
         if (!f.exists()) return null
         val b = ByteBuffer.wrap(f.readBytes()).order(ByteOrder.LITTLE_ENDIAN)
@@ -32,6 +43,7 @@ object FxPlayer {
         if (dataAt < 0) return null
         val pcm = ByteArray(dataLen); b.position(dataAt); b.get(pcm)
         val track = AudioTrack.Builder()
+            .setContext(bootContext)
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate)
