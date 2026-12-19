@@ -1,0 +1,3 @@
+# G1: the side button reports as POWER, which Android keeps for itself.
+# Send it as F12 instead so goat_os gets click / double / triple / hold. WAKE still wakes the screen.
+key 116   F12   WAKE

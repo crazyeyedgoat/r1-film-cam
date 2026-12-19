@@ -83,6 +83,8 @@ class MainActivity : Activity() {
             loadWithOverviewMode = true
             useWideViewPort = false
             textZoom = 100
+            // our https pages (goat_os, film_cam) talk to the film lab and Kuro over plain http on home wifi
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         }
         web.setBackgroundColor(0xFF030504.toInt())
         web.isVerticalScrollBarEnabled = false
@@ -233,7 +235,8 @@ class MainActivity : Activity() {
             KeyEvent.KEYCODE_DPAD_DOWN, KeyEvent.KEYCODE_PAGE_DOWN, KeyEvent.KEYCODE_VOLUME_DOWN -> "down"
             KeyEvent.KEYCODE_CAMERA, KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.KEYCODE_DPAD_CENTER,
             KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_SPACE, KeyEvent.KEYCODE_BUTTON_A,
-            KeyEvent.KEYCODE_ASSIST, KeyEvent.KEYCODE_VOICE_ASSIST -> "side"
+            KeyEvent.KEYCODE_ASSIST, KeyEvent.KEYCODE_VOICE_ASSIST,
+            KeyEvent.KEYCODE_F12, KeyEvent.KEYCODE_POWER -> "side"     // the G1's side button (remapped from power to F12)
             KeyEvent.KEYCODE_BACK, KeyEvent.KEYCODE_ESCAPE -> "back"
             else -> null
         }

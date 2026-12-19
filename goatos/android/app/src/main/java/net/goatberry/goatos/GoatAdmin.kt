@@ -25,6 +25,10 @@ class GoatAdmin : DeviceAdminReceiver() {
             val d = dpm(a); val admin = component(a)
             try { d.setStatusBarDisabled(admin, true) } catch (_: Exception) {}     // no Android pull-down
             try { d.setKeyguardDisabled(admin, true) } catch (_: Exception) {}      // no Android lock screen
+            try {                                                                   // keep Tailscale connected (LAN still allowed)
+                a.packageManager.getPackageInfo("com.tailscale.ipn", 0)
+                if (d.getAlwaysOnVpnPackage(admin) != "com.tailscale.ipn") d.setAlwaysOnVpnPackage(admin, "com.tailscale.ipn", false)
+            } catch (_: Exception) {}
             try {
                 val home = IntentFilter(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_HOME); addCategory(Intent.CATEGORY_DEFAULT) }
                 d.addPersistentPreferredActivity(admin, home, ComponentName(a, MainActivity::class.java))

@@ -21,24 +21,45 @@ addEventListener("resize", fit); fit();
 /* ---------- settings, kept on the r1 ---------- */
 const CFG_KEY = "goatos:cfg";
 const DEFAULTS = {
-  lab: "https://goatberrypi.tail3e550a.ts.net",          // the film lab: Claude, translation, prints (over Tailscale)
+  lab: "auto",                                           // the film lab: home wifi first, Tailscale when out
   token: "",
-  kuro: "http://goatberrypi:8080",
+  kuro: "auto",
   filmcam: "https://crazyeyedgoat.github.io/r1-film-cam/",
-  filmcamLab: "https://goatberrypi.tail3e550a.ts.net",
+  filmcamLab: "auto",
   voice: "on",
   sounds: "on",
   lang: "en-AU",
 };
 let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") }; } catch (e) {}
+// older setups saved the fixed Tailscale / hostname addresses: switch them to auto
+for (const k of ["lab", "filmcamLab", "kuro"]) if (!cfg[k] || /tail3e550a\.ts\.net\/?$|^http:\/\/goatberrypi:8080\/?$/.test(cfg[k])) cfg[k] = "auto";
+/* where the Pi is: home wifi (fast, no Tailscale needed) first, then Tailscale for when you're out */
+const ROUTES = {
+  lab:  ["http://goatberrypi:8090", "http://192.168.8.208:8090", "https://goatberrypi.tail3e550a.ts.net"],
+  kuro: ["http://goatberrypi:8080", "http://192.168.8.208:8080", "https://goatberrypi.tail3e550a.ts.net:8443"],
+};
+const routeCache = {};
+function reachable(u) {
+  if (!N || !N.reach) return true;
+  try { const x = new URL(u); return N.reach(x.hostname, +(x.port || (x.protocol === "https:" ? 443 : 80)), 900); } catch (e) { return false; }
+}
+function where(kind) {                       // the address to use right now for "lab" or "kuro"
+  const set = kind === "kuro" ? cfg.kuro : cfg.lab;
+  if (set && set !== "auto") return set.replace(/\/+$/, "");
+  const c = routeCache[kind];
+  if (c && Date.now() - c.t < 60000) return c.u;
+  const u = ROUTES[kind].find(reachable) || ROUTES[kind][ROUTES[kind].length - 1];
+  routeCache[kind] = { u, t: Date.now() };
+  return u;
+}
 const saveCfg = () => { try { localStorage.setItem(CFG_KEY, JSON.stringify(cfg)); } catch (e) {} if (window.SFX) SFX.setLevel(cfg.sounds); };
 const sfx = (n) => { if (window.SFX) SFX.play(n); };
 if (window.SFX) SFX.setLevel(cfg.sounds);
 
 /* ---------- talking to the lab on goatberrypi ---------- */
 async function lab(path, body) {
-  const r = await fetch(cfg.lab.replace(/\/+$/, "") + path, {
+  const r = await fetch(where("lab") + path, {
     method: body ? "POST" : "GET",
     headers: body ? Object.assign({ "Content-Type": "application/json" }, cfg.token ? { "X-Filmlab-Token": cfg.token } : {}) : {},
     body: body ? JSON.stringify(body) : undefined,
@@ -311,10 +332,10 @@ function openCard() {
   const id = CARDS[focus].id;
   if (id === "cam") {
     const u = new URL(cfg.filmcam);
-    u.searchParams.set("lab", cfg.filmcamLab); if (cfg.token) u.searchParams.set("token", cfg.token);
+    u.searchParams.set("lab", cfg.filmcamLab && cfg.filmcamLab !== "auto" ? cfg.filmcamLab : where("lab")); if (cfg.token) u.searchParams.set("token", cfg.token);
     return go(u.toString());
   }
-  if (id === "lab") return go(cfg.lab);
+  if (id === "lab") return go(where("lab"));
   if (id === "term") {
     if (N && N.launch("com.termux")) return;
     return toast("install termux (f-droid) for a real shell", 2500);
@@ -462,7 +483,8 @@ function activateSetting() {
 }
 $("#edit").addEventListener("submit", (e) => {
   e.preventDefault(); const f = $("#edit"); const v = $("#editin").value.trim();
-  if (v || f.dataset.k !== "token") cfg[f.dataset.k] = v;
+  if (v || f.dataset.k !== "token") cfg[f.dataset.k] = v || "auto";
+  delete routeCache[f.dataset.k];
   if (f.dataset.k === "lab") cfg.filmcamLab = v; 
   saveCfg(); f.hidden = true; $("#editin").blur(); drawSettings(); checkLab();
 });
@@ -506,7 +528,7 @@ function press() {
   poke(); sfx("select");
   if (cur === "home") show("stack");
   else if (cur === "stack") openCard();
-  else if (cur === "kuro") go(cfg.kuro);
+  else if (cur === "kuro") go(where("kuro"));
   else if (cur === "apps") launchApp();
   else if (cur === "tr") { flip = !flip; drawLangs(); toast(flip ? "their turn: they speak" : "your turn: you speak english", 1200); }
   else if (cur === "settings") activateSetting();

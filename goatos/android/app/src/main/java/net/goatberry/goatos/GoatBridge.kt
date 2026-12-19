@@ -37,6 +37,10 @@ class GoatBridge(private val a: MainActivity) {
 
     // ---------------- device ----------------
     @JavascriptInterface fun isNative(): Boolean = true
+    /** can the G1 open a connection to host:port right now? (used to pick home wifi or Tailscale for the lab and Kuro) */
+    @JavascriptInterface fun reach(host: String, port: Int, ms: Int): Boolean = try {
+        java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), ms.coerceIn(100, 3000)); true }
+    } catch (_: Exception) { false }
     @JavascriptInterface fun state(): String = a.stateJson()
     @JavascriptInterface fun reloadUi() = a.reloadUi()
     @JavascriptInterface fun getPref(k: String): String? = a.getPref(k)
