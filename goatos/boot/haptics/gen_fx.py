@@ -6,7 +6,7 @@ random.seed(7)
 LOG = open(__file__.replace("gen_fx.py", "../sequence.html")).read().split("const LOG = [", 1)[1].split("];", 1)[0]
 LOG = [l.strip().rstrip(",").strip('"') for l in LOG.strip().splitlines() if l.strip().startswith('"')]
 RATE = 26 / 0.15
-P0_END, LOOP = 15.5, 1.0
+P0_END, LOOP = 16.8, 1.0
 ev = []                                  # (seconds, ms)
 def at(t, ms): ev.append((round(t, 3), int(ms)))
 
@@ -25,25 +25,21 @@ at(6.45, 80)
 for r in range(11): at(6.55 + r * 0.045, 9)
 x = 7.1
 while x < 8.5: at(x, random.choice([18, 25, 35, 45])); x += random.uniform(0.09, 0.2)
-# 3. the skull: an ominous double heartbeat, a long growl-pulse whenever it faces you, a shudder before it blows
+# 3. the skull (8.7 - 13.7): a slow heartbeat while it turns, a rumble while it glares, a shudder before it blows
 import math
 x = 8.75
-while x < 12.0: at(x, 40); at(x + 0.16, 22); x += 0.95
-th = lambda t: (t - 8.7) * math.pi * 1.05 - 0.6
-for k in range(0, 4):
-    tf = 8.7 + (2 * math.pi * k + 0.6) / (math.pi * 1.05)          # every time it turns to face you
-    if 8.8 < tf < 12.0: at(tf, 90)
-x = 12.05
-while x < 12.38: at(x, 15); x += 0.04
-# 4. explosion, then the funnel: a whirl that tightens as the shards spiral down and land
-at(12.4, 200)
-x = 12.62
-while x < 13.1: at(x, random.choice([10, 15, 25])); x += random.uniform(0.03, 0.09)
-x = 13.1
-while x < 15.05:
-    p = (x - 13.1) / 1.95
+while x < 13.0: at(x, 40); at(x + 0.16, 22); x += 0.95
+x = 13.02
+while x < 13.72: at(x, 30); x += 0.055                 # the glare: a growling rattle
+# 4. explosion (13.7), then the funnel (14.4 - 16.4): a whirl that tightens as the shards spiral down and land
+at(13.72, 220)
+x = 13.95
+while x < 14.4: at(x, random.choice([10, 15, 25])); x += random.uniform(0.03, 0.09)
+x = 14.4
+while x < 16.35:
+    p = (x - 14.4) / 1.95
     at(x, 10 + 32 * p); x += 0.12 - 0.08 * p
-at(15.12, 90)
+at(16.45, 90)
 intro = sorted(ev)
 
 # part2 (from the frame the eyes open): jolt, RUUU rattle, AHHH rumble, trail-off
@@ -67,9 +63,12 @@ play() {{  # play <start-cs> <table on stdin>
   while read cs ms; do wait_until $(( $1 + cs )); buzz "$ms"; done
 }}
 T0=$(( $(now) + LAG ))
-# warm up goat_os's player as soon as Android's activity manager is up, so the roar isn't late
-( until service check activity 2>/dev/null | grep -q found; do sleep 0.5; done
-  am broadcast --user 0 -f 0x12000020 -a net.goatberry.goatos.FX_PREPARE -n net.goatberry.goatos/.BootFx >/dev/null 2>&1 ) &
+# the sound: goat_os's FxPlayer, run straight through app_process (Android's apps can't start this early).
+# It loads intro.wav / roar.wav and plays each when a cue file appears holding the uptime it should start at.
+CUES=/dev/goatfx; mkdir -p $CUES; rm -f $CUES/*
+APK=$(ls -d /data/app/*/net.goatberry.goatos-*/base.apk 2>/dev/null | head -n 1)
+[ -n "$APK" ] && CLASSPATH="$APK" app_process /system/bin net.goatberry.goatos.FxPlayer /product/etc/goat $CUES > /dev/kmsg 2>&1 &
+echo $T0 > $CUES/intro
 
 play $T0 <<'EOT'
 {table(intro)}
@@ -88,8 +87,8 @@ done
 P2=$(( P1 + k * {int(LOOP * 100)} ))
 
 # part2: the eyes open on this frame
+echo $P2 > $CUES/roar
 wait_until $P2
-am broadcast --user 0 -f 0x12000020 -a net.goatberry.goatos.FX_ROAR -n net.goatberry.goatos/.BootFx >/dev/null 2>&1 &
 play $P2 <<'EOT'
 {table(roar)}
 EOT
