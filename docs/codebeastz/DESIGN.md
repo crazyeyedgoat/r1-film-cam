@@ -1,0 +1,186 @@
+# CODEBEASTZ — design brief (working title, may be renamed)
+
+A barcode-scanning monster game for the **G1** (a Rabbit r1 running goat_os). Inspired by Radica's
+*Skannerz* (2000), Pokémon and Digimon V-Pets. Scan real product barcodes with the G1's camera to
+hatch eggs, meet wild monsters, fight them, capture them, raise, train and breed them.
+
+The world is goat_os: grimy cyberpunk / Matrix / Blade Runner / Beta Decay. Monsters are
+"code-beasts": creatures that live inside barcodes and leak out when scanned. The goat_os mascot
+**Scrapwire** (a cyber-goat; sprite at `art/ref/scrapwire.png`) is the secret 100th monster.
+
+---------------------------------------------------------------------------------------------------
+## 1. The device (hard constraints)
+
+* **Screen:** 480x640 physical. Inside goat_os the WebView is **384x512 CSS px**. Design every screen
+  at a **240x320 logical pixel-art canvas**, then scale it with integer-ish zoom and
+  `image-rendering: pixelated` to fill the window (see film_cam `docs/app.js` `fit()` for the zoom trick).
+  Also works in a desktop browser at any size (letterbox, keep aspect 3:4).
+* **Controls (the whole game must be playable with these alone, touch is a bonus):**
+  - scroll wheel up/down → `goat.input('wheel', -1 | 1)` and window events `scrollUp` / `scrollDown`
+  - side button single press → `goat.input('press', 0)` and window event `sideClick`
+  - side button hold (>380 ms) → `goat.input('holdStart')` … `goat.input('holdEnd')`
+    (also window events `longPressStart` / `longPressEnd`)
+  - double / triple press is taken by goat_os: it EXITS the game back home. So: wheel = move,
+    press = select/confirm, hold = back/cancel (or "charge" inside battle/hatch mini-games).
+  - touch / click works too. On a computer: arrows = wheel, Space/Enter = press, Esc or B (held) = hold.
+  - The page must define `window.goat = { input(kind, arg) {...} }` to receive those calls.
+* **Camera:** `navigator.mediaDevices.getUserMedia` works inside goat_os for pages on `*.github.io`.
+  The G1's camera rotates (front/back); copy the fallback logic from `docs/app.js` (`getStream`).
+  No Google Play Services on this Android, so the browser `BarcodeDetector` API is NOT available:
+  decode in JS with a vendored library in `vendor/` (e.g. `@zxing/library` UMD from npm, copied in;
+  no CDNs at runtime — the game must work offline once loaded). EAN-13, UPC-A, EAN-8, UPC-E, Code-128
+  at minimum. Always offer a fallback: type the digits with the wheel, and a "demo codes" list for testing.
+* **Performance:** MediaTek MT6765, Android WebView. Keep it light: one canvas, 30 fps max, no big libs.
+* **Hosting:** GitHub Pages at `https://crazyeyedgoat.github.io/r1-film-cam/codebeastz/`.
+  Plain static files. No build step, no bundler, no npm at runtime. Plain `<script>` tags, one global
+  namespace `window.CB`. Save game in `localStorage` key `codebeastz:save`.
+
+---------------------------------------------------------------------------------------------------
+## 2. Core loop
+
+1. **Start:** title → "scan your first barcode" → the code makes an **egg** (its look and the
+   species inside come from the barcode) → hatch it (wheel to warm it, press to tap the shell,
+   cracks, hatch animation) → name it (optional) → your starter.
+2. **Home:** your lead monster lives on the home screen (idle animation, mood, hunger-lite, sleeps at night
+   by the device clock). Menu: SCAN · TEAM · BATTLE · TRAIN · BREED · DEX · BAG · OPTIONS.
+3. **Scan** any barcode. Results are **deterministic per barcode** (same code → same result always;
+   a code can be re-scanned once per real day for its item/encounter, to stop farming):
+   - ~55% **wild encounter** → you must **battle** it. Weaken it, then you can try to **capture**
+     (chance from its HP %, rarity, variant). Win without capturing = XP + maybe an item.
+   - ~15% **egg** (species tends to be common/uncommon, can be any tribe)
+   - ~20% **item** (food, potions, training chips, capture "shackles", breeding catalysts…)
+   - ~5% **heal code** (full team heal, like Radica codes in Skannerz)
+   - ~5% **glitch**: rare/odd event (a holo encounter, a "grudge match" with a dissolved monster, a data storm…)
+4. **Keep or dissolve:** after a capture or hatch, choose KEEP or DISSOLVE. Dissolving turns it
+   into **scrap data** (currency for training/breeding/items). Team = 3 active, storage box = 60.
+5. **Battle:** turn-based, 1 v 1 with switching, team of 3 (Skannerz-style). Moves have class
+   and power. CPU ladder ("the Arena") for XP and loot.
+6. **Train:** short mini-games driven by wheel/button timing that raise a stat (ATK/DEF/SPD/HP).
+7. **Breed:** two monsters (level 10+) + scrap data → an egg. Child species from parents' lines,
+   inherits a move, chance of special/holo higher if parents are special/holo.
+8. **Evolve:** each line has 3 stages; evolve at level thresholds (stage 2 at Lv 16, stage 3 at Lv 34,
+   some need an item or a specific barcode type).
+9. **Dex:** 100 entries, seen / caught, per-variant tick boxes (normal/special/holo).
+
+---------------------------------------------------------------------------------------------------
+## 3. Monsters
+
+* **100 species.** 3 tribes × 11 evolution lines × 3 stages = 99, plus #100 **SCRAPWIRE** (secret, single stage).
+  - **id = tribe*33 + line*3 + stage**, tribe 0..2, line 0..10, stage 0..2. id 99 = Scrapwire.
+  - Tribes (factions, each with its own look and palette family):
+    - **0 RUST** — machine / scrap / chrome / rust / oil. Cold steel, orange rust, hazard yellow.
+    - **1 ROT** — bio / sewer / fungus / mutant flesh / toxic. Sick greens, bruise purples, bile.
+    - **2 VOID** — glitch / occult / signal / ghost-in-the-wire. Black, cyan, magenta, static.
+  - Classes (rock-paper-scissors, like Skannerz): **MAGIC beats POWER, POWER beats TECH, TECH beats MAGIC**
+    (×1.5 / ×0.67). Class is per species and independent of tribe (each tribe mixes all three classes).
+* **Variants (every species has all three):**
+  - **normal**
+  - **special** (~1 in 12): alternate palette + a signature **ability** slot unlocked + small stat boost (+8%).
+  - **holo** (~1 in 64): holographic animated shimmer, unique palette, +15% stats, gets BOTH abilities,
+    plays a shine sound when it appears. Holo eggs glitter.
+* **Rarity tiers 1-5** per species (common → mythic); stage 3s and some lines are rarer. Barcode → species
+  pick is weighted by rarity.
+* **Stats:** HP, ATK, DEF, SPD (+ hidden per-individual 0-15 "genes" for each, from the barcode),
+  level 1-50, XP curve. **Abilities:** passive effects (e.g. "Rustproof: immune to corrode",
+  "Feral: +ATK when below 1/3 HP"). ~30 abilities shared across species.
+* **Moves:** ~60 moves total, each: name, class, power, accuracy, PP-less (use "heat": moves have a
+  cooldown of 0-2 turns instead of PP, simpler on a tiny screen), optional effect
+  (corrode/poison, stun, shield, drain, buff/debuff, multi-hit). Each species learns 4-6 over its levels,
+  max 4 equipped.
+
+---------------------------------------------------------------------------------------------------
+## 4. Module contracts (THE interfaces — keep to them so the four of us can work in parallel)
+
+Load order in `index.html`: `vendor/*` → `audio/sfx.js` → `audio/music.js` → `art/*.js` → `src/*.js` → `ui/*.js`.
+Everything hangs off `window.CB`. Each module must load without the others present (guard with `CB.x && …`).
+
+### Art (owner: ART) — `art/`
+```js
+CB.art.SIZE = 32;                                  // monster sprite logical size (32x32), drawn crisp
+CB.art.drawMonster(ctx, speciesId, variant, {x, y, scale=1, frame=0, flip=false, hurt=false, fade=1, t=ms})
+CB.art.drawEgg(ctx, eggStyle, {x, y, scale=1, crack=0..3, wobble=0..1, holo=false, t})
+//   eggStyle = {tribe, pattern 0..7, hue 0..1}  (code derives it from the barcode)
+CB.art.drawIcon(ctx, name, x, y, scale=1)          // 16x16 UI icons: scan team battle train breed dex bag options
+                                                   // heart food potion chip shackle scrap heal glitch star holo
+                                                   // magic tech power rust rot void lvlup
+CB.art.drawBackdrop(ctx, kind, t)                   // full 240x320 backgrounds: home, battle_rust, battle_rot,
+                                                   // battle_void, arena, scan, hatch, breed, lab
+CB.art.palette = { ui: {...named colours...}, tribe: [ {...}, {...}, {...} ] }
+CB.art.fx(ctx, name, {x, y, t, ...})              // small effects: hit, crit, magic, tech, power, heal, capture,
+                                                   // dissolve, sparkle, levelup, hatch_burst
+```
+Monster art is **procedural pixel art from hand-designed parts** (heads, bodies, limbs, tails, horns,
+eyes, mouths, details) per line, so 100 species × 3 variants are coherent and readable at 32x32.
+Each stage of a line is recognisably the same creature growing up. 2-frame idle animation minimum.
+
+### Audio (owner: SOUND) — `audio/`
+```js
+CB.sfx.play(name, {vol}?)   // names: tick select back error scanStart scanBeep scanFail encounter
+                             // eggWarm eggCrack hatch keep dissolve capture captureFail
+                             // hitMagic hitTech hitPower crit miss faint statUp statDown heal
+                             // levelUp evolve breed train trainPerfect victory defeat holoShine
+                             // specialShine item coin lowHp
+CB.sfx.cry(speciesId, variant)   // procedural per-species monster cry (pitch/timbre from id, tribe-flavoured)
+CB.sfx.setLevel('on'|'quiet'|'off'); CB.sfx.unlock()  // unlock on first user input (autoplay rules)
+CB.music.play(track) / CB.music.stop()   // tracks: title home scan battle arena boss hatch evolve
+                                          // looping, synthesized with WebAudio, light on CPU
+```
+No audio files needed (synthesized WebAudio, like goat_os `docs/goatos/sfx.js`), small .ogg allowed if tiny.
+
+### Engine (owner: CODE) — `src/`
+```js
+CB.data.SPECIES[id]   // {id, name, tribe, line, stage, cls:'magic'|'tech'|'power', rarity:1..5,
+                      //  base:{hp,atk,def,spd}, learn:[[lvl,moveId],...], abilities:[normalAbility, specialAbility],
+                      //  evolve:{at:lvl, item?:id, to:id} | null, blurb:'dex text'}
+CB.data.MOVES[id]     // {id, name, cls, power, acc, cool, effect?:{...}}
+CB.data.ABILITIES[id] // {id, name, desc}
+CB.data.ITEMS[id]     // {id, name, kind:'food'|'potion'|'chip'|'shackle'|'catalyst'|'key', desc, ...}
+CB.mon.create(speciesId, {variant, level, genes, from}) → Monster  // {uid, sp, variant, nick, lvl, xp,
+                      //  hp, stats:{hp,atk,def,spd}, genes, moves:[ids], ability, mood, hunger, born, from}
+CB.mon.gainXp(m, n) → [{t:'levelUp', lvl}, {t:'learn', move}, {t:'canEvolve', to}]
+CB.mon.evolve(m), CB.mon.heal(m)
+CB.scan.decode(digits:string) → {kind:'encounter'|'egg'|'item'|'heal'|'glitch', ...details}
+                      // deterministic hash of the digits (+ day for cooldown). Validates check digits.
+CB.battle.start(team, enemyTeam, {wild:true, canCapture:true, arena?}) → Battle
+battle.choose({move:i} | {switch:i} | {item:id} | {capture:true} | {run:true}) → events[]
+                      // events: {t:'move', side, move, dmg, eff, crit, miss}, {t:'status', ...},
+                      // {t:'faint', side}, {t:'switch', side, i}, {t:'captureTry', shakes, ok},
+                      // {t:'end', result:'win'|'lose'|'run'|'captured', xp, loot}
+                      // UI animates events in order; engine never touches the DOM.
+CB.breed.canBreed(a, b) → {ok, why}; CB.breed.make(a, b) → Egg {style, sp, variant, genes, steps}
+CB.train.run(statName) → minigame spec the UI renders;  CB.train.apply(m, stat, score)
+CB.save.load() / CB.save.save(state) / CB.save.reset()   // versioned, migrates old saves
+CB.state  // the live game state: {player:{name, scrap, bag:{}, scannedToday:{}}, team:[], box:[], dex:{}, eggs:[], flags:{}}
+```
+All engine code is pure logic + `CB.state`; deterministic RNG via a seeded PRNG (`CB.rng(seed)`).
+Ship `tests/engine.test.js` (node, no deps) that exercises scan determinism, battle, capture, breed, save.
+
+### GUI + integration (owner: GUI/TEST) — `index.html`, `ui/`, `tests/`
+Screen manager on a single 240x320 canvas (plus optional DOM overlay only for the camera `<video>` and
+text entry), input router (wheel / press / hold / touch / keys), all screens: title, hatch, home, menu,
+scan (camera + decode + manual entry + demo codes), encounter, battle, capture, keep/dissolve, team,
+box, train mini-games, breed, evolve, dex, bag, options. Pixel font (VT323 / Share Tech Mono are in
+`docs/goatos/*.woff2`, or draw a bitmap font). Playwright tests in `tests/` drive the game headless
+with simulated wheel/press/hold and screenshot every screen at 384x512.
+
+---------------------------------------------------------------------------------------------------
+## 5. Look & feel
+
+* goat_os palette: near-black `#030504`, terminal green `#7dffa0` / `#3fa868` / `#1f5a3a`,
+  blood red `#d11a2a` / `#ff4a57`, rust orange `#e07a2a`, bone `#e8e2d0`, cold teal `#5aa0b0`.
+* Scanlines, grime, dither, CRT glow — but monsters must READ clearly (strong silhouettes, 1-px dark outline).
+* Text is short and punchy, lowercase terminal style ("a wild CORRODOX leaks out of the code").
+* Every action has a sound and a tiny animation. Holo things shimmer. Battles shake the screen on crits.
+
+---------------------------------------------------------------------------------------------------
+## 6. Working rules for the team
+
+* **One folder:** `docs/codebeastz/` in `/home/claude/r1-film-cam`. Own your folder; don't edit another
+  role's files — ask in HANDOFF.md instead. Shared files (`DESIGN.md`, `HANDOFF.md`) are append/edit-with-care.
+* **Hand-off notes:** append to `HANDOFF.md` whenever you finish something another role needs, or need
+  something from them: `## [time] FROM <role> → <role|ALL>` then what's ready, the exact API/file,
+  what's stubbed, what you need. Read HANDOFF.md before starting each chunk of work and act on notes to you.
+* **Don't git commit or push** — the lead (main Claude) commits and deploys.
+* Keep everything working in a plain desktop browser too (headless Chromium via Playwright is installed
+  globally: `NODE_PATH=$(npm root -g) node script.js`, `require('playwright')`).
+* Each role writes `<role>/README.md` describing what's there and how to preview/test it.

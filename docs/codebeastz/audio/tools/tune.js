@@ -1,0 +1,54 @@
+// Level tuner: iteratively finds per-sound TRIM and per-line cry gains that hit the loudness targets below
+// (loudest-50ms-RMS through the full master chain), prints JS to paste into sfx.js.
+// usage: NODE_PATH=$(npm root -g) node audio/tools/tune.js [--write]   (--write patches the tables in sfx.js)
+const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs');
+const TARGET = { // dBFS, loudest 50 ms window. UI ticks quiet ... big moments loud
+  tick: -31, textBlip: -34, select: -24, back: -25, error: -15, scanStart: -17, scanBeep: -16, scanFail: -15,
+  encounter: -8, eggWarm: -20, eggCrack: -16, hatch: -10, keep: -20, dissolve: -12, captureShake: -17, capture: -10,
+  captureFail: -12, hitMagic: -11, hitTech: -11, hitPower: -10, crit: -9, miss: -20, faint: -10, statUp: -17,
+  statDown: -17, heal: -16, levelUp: -10, evolve: -8, breed: -12, train: -18, trainPerfect: -12, victory: -9,
+  defeat: -10, holoShine: -10, specialShine: -15, item: -15, coin: -17, lowHp: -19, swap: -18, run: -22 };
+const CRY_TARGET = -12;   // average over a line's 3 stages (stage 1 lands ~1 dB under, stage 3 ~1 dB over)
+(async () => {
+  const b = await chromium.launch(); const p = await b.newPage(); await p.goto('about:blank');
+  await p.addScriptTag({ path: path.join(__dirname, '../sfx.js') });
+  const res = await p.evaluate(async ({ TARGET, CRY_TARGET }) => {
+    function loud(buf) { const d = buf.getChannelData(0), W = 2205; let L = 0; for (let s = 0; s + W <= d.length; s += 1102) { let q = 0; for (let i = s; i < s + W; i++) q += d[i] * d[i]; L = Math.max(L, Math.sqrt(q / W)); } return 20 * Math.log10(L + 1e-9); }
+    const T = CB.sfx._TRIM, log = {};
+    for (const n of Object.keys(TARGET)) { T[n] = 1; }
+    for (let it = 0; it < 4; it++) for (const n of Object.keys(TARGET)) {
+      const l = loud(await CB.sfx._render(n, 4)); log[n] = l;
+      const err = TARGET[n] - l; if (Math.abs(err) > 0.4) T[n] = Math.max(0.1, Math.min(8, T[n] * Math.pow(10, err / 20)));
+    }
+    const LG = CB.sfx._LINE_GAIN; for (let i = 0; i < 33; i++) LG[i] = 1;
+    let scrap = 1, lineLoud = [];
+    for (let it = 0; it < 3; it++) {
+      for (let li = 0; li < 33; li++) {
+        const tr = Math.floor(li / 11), ln = li % 11; let acc = 0;
+        for (let st = 0; st < 3; st++) acc += loud(await CB.sfx._render({ cry: tr * 33 + ln * 3 + st, variant: 0 }, 2.6));
+        const avg = acc / 3; lineLoud[li] = avg; const err = CRY_TARGET - avg;
+        if (Math.abs(err) > 0.4) LG[li] = Math.max(0.2, Math.min(6, LG[li] * Math.pow(10, err / 20)));
+      }
+      const ls = loud(await CB.sfx._render({ cry: 99, variant: 0 }, 2.6)); const e = (CRY_TARGET + 1) - ls;
+      if (Math.abs(e) > 0.4) { scrap *= Math.pow(10, e / 20); CB.sfx._setScrapGain(scrap); }
+    }
+    const r2 = x => Math.round(x * 100) / 100;
+    const trim = {}; for (const n of Object.keys(TARGET)) trim[n] = r2(T[n]);
+    return { trim, lineGain: LG.map(r2), scrap: r2(scrap), log, lineLoud: lineLoud.map(r2) };
+  }, { TARGET, CRY_TARGET });
+  await b.close();
+  console.log('var TRIM = ' + JSON.stringify(res.trim) + ';');
+  console.log('var LINE_GAIN = ' + JSON.stringify(res.lineGain) + ';');
+  console.log('var SCRAP_GAIN = ' + res.scrap + ';');
+  console.log('final sfx loud', JSON.stringify(Object.fromEntries(Object.entries(res.log).map(([k, v]) => [k, Math.round(v * 10) / 10]))));
+  console.log('line loud', JSON.stringify(res.lineLoud));
+  if (process.argv.includes('--write')) {
+    const f = path.join(__dirname, '../sfx.js'); let src = fs.readFileSync(f, 'utf8');
+    const keepLow = Object.assign({}, res.trim); // lowHp loops: keep it a notch under its one-shot target
+    keepLow.lowHp = Math.round(res.trim.lowHp * 0.75 * 100) / 100;
+    src = src.replace(/  var TRIM = \{[^}]*\};/, '  var TRIM = ' + JSON.stringify(keepLow) + ';')
+             .replace(/  var LINE_GAIN = \[[^\]]*\];/, '  var LINE_GAIN = ' + JSON.stringify(res.lineGain) + ';')
+             .replace(/  var SCRAP_GAIN = [\d.]+;/, '  var SCRAP_GAIN = ' + res.scrap + ';');
+    fs.writeFileSync(f, src); console.log('patched', f);
+  }
+})();

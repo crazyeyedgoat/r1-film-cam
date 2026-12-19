@@ -1,0 +1,66 @@
+# CODEBEASTZ — art (owner: ART)
+
+Everything visual is drawn in code. No image files are needed at runtime, there are no dependencies and nothing loads from the network.
+
+| file | what |
+|---|---|
+| `sprites.js` | the whole `CB.art` module: monsters, eggs, icons, backdrops, platforms, fx, palette |
+| `CONCEPTS.md` | the 33 evolution lines + #99 SCRAPWIRE: names, concept, body plan, size, class, palette |
+| `preview.html` | animated contact sheet: all 100 species × 3 variants, eggs, icons, backdrops, a battle mock-up, fx |
+| `contact_sheet.png`, `contact_monsters.png` | headless renders of `preview.html` (for review; not needed at runtime) |
+| `ref/scrapwire.png` | 48x48 goat_os mascot reference (the 32x32 SCRAPWIRE sprite is a hand downscale of it) |
+
+## Preview
+Open `art/preview.html` in any browser (it works from `file://`). Query params:
+`?static=1&t=600` freezes the clock (for screenshots); `?only=monsters|stage3|eggs|icons|backdrops|battle|fx`.
+
+Headless render:
+```js
+// NODE_PATH=$(npm root -g) node shot.js
+const {chromium} = require('playwright');
+(async () => { const b = await chromium.launch(), p = await b.newPage({viewport:{width:1400,height:900}});
+  await p.goto('file://' + process.cwd() + '/docs/codebeastz/art/preview.html?static=1');
+  await p.screenshot({path:'sheet.png', fullPage:true}); await b.close(); })();
+```
+
+## API (`window.CB.art`)
+All draw calls save and restore the context and never reset its transform, so a pre-scaled ctx (GUI uses ×2) stays crisp.
+Coordinates are logical pixels; `x,y` is the **top-left** of the box.
+
+```js
+CB.art.SIZE                    // 32: monster cell
+CB.art.EGG_SIZE                // [24, 32]: egg box
+CB.art.drawMonster(ctx, id, variant, {x, y, scale=1, frame, flip=false, hurt=false, fade=1, t, sparkle=true})
+//  variant 'normal'|'special'|'holo'. Faces LEFT by default (enemy side); flip:true for the player's side.
+//  frame 0/1 = idle frames; omit it and it follows t (500 ms per frame). hurt = white flash silhouette.
+//  holo = animated rainbow foil + glint + white sparkles (needs t); special = alt palette + gold sparkle.
+CB.art.drawEgg(ctx, {tribe, pattern:0..7, hue:0..1}, {x, y, scale=1, crack:0..3, wobble:0..1, holo=false, t, fade})
+CB.art.drawIcon(ctx, name, x, y, scale=1)     // 16x16; names in CB.art.ICON_NAMES
+CB.art.drawBackdrop(ctx, kind, t)             // 240x320 at (0,0); kinds in CB.art.BACKDROPS
+CB.art.drawPlatform(ctx, cx, cy, tribe, w=56) // EXTRA: pixel battle stand (centre coords), tribe-coloured
+CB.art.fx(ctx, name, {x, y, t, scale=1})      // t = ms since the effect started; returns false once finished
+CB.art.FX_DUR[name]                           // durations in ms; names in CB.art.FX_NAMES
+CB.art.palette = {ui:{...}, tribe:[{name, main, dark, light, accent, outline, bg} x3], cls:{magic, tech, power}}
+CB.art.lineInfo(id) → {id, tribe, line, stage, name, plan, cls}   // EXTRA: CONCEPTS.md table, a fallback for CB.data
+CB.art.getSprite(id, variant, frame) → 32x32 canvas               // EXTRA: cached sprite canvas (no holo shimmer)
+CB.art.clearCache()
+```
+Icons: scan team battle train breed dex bag options heart food potion chip shackle scrap heal glitch star holo magic tech power rust rot void lvlup.
+Backdrops: home battle_rust battle_rot battle_void arena scan hatch breed lab.
+FX: hit crit magic tech power heal capture dissolve sparkle levelup hatch_burst.
+
+## How the monsters are built
+Each of the 33 lines has a recipe `R[line](g, stage, frame)` in `sprites.js` that draws its creature into a 32x32 indexed grid,
+using shaded primitives (`ell`, `rect`, `poly`, `tri`, `limb`, `line`, `eye`). The light comes from the top-left, and 3-shade ramps give
+volume. The recipe scales parts and adds horns, armour and extras with the stage. The engine then adds a 1px dark outline around
+the silhouette (`{line:true}` draws separating lines inside the body) and maps the grid onto the line's palette:
+normal, special (alt palette from CONCEPTS.md) or holo (pearl palette plus foil overlay at draw time).
+Every sprite is rendered once per (id, variant, frame, hurt) into a cached 32x32 canvas, so each frame costs only one drawImage
+(holo adds one small composite on a reused scratch canvas).
+
+To tweak a creature: edit its `R[...]` recipe, open `preview.html` and look. The ids never change.
+
+## Known limits
+* The shading is procedural, not hand-painted. At scale 1, some stage-1 sprites are small (by design: they grow).
+* The 32x32 SCRAPWIRE loses the very bottom pixel of its goatee on idle frame 1.
+* Backdrops are cached at 240x320. Each call draws the cached base plus a few animated rects. Draw them with an identity or integer-scaled transform.

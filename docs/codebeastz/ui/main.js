@@ -1,0 +1,17 @@
+/* CODEBEASTZ — ui/main.js (owner: GUI) — boot: fonts, options, first screen. */
+(function () {
+  'use strict';
+  var U = CB.ui;
+  function start() {
+    var o = U.G.opts();
+    if (o.sound) U.snd.level(o.sound);
+    if (o.scanlines === false) U.scanlines = false;
+    try { if (U.G.hasSave()) U.G.load(); } catch (e) { console.error(e); }
+    var b = document.getElementById('boot'); if (b) b.remove();
+    U.init();
+    var q = new URLSearchParams(location.search);
+    U.go(q.get('screen') || 'title', {}, { instant: true });
+  }
+  var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('16px VT323'), document.fonts.load('16px "Share Tech Mono"')]) : Promise.resolve();
+  Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1500); })]).then(start, start);
+})();

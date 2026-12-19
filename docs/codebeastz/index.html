@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#030504">
+<title>codebeastz</title>
+<style>
+  @font-face { font-family: VT323; src: url(ui/fonts/vt323.woff2) format("woff2"); font-display: block; }
+  @font-face { font-family: "Share Tech Mono"; src: url(ui/fonts/share-tech-mono.woff2) format("woff2"); font-display: block; }
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; touch-action: none;
+    -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+  #stage { position: absolute; overflow: hidden; background: #030504; }
+  #cam { position: absolute; display: none; object-fit: cover; background: #000; }
+  #cv { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  #boot { position: absolute; inset: 0; color: #3fa868; font: 16px VT323, monospace; display: flex; align-items: center; justify-content: center; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="cv" width="480" height="640"></canvas>
+  <div id="boot">loading code...</div>
+</div>
+
+<!-- load order (DESIGN.md §4): vendor → audio → art → src → ui -->
+<!--MODULES-->
+<script src="vendor/zxing-library-0.21.3.min.js"></script>
+<script src="audio/sfx.js"></script>
+<script src="audio/music.js"></script>
+<script src="art/sprites.js"></script>
+<script src="src/rng.js"></script>
+<script src="src/data.js"></script>
+<script src="src/mon.js"></script>
+<script src="src/scan.js"></script>
+<script src="src/battle.js"></script>
+<script src="src/breed.js"></script>
+<script src="src/train.js"></script>
+<script src="src/save.js"></script>
+<script src="src/state.js"></script>
+<script src="src/reader.js"></script>
+<!--/MODULES-->
+
+<script src="ui/core.js"></script>
+<script src="ui/adapters.js"></script>
+<script src="ui/game.js"></script>
+<script src="ui/screens/boot.js"></script>
+<script src="ui/screens/hatch.js"></script>
+<script src="ui/screens/home.js"></script>
+<script src="ui/screens/scan.js"></script>
+<script src="ui/screens/battle.js"></script>
+<script src="ui/screens/manage.js"></script>
+<script src="ui/screens/train.js"></script>
+<script src="ui/screens/evolve.js"></script>
+<script src="ui/main.js"></script>
+</body>
+</html>

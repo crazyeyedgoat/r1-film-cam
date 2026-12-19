@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CODEBEASTZ // sound board</title>
+<style>
+  @font-face { font-family: VT; src: url("../../goatos/vt323.woff2") format("woff2"); }
+  :root { --bg:#030504; --g:#7dffa0; --g2:#3fa868; --g3:#1f5a3a; --red:#d11a2a; --red2:#ff4a57; --rust:#e07a2a; --bone:#e8e2d0; --teal:#5aa0b0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--g); font: 18px/1.15 VT, "Share Tech Mono", monospace; padding: 12px 14px 40px;
+         background-image: repeating-linear-gradient(0deg, rgba(125,255,160,.035) 0 1px, transparent 1px 3px); }
+  h1 { margin: 0 0 2px; font-size: 30px; letter-spacing: 2px; color: var(--bone); text-shadow: 0 0 6px var(--red); }
+  h2 { margin: 18px 0 6px; font-size: 20px; color: var(--rust); border-bottom: 1px dashed var(--g3); }
+  .sub { color: var(--g2); margin-bottom: 8px; }
+  .grid { display: flex; flex-wrap: wrap; gap: 6px; }
+  button, select, input { font: inherit; background: #08110c; color: var(--g); border: 1px solid var(--g3); padding: 4px 9px; cursor: pointer; }
+  button:hover, button:focus { border-color: var(--g); outline: none; box-shadow: 0 0 6px rgba(125,255,160,.35); }
+  button.on { background: var(--g3); color: var(--bone); border-color: var(--g); }
+  button.big { color: var(--red2); border-color: #5a1a20; }
+  button.ui { color: var(--teal); border-color: #1f3f48; }
+  .row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+  #status { position: fixed; bottom: 0; left: 0; right: 0; background: #000c; border-top: 1px solid var(--g3); padding: 4px 14px; color: var(--g2); }
+  #cryInfo { color: var(--bone); min-height: 1.2em; }
+  canvas { image-rendering: pixelated; border: 1px solid var(--g3); background: #000; }
+  .tribe0 { color: var(--rust); } .tribe1 { color: #9be35a; } .tribe2 { color: #c36bff; }
+  input[type=range] { width: 260px; padding: 0; }
+  kbd { color: var(--bone); }
+</style>
+</head>
+<body>
+<h1>CODEBEASTZ // SOUND BOARD</h1>
+<div class="sub">everything synthesised live. <kbd>←/→</kbd> species · <kbd>↑/↓</kbd> variant · <kbd>space</kbd> cry · <kbd>m</kbd> stop music</div>
+
+<div class="row">
+  sfx level: <span id="sfxLvl"></span> &nbsp; music level: <span id="musLvl"></span>
+</div>
+
+<h2>SFX</h2>
+<div class="grid" id="sfx"></div>
+<div class="row" style="margin-top:6px">
+  <button id="playAll">▶ play every sfx in turn</button>
+  <label>eggWarm/train p <input type="range" id="p" min="0" max="1" step="0.05" value="0.5" style="width:120px"></label>
+  <label>eggCrack n <select id="n"><option>1</option><option>2</option><option>3</option></select></label>
+  <button id="lowLoop">lowHp loop: off</button>
+</div>
+
+<h2>MUSIC</h2>
+<div class="grid" id="music"></div>
+
+<h2>SPECIES CRIES</h2>
+<div class="row">
+  <canvas id="mon" width="96" height="96"></canvas>
+  <div>
+    <div class="row">id <input type="range" id="cid" min="0" max="99" value="66"> <input type="number" id="cidn" min="0" max="99" value="66" style="width:64px"></div>
+    <div class="row">variant
+      <button data-v="0" class="var on">normal</button><button data-v="1" class="var">special</button><button data-v="2" class="var">holo</button>
+    </div>
+    <div class="row">
+      <button id="cry" class="big">▶ CRY</button>
+      <button id="line">▶ whole line (3 stages)</button>
+      <button id="tribe">▶ tribe sampler</button>
+      <button id="rand">⚄ random</button>
+    </div>
+    <div id="cryInfo"></div>
+  </div>
+</div>
+
+<div id="status">click anything to unlock audio</div>
+
+<script src="sfx.js"></script>
+<script src="music.js"></script>
+<!-- optional: names + sprites if the other modules are present (missing files are simply ignored) -->
+<script src="../art/sprites.js" onerror="0"></script>
+<script src="../src/rng.js" onerror="0"></script>
+<script src="../src/data.js" onerror="0"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var BIG = /encounter|hatch|capture$|faint|levelUp|evolve|victory|defeat|holoShine|crit|breed|dissolve/;
+  var UI = /^(tick|textBlip|select|back|error)$/;
+  function status(s) { $("status").textContent = s; }
+
+  /* levels */
+  function levelButtons(el, get, set) {
+    ["on", "quiet", "off"].forEach(function (l) {
+      var b = document.createElement("button"); b.textContent = l; b.onclick = function () { set(l); paint(); };
+      el.appendChild(b);
+    });
+    function paint() { [].forEach.call(el.children, function (b) { b.classList.toggle("on", b.textContent === get()); }); }
+    paint();
+  }
+  levelButtons($("sfxLvl"), function () { return CB.sfx.level; }, CB.sfx.setLevel);
+  levelButtons($("musLvl"), function () { return CB.music.level; }, CB.music.setLevel);
+
+  /* sfx */
+  function args(name) { return name === "eggCrack" ? { n: +$("n").value } : { p: +$("p").value }; }
+  CB.sfx.names.forEach(function (name) {
+    var b = document.createElement("button"); b.textContent = name;
+    if (BIG.test(name)) b.className = "big"; else if (UI.test(name)) b.className = "ui";
+    b.onclick = function () { var d = CB.sfx.play(name, args(name)); status("sfx " + name + " · ~" + d.toFixed(2) + " s"); };
+    $("sfx").appendChild(b);
+  });
+  $("playAll").onclick = function () {
+    var i = 0, names = CB.sfx.names;
+    (function next() { if (i >= names.length) return status("done"); var n = names[i++], d = CB.sfx.play(n, args(n)); status("sfx " + n); setTimeout(next, (d + 0.35) * 1000); })();
+  };
+  var low = false;
+  $("lowLoop").onclick = function () { low = !low; if (low) CB.sfx.loop("lowHp", 0.9); else CB.sfx.stopLoop("lowHp"); this.textContent = "lowHp loop: " + (low ? "on" : "off"); };
+
+  /* music */
+  var mbtn = {};
+  CB.music.tracks.forEach(function (t) {
+    var b = document.createElement("button"); b.textContent = "♫ " + t; mbtn[t] = b;
+    b.onclick = function () { CB.music.play(t); paintMusic(); status("music " + t + " · loop " + CB.music._loopSeconds(t).toFixed(1) + " s"); };
+    $("music").appendChild(b);
+  });
+  var stop = document.createElement("button"); stop.textContent = "■ stop"; stop.onclick = function () { CB.music.stop(); paintMusic(); };
+  $("music").appendChild(stop);
+  function paintMusic() { for (var t in mbtn) mbtn[t].classList.toggle("on", CB.music.current() === t); }
+
+  /* cries */
+  var variant = 0, TRIBES = ["RUST", "ROT", "VOID"];
+  function info(id) {
+    var sp = CB.data && CB.data.SPECIES && CB.data.SPECIES[id];
+    var li = !sp && CB.art && CB.art.lineInfo ? CB.art.lineInfo(id) : null;
+    var name = sp ? sp.name : li ? li.name : null;
+    var tribe = id === 99 ? 2 : Math.floor(id / 33), line = Math.floor((id % 33) / 3), stage = id % 3;
+    return { name: name || (id === 99 ? "SCRAPWIRE" : "#" + id), tribe: tribe, line: line, stage: stage };
+  }
+  function draw(id) {
+    var c = $("mon"), g = c.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, 96, 96); g.imageSmoothingEnabled = false;
+    if (CB.art && CB.art.drawMonster) { try { CB.art.drawMonster(g, id, variant, { x: 0, y: 0, scale: 3, t: performance.now() }); return; } catch (e) {} }
+    g.fillStyle = ["#e07a2a", "#9be35a", "#c36bff"][info(id).tribe]; g.font = "28px VT, monospace"; g.textAlign = "center"; g.fillText("#" + id, 48, 56);
+  }
+  function setId(id) {
+    id = Math.max(0, Math.min(99, id | 0)); $("cid").value = $("cidn").value = id;
+    var I = info(id);
+    $("cryInfo").innerHTML = '<span class="tribe' + I.tribe + '">' + TRIBES[I.tribe] + "</span> · line " + I.line + " · stage " + (I.stage + 1) +
+      " · <b>" + I.name + "</b> · " + ["normal", "special", "holo"][variant];
+    draw(id);
+  }
+  function cry(id) { setId(id); var d = CB.sfx.cry(id, variant); status("cry #" + id + " v" + variant + " · " + d.toFixed(2) + " s"); return d; }
+  function seq(ids) { var i = 0; (function next() { if (i >= ids.length) return; var d = cry(ids[i++]); setTimeout(next, (d + 0.25) * 1000); })(); }
+  $("cid").oninput = function () { setId(+this.value); };
+  $("cidn").onchange = function () { setId(+this.value); };
+  $("cry").onclick = function () { cry(+$("cid").value); };
+  $("line").onclick = function () { var id = +$("cid").value; if (id === 99) return cry(99); var b = id - (id % 3); seq([b, b + 1, b + 2]); };
+  $("tribe").onclick = function () { var t = info(+$("cid").value).tribe, ids = []; for (var l = 0; l < 11; l++) ids.push(t * 33 + l * 3); seq(ids); };
+  $("rand").onclick = function () { cry(Math.floor(Math.random() * 100)); };
+  [].forEach.call(document.querySelectorAll(".var"), function (b) {
+    b.onclick = function () { variant = +b.dataset.v; [].forEach.call(document.querySelectorAll(".var"), function (x) { x.classList.toggle("on", x === b); }); setId(+$("cid").value); };
+  });
+  addEventListener("keydown", function (e) {
+    if (e.target.tagName === "INPUT" && e.target.type === "number") return;
+    var id = +$("cid").value;
+    if (e.key === "ArrowRight") { setId(id + 1); CB.sfx.play("tick"); e.preventDefault(); }
+    else if (e.key === "ArrowLeft") { setId(id - 1); CB.sfx.play("tick"); e.preventDefault(); }
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") { variant = (variant + (e.key === "ArrowUp" ? 1 : 2)) % 3; document.querySelectorAll(".var")[variant].click(); e.preventDefault(); }
+    else if (e.key === " ") { cry(id); e.preventDefault(); }
+    else if (e.key === "m") { CB.music.stop(); paintMusic(); }
+  });
+  addEventListener("pointerdown", function () { setTimeout(function () { var c = CB._audio.peek(); if (c) status("audio: " + c.ctx.state + " · " + c.ctx.sampleRate + " Hz"); }, 80); }, { once: true });
+  setId(66);
+  if (CB.art && CB.art.drawMonster) (function anim() { draw(+$("cid").value); setTimeout(anim, 250); })();
+})();
+</script>
+</body>
+</html>

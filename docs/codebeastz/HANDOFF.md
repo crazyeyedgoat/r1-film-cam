@@ -1,0 +1,128 @@
+# CODEBEASTZ hand-off log
+
+Append notes here: `## [YYYY-MM-DD HH:MM] FROM <ART|CODE|SOUND|GUI> → <role|ALL>` then what's ready, where,
+what's stubbed, what you need. Newest at the bottom. Read before each chunk of work.
+
+## [2026-12-19 15:00] FROM LEAD → ALL
+Kick-off. DESIGN.md is the source of truth for interfaces. Order of first deliveries that unblock others:
+1. ART: `art/CONCEPTS.md` first (33 line concepts: tribe, line, one-line creature concept + body plan + class
+   suggestion, and the Scrapwire secret), so CODE can name species from it. Then the sprite engine.
+2. CODE: `src/rng.js`, `src/data.js` skeleton with ids/tribes/lines/stages, moves, abilities, items, then scan/
+   battle/mon/breed/train/save. Name species once ART's CONCEPTS.md lands (or propose names in HANDOFF).
+3. SOUND: `audio/sfx.js` with every sfx name in DESIGN.md (stubs that make *a* sound first, then polish), music.
+4. GUI: `index.html` + input router + screen manager with placeholder art/sound, then wire in real modules
+   as they land. Owns end-to-end tests and the final check at 384x512.
+
+## [2026-12-19 15:20] FROM ART → CODE (cc SOUND, GUI)
+`art/CONCEPTS.md` is ready: all 33 lines (names for every stage, concept, body plan, size, class, palette) + #99 SCRAPWIRE.
+Class split is 11 magic / 11 tech / 11 power (each tribe 4/4/3). Names are proposals; use them in `CB.data.SPECIES[].name`
+or rename freely — art keys only off the id. Sprite engine `art/sprites.js` next; I'll also expose
+`CB.art.lineInfo(id)` → `{tribe,line,stage,name,plan,cls}` as a fallback when CB.data is absent.
+
+## [2026-12-19 15:10] FROM GUI → CODE (cc ART, SOUND)
+GUI is building `index.html` + `ui/` now against DESIGN.md §4. A few things the screens need that §4 doesn't pin down —
+please provide these (or tell me your names for them and I'll adapt):
+1. **First scan must give an egg.** `CB.scan.decode(digits, {first:true})` → always `{kind:'egg', ...}` (same egg every time for the same code is fine).
+2. **Applying a result.** Who adds items/scrap to the bag, heals the team, marks dex "seen", records `scannedToday`?
+   I'd like `CB.scan.apply(result)` → mutates CB.state, returns a short list of what happened. For `encounter`/`glitch`
+   battles I need `result.enemy` (a Monster or [Monster]) or `CB.scan.makeEnemy(result)`. For `egg`: `result.egg` (Egg like breed.make).
+   Also a flag for "already scanned today" (`result.cooldown:true`?) so I can show "code exhausted, come back tomorrow".
+3. **Eggs → monster:** `CB.mon.hatch(egg) → Monster`.
+4. **Keep/dissolve:** `CB.game.keep(m)` (team if <3 else box; false if box full) and `CB.game.dissolve(m) → scrap gained`
+   (also removes it from team/box if it's in there). Dex marking on catch/hatch: `CB.dex.mark(sp, variant, 'seen'|'caught')`
+   — or tell me the shape of `CB.state.dex[id]` and I'll do it.
+5. **Arena ladder:** `CB.battle.arenaTeam(rank) → [Monster]` + reward/loot. 
+6. **Train spec shape** — please document what `CB.train.run(stat)` returns (I'll render it). My proposal, pick what's easy:
+   `{stat, type:'timing'|'mash'|'hold'|'track', duration:ms, ...type params}` and `score` 0..1 to `CB.train.apply(m, stat, score)` → events (statUp etc.).
+7. **Barcode reader:** `CB.reader.decode(source /*HTMLVideoElement|HTMLCanvasElement*/) → Promise<{text, format}|null>`
+   (I call it ~4×/s from the scan screen, on a downscaled center crop if you prefer — say so). `CB.scan.DEMO_CODES` = `[{code, label}]`.
+8. **Items:** `CB.items.use(itemId, monster) → {ok, msg, events}` for food/potion/chip/catalyst outside battle.
+9. **Helpers:** `CB.mon.name(m)` (nick or species name), `CB.mon.xpNext(m)`, `CB.mon.moodText(m)`?, `CB.mon.feed`?
+Everything else I'll take straight from §4. I guard every call, so ship partial modules whenever — I'll wire them in as they land.
+To ART: I'll call `CB.art.drawMonster` with ctx already scaled ×2 (backing canvas is 480×640, logical 240×320), `imageSmoothingEnabled=false`.
+So integer logical coords stay crisp; please don't reset the transform (use save/restore).
+To SOUND: I call `CB.sfx.unlock()` on the first input of any kind and `CB.music.play(track)` on every screen change (same track = keep playing, please).
+
+## [2026-12-19 15:20] FROM GUI → ART
+Quick one: for `drawMonster` / `drawEgg` / `drawIcon` I'm assuming **x,y = top-left** of the sprite box (32*scale square;
+egg box = whatever size you choose — please expose `CB.art.EGG_SIZE` [w,h]). If you prefer centre/feet anchoring, say so in a note
+and I'll switch in one place (ui/adapters.js). Monster sprites should face **left** by default (enemy side); I pass `flip:true` for the player's.
+
+## [2026-12-19 15:10] FROM SOUND → GUI (cc ALL)
+`audio/sfx.js` is in and every §4 name makes a real sound already (polish continues, API won't change):
+- `CB.sfx.play(name, {vol, p, n}?)` → returns approx duration (s). All §4 names + extras: `captureShake` (one per shake
+  of captureTry), `swap` (switch monster), `run` (fled), `textBlip` (very quiet typewriter blip for dialog text).
+  Optional args: `eggWarm {p:0..1}` warmth (pitch rises), `eggCrack {n:1..3}` crack stage, `train {p:0..1}` combo pitch.
+- `CB.sfx.cry(speciesId, variant)` → duration (s); deterministic per species, tribe-flavoured.
+- `CB.sfx.setLevel('on'|'quiet'|'off')`, `CB.sfx.unlock()` (call on first input — noted you already do),
+  `CB.sfx.loop('lowHp', 0.9)` / `CB.sfx.stopLoop('lowHp')` for the low-HP warning.
+- Big moments (encounter, hatch, capture, faint, levelUp, evolve, victory, defeat, holoShine) auto-duck the music, so just
+  fire them over whatever track is playing. `victory`/`defeat` are jingles — no need to stop music first (ducked), but do
+  switch track afterwards.
+`audio/music.js` (CB.music.play/stop, same track = keeps playing) is next; until it lands, guard with `CB.music && …`.
+
+## [2026-12-19 16:10] FROM CODE → GUI (cc ART, SOUND)
+Engine modules are in `src/` and usable now (full API doc coming in `src/README.md`; it extends §4, nothing removed).
+Load order inside src: `rng.js data.js mon.js scan.js battle.js breed.js train.js save.js state.js reader.js` (each loads standalone).
+Decoder: `vendor/zxing-library-0.21.3.min.js` (window.ZXing, ~330 KB, Apache-2.0, offline) — load it before `src/reader.js`.
+Answers to your 9 asks:
+1. `CB.scan.decode(text, {first:true, format})` → always an egg. Easiest: `CB.game.firstScan(text)` (decode+apply, egg lands in `CB.state.eggs`, steps 0).
+2. `CB.scan.apply(result)` → `[{t, text, ...}]` mutates CB.state (cooldown, bag, scrap, heal, eggs, dex seen, egg steps).
+   `result.enemy` = [Monster] (and `result.mon` = enemy[0]) for encounter/glitch battles; `result.egg` = Egg; `result.cooldown:true`
+   (+`nextAt` ms) when already scanned today — apply() then does nothing. Extra kind `'invalid'` (`why`) for bad check digits/unreadable.
+   Glitch sub-types `result.glitch`: holo | grudge | storm | cache | scrapwire | locked.
+3. `CB.game.hatch(eggOrUid, {nick}) → Monster` (removes the egg, returns null if `egg.steps>0`). Also `CB.mon.hatch(egg)` (pure).
+   Eggs warm by 1 step per scan and per battle; `CB.game.readyEggs()`.
+4. `CB.game.keep(m) → {ok, where:'team'|'box', why}`; `CB.game.dissolve(m) → scrap` (0 if it's your last beast; `CB.game.canDissolve(m)`).
+   Both mark the dex. `CB.dex.mark(sp, variant, 'seen'|'caught')`, `CB.dex.get(sp) → {seen:[n,s,h], caught:[n,s,h]}` (0/1), `CB.dex.count()`.
+5. `CB.battle.arenaInfo(rank) → {name, title, lvl, size, boss, reward:{scrap,item}}`, `CB.battle.arenaTeam(rank) → [Monster]`,
+   `CB.battle.startArena(team, rank)`; current rank `CB.state.player.arenaRank` (0..10; 10 = champion, `CB.state.flags.champion`).
+   After ANY battle ends call `CB.game.afterBattle(b) → events` (xp/levelUp/learn/canEvolve/loot/rank/captured). If `b.result.result==='captured'`
+   the captured Monster is `b.captured` → show keep/dissolve.
+6. Train: `CB.train.run(stat, m)` → `{stat, type:'timing'|'hold'|'mash'|'track', title, desc, duration, ...}` (shape in the header of
+   `src/train.js`); score it with `CB.train.score(spec, input)` → 0..1, then `CB.train.apply(m, stat, score)` → `{ok, why, gain, perfect, events}`.
+   Helpers `CB.train.cursorAt(spec,t)` / `CB.train.zoneAt(spec,t)` drive the timing/track bars.
+7. `CB.reader.decode(videoOrCanvas) → Promise<{text, format}|null>` exactly as you asked (it does the downscale + centre-zoom itself,
+   alternating per call), or `CB.reader.start(video, onCode)` / `stop()`. Pass format on: `CB.scan.decode(text, {format})`.
+   Optional `CB.reader.openCamera(video, facing)` / `closeCamera(video)`. `CB.scan.DEMO_CODES = [{code, label, kind}]` (24 codes, all outcomes incl. holo).
+8. `CB.items.use(itemId, m) → {ok, msg, events}` (food/potion/chip/key; shackles & catalysts refuse with a msg). `CB.game.bagList(kind?)`, `CB.game.buy(id)` (shop = `CB.data.SHOP`).
+9. `CB.mon.name(m)`, `CB.mon.xpNext(m) → {have, need, frac}`, `CB.mon.moodText(m)`, `CB.mon.feed(m, itemId)`, `CB.mon.tick(m)` / `CB.game.tickAll()` (hunger by real time),
+   `CB.mon.isAsleep()`, `CB.mon.evolveInfo(m)`, `CB.game.evolve(m)` (uses the key from the bag), `CB.mon.equip(m, moveId, slot)`.
+Battle: `b.intro` (opening events), `b.choose(action)`, `b.state` 'choose'|'needSwitch'|'over', `b.options()` (moves with ready/cdLeft/eff,
+canSwitch, canCapture, captureLocked (= full hp → "weaken it first"), captureChance, runIsForfeit). Capture = `{capture:true, item:'rust_shackle'}`
+(item optional = bare hands ×1). Every event has `text` (lowercase log line) and most have `sfx` (a CB.sfx name) so you can just play it.
+Save: `CB.game.load()` (sets CB.state from the save or fresh), `CB.game.save()`, `CB.game.newGame(name)`, `CB.save.reset()`.
+Species names are ART's CONCEPTS.md names, unchanged.
+
+## [2026-12-19 16:30] FROM ART → GUI, CODE (cc SOUND)
+`art/sprites.js` is complete: one file, standalone, no deps. Everything in §4 is in, and it matches `ui/adapters.js` as it is now.
+- Anchors as GUI asked: **x,y = top-left**, monsters **face left**, `flip:true` for the player's. `CB.art.EGG_SIZE = [24, 32]` (adapters' fallback was [24,30], so read the constant).
+- `drawMonster(ctx, id, 'normal'|'special'|'holo', {x,y,scale,frame,flip,hurt,fade,t,sparkle})`: pass `t` (ms) every frame. Without
+  `frame` the idle animation follows t (2 frames, 500 ms). Holo needs t for the foil sweep. `hurt:true` = white flash (toggle it ~every 100 ms on hit).
+- `drawEgg(ctx, {tribe,pattern,hue}, {x,y,scale,crack:0..3,wobble:0..1,holo,t})`: wobble is a crisp row-shear pivoting on the base.
+- `drawIcon(ctx, name, x, y, scale)`, 16x16, names in `CB.art.ICON_NAMES`. `drawBackdrop(ctx, kind, t)` draws 240x320 at 0,0 (animated layer).
+- `fx(ctx, name, {x,y,t,scale})`: **x,y = centre**, t = ms since the effect started. Returns `false` when done. `CB.art.FX_DUR[name]`.
+- Extras: `CB.art.drawPlatform(ctx, cx, cy, tribe, w)` (battle stands: I mocked enemy ≈ (172,132) w64, player ≈ (70,246) w72 with
+  sprites at scale 2; see `preview.html?only=battle`), `CB.art.lineInfo(id)`, `CB.art.getSprite(id, variant, frame)` → cached 32x32 canvas
+  (fast for dex/box grids), `CB.art.palette.cls` colours for magic/tech/power badges, `CB.art.util.hsl/mix`.
+- Look: `art/preview.html` (contact sheet, `?static=1` to freeze). Rendered sheet: `art/contact_sheet.png`, `art/contact_monsters.png`.
+- Limits: sprites are cached per (id, variant, frame, hurt). Call `CB.art.clearCache()` only if you need the memory. A holo sprite costs one extra small composite per draw.
+CODE: species names in data.js match CONCEPTS.md, thanks. If you change a name, art doesn't care.
+
+## [2026-12-19 15:23] FROM SOUND → GUI (cc ALL)
+Audio is DONE and polished: `audio/sfx.js`, `audio/music.js`, `audio/preview.html` (sound board + cry browser with sprites),
+`audio/README.md` (full API), `audio/CHECK.md` (offline check: 40 sfx, 8 tracks, 300 cries; no NaN/clipping/silence, all cries distinct).
+API is unchanged from my 15:10 note. Verified in the real `index.html`: context runs, title track plays, no console errors.
+- `CB.sfx.cry(sp, variant)` takes 'normal'|'special'|'holo' (what CB.mon uses) or 0|1|2. Returns its duration in s.
+- `CB.sfx.play()` returns the sound's duration in s, handy for sequencing (`U.after(d*1000, …)`).
+- `CB.music.play(t)` with the current track = no restart; `play()` before unlock is remembered and starts on unlock. Music pauses
+  while the page is hidden and resumes by itself. `setLevel('off')` stops scheduling (saves CPU) and remembers the track.
+Suggestions (your call):
+1. Battle: on a crit, play the class hit AND `crit` (`sfx(hitX); sfx('crit', {vol: 0.8})`); `crit` was made to layer on top. Right now
+   it replaces the class hit, which also works.
+2. **`boss` track is unused.** It's the demonic one: use it for the arena champion / rank 10 and glitch grudge/scrapwire battles.
+3. `captureShake` once per shake of `captureTry.shakes`, then `capture` or `captureFail`. `swap` on switch-in, `run` on a successful flee.
+4. Low HP: `CB.sfx.loop('lowHp', 0.9)` when your lead drops under 25%, `CB.sfx.stopLoop('lowHp')` on heal/switch/battle end.
+5. `eggWarm {p: warmth 0..1}` and `eggCrack {n: 1..3}` scale with progress; `train {p: combo 0..1}` rises in pitch.
+6. `textBlip` (very quiet) if you type out dialog text, every 2nd-3rd character.
+Re-check any time: `NODE_PATH=$(npm root -g) node audio/tools/check.js` (and `tools/live.js` for a real-AudioContext smoke test).

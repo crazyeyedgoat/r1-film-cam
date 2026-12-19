@@ -1,0 +1,725 @@
+#!/usr/bin/env node
+/* CODEBEASTZ engine tests (owner: CODE). No dependencies: `node tests/engine.test.js`
+ * Loads vendor/ZXing + src/*.js into a vm context (like a browser page with no DOM) and exercises:
+ * check digits, scan determinism + distribution, demo codes, mon/xp/evolution, battles (thousands, random play),
+ * class triangle, capture odds, breeding, training, items, arena, save/load + migration, and the barcode decoder
+ * against barcodes rendered by an independent EAN/UPC encoder (with blur, noise, scaling and rotation).
+ */
+'use strict';
+var fs = require('fs'), path = require('path'), vm = require('vm');
+var ROOT = path.resolve(__dirname, '..');
+var SRC = ['rng', 'data', 'mon', 'scan', 'battle', 'breed', 'train', 'save', 'state', 'reader'];
+
+function makeContext(files) {
+  var ctx = vm.createContext({ console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, Buffer: Buffer });
+  vm.runInContext('this.window = this; this.self = this;', ctx);   // browser-like globals (ZXing looks for window.BigInt)
+  files.forEach(function (f) { vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }); });
+  return ctx;
+}
+var files = [path.join(ROOT, 'vendor/zxing-library-0.21.3.min.js')].concat(SRC.map(function (s) { return path.join(ROOT, 'src', s + '.js'); }));
+var ctx = makeContext(files);
+var CB = ctx.CB, D = CB.data;
+
+// ---------------- tiny test harness ----------------
+var passed = 0, failed = 0, current = '';
+function test(name, fn) {
+  current = name;
+  var t0 = Date.now();
+  try { fn(); passed++; console.log('  ok   ' + name + ' (' + (Date.now() - t0) + 'ms)'); }
+  catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n       ') : e)); }
+}
+function assert(c, msg) { if (!c) throw new Error('assert: ' + (msg || '')); }
+function eq(a, b, msg) { if (a !== b) throw new Error((msg || 'eq') + ': got ' + JSON.stringify(a) + ' want ' + JSON.stringify(b)); }
+function near(a, b, tol, msg) { if (Math.abs(a - b) > tol) throw new Error((msg || 'near') + ': got ' + a + ' want ' + b + ' ±' + tol); }
+
+var R = CB.rng('tests');
+function randomEAN13(r) { var b = ''; for (var i = 0; i < 12; i++) b += r.int(10); return b + CB.scan.checkDigit(b); }
+function fresh() { CB.game.newGame('TEST'); return CB.state; }
+
+console.log('CODEBEASTZ engine tests');
+
+// =============================================================================================
+test('module load: every src file loads standalone (no other modules present)', function () {
+  SRC.forEach(function (s) {
+    var c = makeContext([path.join(ROOT, 'src', s + '.js')]);
+    assert(c.CB, s + ' did not create CB');
+  });
+});
+
+test('data: 100 species, ids/tribes/lines/stages, names from CONCEPTS, stats by stage', function () {
+  eq(D.SPECIES.length, 100);
+  var names = {};
+  D.SPECIES.forEach(function (s, id) {
+    eq(s.id, id, 'id');
+    assert(s.name && /^[A-Z_.]+$/.test(s.name), 'name ' + s.name);
+    assert(!names[s.name], 'duplicate name ' + s.name); names[s.name] = 1;
+    assert(['magic', 'tech', 'power'].indexOf(s.cls) >= 0, 'cls');
+    assert(s.rarity >= 1 && s.rarity <= 5, 'rarity');
+    assert(s.blurb && s.blurb.length > 10, 'blurb ' + id);
+    assert(s.abilities.length === 2 && D.ABILITIES[s.abilities[0]] && D.ABILITIES[s.abilities[1]], 'abilities ' + id);
+    assert(s.learn.length >= 4 && s.learn.length <= 10, 'learn count ' + id);
+    s.learn.forEach(function (l) { assert(D.MOVES[l[1]], 'move ' + l[1]); });
+    assert(D.MOVES[s.learn[0][1]].cool === 0 && D.MOVES[s.learn[0][1]].power > 0, 'first move is a 0-cooldown attack: ' + s.name);
+    if (id < 99) {
+      eq(id, s.tribe * 33 + s.line * 3 + s.stage, 'id formula');
+      if (s.stage < 2) { eq(s.evolve.to, id + 1); eq(s.evolve.at, [16, 34][s.stage]); } else eq(s.evolve, null);
+    }
+  });
+  eq(D.SPECIES[0].name, 'BOLTPUP'); eq(D.SPECIES[66].name, 'GLITCHKIT'); eq(D.SPECIES[99].name, 'SCRAPWIRE');
+  var tot = function (s) { return s.base.hp + s.base.atk + s.base.def + s.base.spd; };
+  for (var t = 0; t < 99; t += 3) assert(tot(D.SPECIES[t]) < tot(D.SPECIES[t + 1]) && tot(D.SPECIES[t + 1]) < tot(D.SPECIES[t + 2]), 'stage totals rise ' + t);
+  var cls = { magic: 0, tech: 0, power: 0 };
+  D.SPECIES.forEach(function (s) { if (s.stage === 0 && !s.secret) cls[s.cls]++; });
+  eq(cls.magic + cls.tech + cls.power, 33);
+  assert(D.MOVES.length >= 60 && D.ABILITIES.length >= 30, 'move/ability counts');
+  ['food', 'potion', 'chip', 'shackle', 'catalyst', 'key'].forEach(function (k) {
+    assert(Object.keys(D.ITEMS).some(function (id) { return D.ITEMS[id].kind === k; }), 'item kind ' + k);
+  });
+  D.MOVES.forEach(function (m) { assert(m.cool >= 0 && m.cool <= 2 && m.acc > 0 && m.acc <= 100, 'move ' + m.name); });
+});
+
+test('rng: deterministic, uniform-ish, hash stable', function () {
+  var a = CB.rng('x'), b = CB.rng('x');
+  for (var i = 0; i < 100; i++) eq(a(), b());
+  eq(CB.rng.hash('codebeastz'), CB.rng.hash('codebeastz'));
+  assert(CB.rng.hash('a') !== CB.rng.hash('b'));
+  var r = CB.rng(1), buckets = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (var j = 0; j < 100000; j++) buckets[r.int(10)]++;
+  buckets.forEach(function (n) { near(n, 10000, 500, 'bucket'); });
+});
+
+// =============================================================================================
+test('scan: check digits (EAN-13, UPC-A, EAN-8, UPC-E) and code-128 text', function () {
+  var S = CB.scan;
+  ['4006381333931', '9310072000817', '5901234123457'].forEach(function (c) { eq(S.validate(c).format, 'ean13', c); });
+  eq(S.validate('4006381333932').ok, false, 'bad ean13');
+  eq(S.validate('036000291452').format, 'upca');
+  eq(S.validate('036000291453').ok, false, 'bad upca');
+  eq(S.validate('96385074').format, 'ean8');
+  eq(S.validate('96385075').ok, false, 'bad ean8');
+  eq(S.expandUPCE('04252614'), '042100005264');
+  eq(S.validate('04252614').format, 'upce');
+  eq(S.validate('04252614').key, S.validate('042100005264').key, 'upc-e == its upc-a');
+  eq(S.validate('036000291452').key, S.validate('0036000291452').key, 'upc-a == ean-13 with leading 0');
+  eq(S.validate('HELLO-123').format, 'code128');
+  eq(S.validate('12').ok, false);
+  eq(S.validate('').ok, false);
+  eq(S.validate('4006381333932', 'code_128').ok, true, 'format hint code128 skips GS1 check');
+  eq(S.decode('4006381333932').kind, 'invalid');
+  // every random valid code validates, single-digit corruption is caught
+  for (var i = 0; i < 2000; i++) {
+    var c = randomEAN13(R);
+    assert(S.validEAN13(c), c);
+    var pos = R.int(13), d = (+c[pos] + 1 + R.int(9)) % 10;
+    var bad = c.slice(0, pos) + d + c.slice(pos + 1);
+    assert(!S.validEAN13(bad), 'corruption caught ' + bad);
+  }
+});
+
+test('scan: deterministic per code (kind, species, variant, genes, level)', function () {
+  fresh();
+  for (var i = 0; i < 500; i++) {
+    var c = randomEAN13(R);
+    var a = CB.scan.decode(c, { teamLevel: 12 }), b = CB.scan.decode(c, { teamLevel: 12 });
+    eq(a.kind, b.kind, 'kind');
+    if (a.enemy) { eq(a.mon.sp, b.mon.sp); eq(a.mon.variant, b.mon.variant); eq(JSON.stringify(a.mon.genes), JSON.stringify(b.mon.genes)); eq(a.mon.lvl, b.mon.lvl); }
+    if (a.egg) { eq(a.egg.sp, b.egg.sp); eq(a.egg.variant, b.egg.variant); eq(JSON.stringify(a.egg.style), JSON.stringify(b.egg.style)); }
+    if (a.item) { eq(a.item.id, b.item.id); eq(a.item.n, b.item.n); }
+    var f1 = CB.scan.decode(c, { first: true }), f2 = CB.scan.decode(c, { first: true });
+    eq(f1.kind, 'egg'); eq(f1.egg.sp, f2.egg.sp); eq(f1.egg.steps, 0);
+  }
+});
+
+test('scan: distribution over 10k random valid codes ≈ 55/15/20/5/5, variants ≈ 1/12 & 1/64', function () {
+  fresh();
+  var n = 10000, k = { encounter: 0, egg: 0, item: 0, heal: 0, glitch: 0 }, enc = 0, sp = 0, holo = 0, eggStages = {}, rar = [0, 0, 0, 0, 0, 0];
+  for (var i = 0; i < n; i++) {
+    var r = CB.scan.decode(randomEAN13(R), { teamLevel: 40 });
+    k[r.kind]++;
+    if (r.kind === 'encounter') { enc++; if (r.mon.variant === 'special') sp++; if (r.mon.variant === 'holo') holo++; rar[D.SPECIES[r.mon.sp].rarity]++; }
+    if (r.kind === 'egg') eggStages[D.SPECIES[r.egg.sp].stage] = 1;
+  }
+  near(k.encounter / n, 0.55, 0.02, 'encounter'); near(k.egg / n, 0.15, 0.015, 'egg'); near(k.item / n, 0.20, 0.015, 'item');
+  near(k.heal / n, 0.05, 0.01, 'heal'); near(k.glitch / n, 0.05, 0.01, 'glitch');
+  near(sp / enc, 1 / 12, 0.015, 'special rate'); near(holo / enc, 1 / 64, 0.008, 'holo rate');
+  eq(JSON.stringify(Object.keys(eggStages)), '["0"]', 'eggs hatch stage-1 forms only');
+  assert(rar[1] > rar[2] && rar[2] > rar[3] && rar[3] > rar[4] && rar[4] > rar[5] && rar[5] > 0, 'rarity weighting ' + rar);
+  console.log('       kinds ' + JSON.stringify(k) + ' special ' + (sp / enc).toFixed(3) + ' holo ' + (holo / enc).toFixed(4) + ' rarity ' + rar.slice(1));
+});
+
+test('scan: level scaling + stage clamped to level', function () {
+  for (var i = 0; i < 2000; i++) {
+    var c = randomEAN13(R);
+    var lo = CB.scan.decode(c, { teamLevel: 5 }), hi = CB.scan.decode(c, { teamLevel: 45 });
+    if (lo.kind !== 'encounter') continue;
+    assert(lo.mon.lvl <= 7 && lo.mon.lvl >= 3, 'low lvl ' + lo.mon.lvl);
+    eq(D.SPECIES[lo.mon.sp].stage, 0, 'young codes give stage 1 forms');
+    assert(hi.mon.lvl >= 43 && hi.mon.lvl <= 47, 'high lvl ' + hi.mon.lvl);
+    eq(D.SPECIES[lo.mon.sp].line, D.SPECIES[hi.mon.sp].line, 'same line regardless of level');
+  }
+});
+
+test('scan: DEMO_CODES are valid and cover every outcome incl. holo', function () {
+  fresh();
+  var demo = CB.scan.DEMO_CODES, kinds = {}, holoEnc = false, holoEgg = false, glitch = {};
+  assert(demo.length >= 20, 'count');
+  demo.forEach(function (d) {
+    var r = CB.scan.decode(d.code, { teamLevel: 8 });
+    assert(r.kind !== 'invalid', d.code + ' invalid');
+    eq(r.kind, d.kind, 'demo kind ' + d.code + ' (' + d.label + ')');
+    kinds[r.kind] = 1;
+    if (r.mon && r.mon.variant === 'holo') holoEnc = true;
+    if (r.egg && r.egg.variant === 'holo') holoEgg = true;
+    if (r.glitch) glitch[r.glitch] = 1;
+    if (/HOLO/.test(d.label)) assert((r.mon && r.mon.variant === 'holo') || (r.egg && r.egg.variant === 'holo'), 'holo label ' + d.code);
+  });
+  ['encounter', 'egg', 'item', 'heal', 'glitch'].forEach(function (k) { assert(kinds[k], 'covers ' + k); });
+  assert(holoEnc && holoEgg, 'holo encounter + holo egg');
+  ['holo', 'grudge', 'storm', 'cache'].forEach(function (g) { assert(glitch[g], 'glitch ' + g); });
+});
+
+test('scan: apply mutates state, once-per-day cooldown, secret code locked until champion', function () {
+  var st = fresh(), now = new Date(2026, 11, 19, 12).getTime();
+  var heal = CB.scan.DEMO_CODES.filter(function (d) { return d.kind === 'heal'; })[0].code;
+  var item = CB.scan.DEMO_CODES.filter(function (d) { return d.kind === 'item'; })[0].code;
+  var r = CB.scan.decode(item, { now: now });
+  var before = JSON.stringify(st.player.bag);
+  var ev = CB.scan.apply(r, { now: now });
+  assert(ev.some(function (e) { return e.t === 'item'; }), 'item event');
+  assert(JSON.stringify(st.player.bag) !== before, 'bag changed');
+  var again = CB.scan.decode(item, { now: now + 3600e3 });
+  eq(again.cooldown, true, 'cooldown same day');
+  eq(CB.scan.apply(again, { now: now })[0].t, 'cooldown');
+  var tomorrow = CB.scan.decode(item, { now: now + 24 * 3600e3 });
+  eq(tomorrow.cooldown, false, 'fresh next day');
+  // heal
+  var m = CB.mon.create(0, { level: 10 }); CB.game.keep(m); m.hp = 1;
+  CB.scan.apply(CB.scan.decode(heal, { now: now }), { now: now });
+  eq(m.hp, m.stats.hp, 'healed');
+  // secret
+  var s = CB.scan.decode('GOAT_OS', { now: now });
+  eq(s.glitch, 'locked');
+  st.flags.champion = true;
+  s = CB.scan.decode('GOAT_OS', { now: now });
+  eq(s.glitch, 'scrapwire'); eq(s.mon.sp, 99);
+});
+
+// =============================================================================================
+test('mon: create, stats scale with level/genes/variant (+8% / +15%)', function () {
+  var g = { hp: 8, atk: 8, def: 8, spd: 8 };
+  var n = CB.mon.create(10, { level: 30, genes: g }), s = CB.mon.create(10, { level: 30, genes: g, variant: 'special' }), h = CB.mon.create(10, { level: 30, genes: g, variant: 'holo' });
+  near(s.stats.atk / n.stats.atk, 1.08, 0.03, 'special'); near(h.stats.atk / n.stats.atk, 1.15, 0.03, 'holo');
+  eq(h.abilities.length, 2, 'holo gets both abilities'); eq(s.abilities[0], D.SPECIES[10].abilities[1], 'special gets signature');
+  eq(n.abilities[0], D.SPECIES[10].abilities[0]);
+  var lo = CB.mon.create(10, { level: 5, genes: g }); assert(lo.stats.hp < n.stats.hp);
+  var hiG = CB.mon.create(10, { level: 30, genes: { hp: 15, atk: 15, def: 15, spd: 15 } }); assert(hiG.stats.atk > n.stats.atk);
+  assert(n.moves.length >= 1 && n.moves.length <= 4); eq(n.hp, n.stats.hp);
+  for (var sp = 0; sp < 100; sp++) {
+    var m = CB.mon.create(sp, { level: 50 });
+    assert(m.stats.hp > 50 && m.stats.hp < 460 && m.stats.atk < 400, 'lv50 sane ' + D.SPECIES[sp].name + ' ' + JSON.stringify(m.stats));
+  }
+});
+
+test('mon: xp curve to lv50, learnsets, evolution at 16/34 and key-gated lines', function () {
+  eq(CB.mon.xpFor(1), 0); assert(CB.mon.xpFor(50) > CB.mon.xpFor(49));
+  var m = CB.mon.create(0, { level: 1 });
+  var ev = CB.mon.gainXp(m, CB.mon.xpFor(16));
+  eq(m.lvl, 16);
+  assert(ev.filter(function (e) { return e.t === 'levelUp'; }).length === 15, 'level ups');
+  assert(ev.some(function (e) { return e.t === 'learn'; }), 'learned moves');
+  assert(ev.some(function (e) { return e.t === 'canEvolve' && e.to === 1; }), 'canEvolve');
+  var hpBefore = m.stats.hp, r = CB.mon.evolve(m);
+  eq(r.ok, true); eq(m.sp, 1); assert(m.stats.hp > hpBefore, 'evolved stats');
+  eq(CB.mon.evolve(m).ok, false, 'needs lv34');
+  CB.mon.gainXp(m, 1e9); eq(m.lvl, 50); eq(CB.mon.gainXp(m, 100).length, 0, 'no xp past 50');
+  eq(CB.mon.evolve(m).ok, true); eq(m.sp, 2);
+  // key-gated (rarity-3 line: TINKLING 18 → 19 → 20 needs rust_key)
+  var t = CB.mon.create(19, { level: 40 });
+  eq(D.SPECIES[19].evolve.item, 'rust_key');
+  eq(CB.mon.evolve(t).ok, false); eq(CB.mon.evolve(t, 'rust_key').ok, true); eq(t.sp, 20);
+  // via game + bag
+  fresh(); var k = CB.mon.create(64, { level: 36 }); CB.game.keep(k);
+  eq(CB.game.evolve(k).ok, false); CB.game.addItem('rot_key', 1); eq(CB.game.evolve(k).ok, true); eq(CB.game.hasItem('rot_key'), false);
+});
+
+test('mon: hunger/mood tick, feeding, sleep, scrap value', function () {
+  var m = CB.mon.create(5, { level: 5 }), t0 = Date.now();
+  m.lastTick = t0; m.hunger = 10;
+  CB.mon.tick(m, t0 + 5 * 3600e3);
+  near(m.hunger, 30, 0.5, 'hunger +4/h');
+  eq(CB.mon.feed(m, 'synth_meat').ok, true); eq(m.hunger, 0);
+  eq(CB.mon.feed(m, 'patch_kit').ok, false);
+  assert(typeof CB.mon.moodText(m) === 'string');
+  eq(CB.mon.isAsleep(new Date(2026, 0, 1, 23).getTime()), true); eq(CB.mon.isAsleep(new Date(2026, 0, 1, 12).getTime()), false);
+  var h = CB.mon.create(5, { level: 5, variant: 'holo' });
+  assert(CB.mon.scrapValue(h) > CB.mon.scrapValue(m) * 5, 'holo dissolves for more');
+});
+
+// =============================================================================================
+test('battle: class triangle MAGIC>POWER>TECH>MAGIC (×1.5 / ×0.67) and damage follows it', function () {
+  eq(D.classMult('magic', 'power'), 1.5); eq(D.classMult('power', 'tech'), 1.5); eq(D.classMult('tech', 'magic'), 1.5);
+  eq(D.classMult('power', 'magic'), 0.67); eq(D.classMult('tech', 'power'), 0.67); eq(D.classMult('magic', 'tech'), 0.67);
+  eq(D.classMult('magic', 'magic'), 1);
+  // same attacker, same move, defenders of each class with identical stats
+  var att = CB.mon.create(33, { level: 30, genes: { hp: 8, atk: 8, def: 8, spd: 8 } });   // SPORELET magic
+  function defOf(cls) {
+    var sp = D.SPECIES.filter(function (s) { return s.cls === cls && s.stage === 0; })[0].id;
+    var d = CB.mon.create(sp, { level: 30 }); d.stats = { hp: 999, atk: 50, def: 60, spd: 50 }; d.hp = 999; d.abilities = []; d.ability = null;
+    return d;
+  }
+  att.abilities = []; att.ability = null;
+  var b = CB.battle.start([att], [defOf('power')], { seed: 1 }), mv = D.MOVES[D.MOVE.hex_ping];
+  var vsP = b.calcDamage(att, b.active(1), mv, { avg: true }).dmg;
+  b = CB.battle.start([att], [defOf('tech')], { seed: 1 });
+  var vsT = b.calcDamage(att, b.active(1), mv, { avg: true }).dmg;
+  b = CB.battle.start([att], [defOf('magic')], { seed: 1 });
+  var vsM = b.calcDamage(att, b.active(1), mv, { avg: true }).dmg;
+  assert(vsP > vsM && vsM > vsT, 'magic hits power hardest, tech least: ' + [vsP, vsM, vsT]);
+  near(vsP / vsM, 1.5, 0.15); near(vsT / vsM, 0.67, 0.1);
+});
+
+function randomTeam(r, n, lvl) {
+  var t = [];
+  for (var i = 0; i < n; i++) {
+    var sp = r.int(100), v = r() < 0.1 ? 'holo' : r() < 0.2 ? 'special' : 'normal';
+    t.push(CB.mon.create(sp, { level: Math.max(1, Math.min(50, lvl + r.range(-3, 3))), variant: v }));
+  }
+  return t;
+}
+function randomAction(b, r) {
+  var o = b.options();
+  if (b.state === 'needSwitch') return { switch: o.canSwitch[r.int(o.canSwitch.length)] };
+  var x = r();
+  if (x < 0.06 && o.canSwitch.length) return { switch: r.pick(o.canSwitch) };
+  if (x < 0.09) return { item: 'patch_kit' };
+  if (x < 0.14 && o.canCapture) return { capture: true, item: r() < 0.5 ? 'rust_shackle' : undefined };
+  if (x < 0.16) return { run: true };
+  if (x < 0.18) return { move: r.int(4) };   // may be invalid/cooling → error event, must not break
+  var ready = o.moves.filter(function (m) { return m.ready; });
+  return { move: ready.length ? r.pick(ready).i : 0 };
+}
+test('battle: 3000 random battles (wild + trainer, 1-3 v 1-3) run to completion without errors', function () {
+  var st = fresh(), r = CB.rng('battles'), results = { win: 0, lose: 0, run: 0, captured: 0 }, turns = 0, evCount = 0;
+  var KNOWN = ['intro', 'turn', 'move', 'status', 'heal', 'recoil', 'ability', 'faint', 'switch', 'needSwitch', 'item', 'captureTry', 'run', 'end', 'error'];
+  for (var g = 0; g < 3000; g++) {
+    st.player.bag = { patch_kit: 3, rust_shackle: 3, revive_shard: 1 };
+    var lvl = r.range(1, 50), wild = r() < 0.6;
+    var mine = randomTeam(r, r.range(1, 3), lvl), foes = randomTeam(r, wild ? 1 : r.range(1, 3), lvl);
+    var b = CB.battle.start(mine, foes, { wild: wild, seed: g, ai: r.int(3) });
+    var safety = 0;
+    b.intro.forEach(function (e) { assert(KNOWN.indexOf(e.t) >= 0, 'event type ' + e.t); });
+    while (b.state !== 'over') {
+      var ev = b.choose(randomAction(b, r));
+      ev.forEach(function (e) {
+        evCount++;
+        assert(KNOWN.indexOf(e.t) >= 0, 'event type ' + e.t);
+        assert(typeof e.text === 'string' && e.text.length, 'event text ' + e.t);
+        if (e.t === 'move') { assert('side' in e && 'move' in e && 'dmg' in e && 'eff' in e && 'crit' in e && 'miss' in e, 'move event shape'); assert(e.dmg >= 0); }
+        if (e.t === 'captureTry') assert(e.shakes >= 0 && e.shakes <= 3 && typeof e.ok === 'boolean');
+      });
+      mine.concat(foes).forEach(function (m) { assert(m.hp >= 0 && m.hp <= m.stats.hp, 'hp in range'); });
+      if (++safety > 200) throw new Error('battle did not end (game ' + g + ')');
+    }
+    turns += b.turn;
+    var end = b.result;
+    assert(end && end.t === 'end', 'end event');
+    results[end.result]++;
+    if (end.result === 'captured') { assert(wild, 'capture only in wild'); assert(b.captured === foes[0]); }
+    if (end.result === 'win') assert(foes.every(function (m) { return m.hp <= 0; }), 'all foes down');
+    if (end.result === 'lose' && !end.forfeit) assert(mine.every(function (m) { return m.hp <= 0; }), 'all mine down');
+    eq(b.choose({ move: 0 })[0].t, 'error', 'no actions after end');
+  }
+  console.log('       ' + JSON.stringify(results) + ' avg turns ' + (turns / 3000).toFixed(1) + ', ' + evCount + ' events');
+  assert(results.win > 100 && results.lose > 100 && results.captured > 50 && results.run > 20, 'all outcomes happen');
+});
+
+test('battle: rules — capture only vs weakened wild, run forfeits trainer fights, cooldowns, needSwitch flow', function () {
+  fresh();
+  var mine = [CB.mon.create(0, { level: 20 }), CB.mon.create(33, { level: 20 })];
+  var wild = CB.mon.create(36, { level: 20 });
+  var b = CB.battle.start(mine, [wild], { wild: true, seed: 3 });
+  eq(b.options().captureLocked, true);
+  var e = b.choose({ capture: true });
+  eq(e[0].t, 'error'); eq(e[0].why, 'weakenFirst', 'must fight first');
+  var t = CB.battle.start(mine, [CB.mon.create(36, { level: 20 })], { wild: false, arena: 0, seed: 3 });
+  t.active(1).hp -= 5;
+  eq(t.choose({ capture: true })[0].why, 'noCapture');
+  var f = t.choose({ run: true });
+  eq(t.result.result, 'lose'); eq(t.result.forfeit, true);
+  // cooldown: find a cool-2 move, use it, it's unavailable for 2 turns
+  var m = CB.mon.create(2, { level: 50 }), foe = CB.mon.create(5, { level: 50 });
+  foe.stats.hp = foe.hp = 99999;
+  var slot = m.moves.findIndex(function (id) { return D.MOVES[id].cool === 2; });
+  assert(slot >= 0, 'has a cool-2 move');
+  var bb = CB.battle.start([m], [foe], { wild: true, seed: 9 });
+  bb.choose({ move: slot });
+  eq(bb.options().moves[slot].ready, false); eq(bb.options().moves[slot].cdLeft, 2);
+  eq(bb.choose({ move: slot })[0].why, 'cooldown');
+  var basic = m.moves.findIndex(function (id) { return D.MOVES[id].cool === 0; });
+  bb.choose({ move: basic }); eq(bb.options().moves[slot].cdLeft, 1);
+  bb.choose({ move: basic }); eq(bb.options().moves[slot].ready, true);
+  // needSwitch: player's lead faints, must pick a replacement
+  var weak = CB.mon.create(0, { level: 2 }), back = CB.mon.create(3, { level: 30 }), brute = CB.mon.create(2, { level: 50 });
+  var nb = CB.battle.start([weak, back], [brute], { wild: true, seed: 5 });
+  var guard = 0;
+  while (nb.state === 'choose' && guard++ < 20) nb.choose({ move: 0 });
+  eq(nb.state, 'needSwitch');
+  eq(nb.choose({ move: 0 })[0].why, 'needSwitch');
+  eq(nb.choose({ switch: 0 })[0].t, 'error', 'cannot send fainted');
+  var sw = nb.choose({ switch: 1 });
+  eq(sw[0].t, 'switch'); eq(nb.state, 'choose');
+  void f;
+});
+
+test('battle: capture odds sane (hp, rarity, variant, shackle) and match empirical rate', function () {
+  var c = CB.mon.create(0, { level: 10 }), cc = CB.battle.captureChance;
+  c.hp = c.stats.hp - 1; var high = cc(c);
+  c.hp = Math.ceil(c.stats.hp * 0.5); var mid = cc(c);
+  c.hp = 1; var low = cc(c);
+  assert(high < mid && mid < low, 'lower hp → easier: ' + [high, mid, low]);
+  assert(cc(c, 'rust_shackle') > low && cc(c, 'chrome_shackle') > cc(c, 'rust_shackle') && cc(c, 'black_ice_shackle') >= cc(c, 'chrome_shackle'), 'shackles');
+  eq(cc(c, 'null_shackle'), 1);
+  var rare = CB.mon.create(2, { level: 40 }); rare.hp = 1;   // rarity 3 stage
+  var myth = CB.mon.create(20, { level: 40 }); myth.hp = 1;  // rarity 5
+  assert(cc(myth) < cc(rare) && cc(rare) < low, 'rarity');
+  var holo = CB.mon.create(0, { level: 10, variant: 'holo' }); holo.hp = 1;
+  assert(cc(holo) < low, 'holo harder');
+  for (var sp = 0; sp < 100; sp++) { var x = CB.mon.create(sp, { level: 20 }); x.hp = 1; var p = cc(x); assert(p >= 0.02 && p <= 0.97, 'range'); }
+  // empirical: 4000 throws at a 50% hp common with a rust shackle
+  fresh(); var ok = 0, N = 4000, expect = 0;
+  for (var i = 0; i < N; i++) {
+    CB.state.player.bag = { rust_shackle: 1 };
+    var me = CB.mon.create(0, { level: 10 }), w = CB.mon.create(3, { level: 10, variant: 'normal' });
+    w.hp = Math.ceil(w.stats.hp / 2);
+    var b = CB.battle.start([me], [w], { wild: true, seed: 1000 + i });
+    expect = CB.battle.captureChance(w, 'rust_shackle', { leadLvl: me.lvl });
+    var ev = b.choose({ capture: true, item: 'rust_shackle' });
+    if (ev.some(function (e) { return e.t === 'captureTry' && e.ok; })) ok++;
+  }
+  near(ok / N, expect, 0.03, 'empirical capture rate');
+  console.log('       50% hp common + rust shackle: expected ' + expect.toFixed(3) + ' got ' + (ok / N).toFixed(3));
+});
+
+test('battle: CPU AI is not dumb (beats a random player most of the time at equal strength)', function () {
+  var r = CB.rng('ai'), cpuWins = 0, N = 300;
+  for (var g = 0; g < N; g++) {
+    var lvl = r.range(10, 40);
+    var seedTeam = randomTeam(r, 3, lvl);
+    var mine = seedTeam.map(function (m) { return CB.mon.create(m.sp, { level: m.lvl, genes: m.genes }); });
+    var foes = seedTeam.map(function (m) { return CB.mon.create(m.sp, { level: m.lvl, genes: m.genes }); });
+    var b = CB.battle.start(mine, foes, { wild: false, arena: 9, seed: g, ai: 2 });
+    var safety = 0;
+    while (b.state !== 'over' && safety++ < 400) {
+      var o = b.options();
+      if (b.state === 'needSwitch') { b.choose({ switch: o.canSwitch[0] }); continue; }
+      var ready = o.moves.filter(function (m) { return m.ready; });
+      b.choose({ move: ready.length ? r.pick(ready).i : 0 });
+    }
+    if (b.result.result === 'lose') cpuWins++;
+  }
+  console.log('       smart CPU beat a random-move mirror team ' + cpuWins + '/' + N);
+  assert(cpuWins / N > 0.6, 'cpu win rate ' + cpuWins / N);
+});
+
+test('battle: arena ladder escalates, teams deterministic, afterBattle grants xp/loot/rank/champion', function () {
+  var A = CB.battle.ARENA;
+  assert(A.length >= 8);
+  for (var i = 1; i < A.length; i++) assert(A[i].lvl > A[i - 1].lvl, 'escalating');
+  var t1 = CB.battle.arenaTeam(5), t2 = CB.battle.arenaTeam(5);
+  eq(t1.map(function (m) { return m.sp; }).join(), t2.map(function (m) { return m.sp; }).join(), 'deterministic');
+  eq(CB.battle.arenaTeam(0).length, 1); eq(CB.battle.arenaTeam(9).length, 3);
+  assert(CB.battle.arenaTeam(9).some(function (m) { return m.variant === 'holo'; }), 'boss has a holo');
+  var st = fresh();
+  var hero = CB.mon.create(8, { level: 50 }); CB.game.keep(hero);
+  for (var rank = 0; rank < A.length; rank++) {
+    var b = CB.battle.startArena(st.team, rank, { seed: rank });
+    b.sides[1].team.forEach(function (m) { m.hp = 1; });
+    var guard = 0;
+    while (b.state !== 'over' && guard++ < 50) { CB.mon.heal(hero); b.choose({ move: hero.moves.findIndex(function (id) { return D.MOVES[id].power > 0 && D.MOVES[id].cool === 0; }) }); }
+    eq(b.result.result, 'win', 'rank ' + rank);
+    var ev = CB.game.afterBattle(b);
+    assert(ev.some(function (e) { return e.t === 'rank'; }), 'rank up');
+    eq(CB.game.afterBattle(b).length, 0, 'afterBattle is idempotent');
+  }
+  eq(st.player.arenaRank, A.length); eq(st.flags.champion, true);
+  assert(st.player.scrap > 50, 'scrap loot');
+  assert(CB.game.hasItem('prism_catalyst'), 'boss item');
+});
+
+test('game: full loop — first scan egg → hatch → keep → wild fight → capture → keep/dissolve → save', function () {
+  var st = fresh();
+  var r = CB.game.firstScan('9300601483402');
+  eq(r.kind, 'egg'); eq(st.eggs.length, 1); eq(st.flags.started, true);
+  var m = CB.game.hatch(r.egg, { nick: 'KURO' });
+  eq(st.eggs.length, 0); eq(m.nick, 'KURO'); eq(CB.mon.name(m), 'KURO');
+  eq(CB.game.keep(m).where, 'team');
+  eq(CB.game.dissolve(m), 0, 'cannot dissolve last beast');
+  CB.mon.gainXp(m, CB.mon.xpFor(12));
+  var w = CB.mon.create(3, { level: 8 }); w.wild = true;
+  var b = CB.battle.startWild(st.team, w, { seed: 4 });
+  var guard = 0;
+  while (b.state !== 'over' && guard++ < 60) {
+    if (w.hp < w.stats.hp * 0.6) b.choose({ capture: true, item: 'null_shackle' in st.player.bag ? 'null_shackle' : undefined });
+    else b.choose({ move: 0 });
+    if (w.hp < w.stats.hp && !st.player.bag.null_shackle) st.player.bag.null_shackle = 1;
+  }
+  var ev = CB.game.afterBattle(b);
+  if (b.result.result === 'captured') {
+    var cap = ev.filter(function (e) { return e.t === 'captured'; })[0];
+    assert(cap && cap.mon === w);
+    eq(CB.game.keep(w).where, 'team'); eq(st.team.length, 2);
+    assert(CB.dex.isCaught(3));
+    var scrap = st.player.scrap, got = CB.game.dissolve(w);
+    assert(got > 0 && st.player.scrap === scrap + got && st.team.length === 1, 'dissolve');
+    eq(st.flags.graveyard.length, 1);
+  } else assert(b.result.result === 'win' || b.result.result === 'lose');
+  assert(CB.dex.count().seen >= 1);
+  // box overflow
+  for (var i = 0; i < 70; i++) CB.game.keep(CB.mon.create(i % 99, { level: 3 }));
+  eq(st.team.length, 3); eq(st.box.length, 60);
+  eq(CB.game.keep(CB.mon.create(1, { level: 3 })).ok, false, 'box full');
+  eq(CB.game.toBox(st.team[1]).ok, false, 'box full so cannot move');
+  eq(CB.game.toTeam(st.box[0], 2).ok, true, 'swap box ↔ team');
+});
+
+// =============================================================================================
+test('breed: rules, cost, child from parent lines, variant odds rise with special/holo parents, move inheritance', function () {
+  var st = fresh(); st.player.scrap = 99999;
+  var a = CB.mon.create(1, { level: 20 }), b = CB.mon.create(40, { level: 20 }), kid = CB.mon.create(0, { level: 5 });
+  eq(CB.breed.canBreed(a, kid).ok, false, 'lv10+');
+  eq(CB.breed.canBreed(a, a).ok, false, 'partner');
+  eq(CB.breed.canBreed(a, CB.mon.create(99, { level: 30 })).ok, false, 'scrapwire refuses');
+  var c = CB.breed.canBreed(a, b); eq(c.ok, true); assert(c.cost > 0);
+  eq(CB.breed.cost(a, b, 'splice_gel'), Math.ceil(c.cost / 2));
+  var lines = {}, N = 3000, sp = 0, ho = 0, inherited = 0;
+  for (var i = 0; i < N; i++) {
+    var e = CB.breed.make(a, b, { seed: i });
+    lines[e.sp] = (lines[e.sp] || 0) + 1;
+    eq(D.SPECIES[e.sp].stage, 0, 'eggs are stage 1');
+    if (e.variant === 'special') sp++; if (e.variant === 'holo') ho++;
+    if (e.extraMove != null) inherited++;
+    D.STATS.forEach(function (s) { assert(e.genes[s] >= 0 && e.genes[s] <= 15); });
+    assert(e.steps > 0 && e.style && e.style.tribe === D.SPECIES[e.sp].tribe);
+  }
+  var parentShare = ((lines[0] || 0) + (lines[39] || 0)) / N;
+  assert(parentShare > 0.93, 'child from parent lines ' + parentShare);
+  near(sp / N, 1 / 12, 0.02, 'base special'); near(ho / N, 1 / 64, 0.01, 'base holo');
+  assert(inherited / N > 0.9, 'inherits a move');
+  var hs = CB.mon.create(1, { level: 20, variant: 'holo' }), hb = CB.mon.create(40, { level: 20, variant: 'holo' });
+  var o1 = CB.breed.odds(a, b), o2 = CB.breed.odds(hs, hb), o3 = CB.breed.odds(hs, hb, 'prism_catalyst');
+  assert(o2.holo > o1.holo * 3 && o3.holo > o2.holo && o2.special > o1.special, 'variant odds rise');
+  // mutagen spreads across the parents' tribes
+  var mut = {}; for (var j = 0; j < 500; j++) mut[CB.breed.make(a, b, { seed: j, catalyst: 'mutagen' }).sp] = 1;
+  assert(Object.keys(mut).length > 8, 'mutagen variety');
+  // twin catalyst → two inherited moves
+  var tw = CB.breed.make(a, b, { seed: 7, catalyst: 'twin_catalyst' });
+  assert(tw.extraMoves.length === 2, 'twin');
+  var baby = CB.mon.hatch(tw);
+  tw.extraMoves.forEach(function (id) { assert(baby.known.indexOf(id) >= 0, 'hatched with inherited move'); });
+  // via game: pays scrap, adds egg, rest until tomorrow
+  CB.game.keep(a); CB.game.keep(b);
+  var before = st.player.scrap, g = CB.game.breed(a, b);
+  eq(g.ok, true); eq(st.player.scrap, before - g.cost); eq(st.eggs.length, 1);
+  eq(CB.game.breed(a, b).ok, false, 'resting');
+  eq(CB.game.hatch(g.egg), null, 'egg needs steps');
+  for (var s = 0; s < 20; s++) CB.game.stepEggs(1);
+  var hatched = CB.game.hatch(g.egg); assert(hatched && hatched.lvl === 1);
+});
+
+test('train: specs for all 4 stats, scoring, apply raises stats, caps, hunger', function () {
+  var m = CB.mon.create(9, { level: 20 });
+  ['atk', 'def', 'spd', 'hp'].forEach(function (stat) {
+    var spec = CB.train.run(stat, m);
+    assert(['timing', 'hold', 'mash', 'track'].indexOf(spec.type) >= 0 && spec.duration > 0, stat);
+    var perfect = spec.type === 'timing' ? spec.zones.map(function (z) { return z.c; }) : spec.type === 'hold' ? spec.zones.map(function (z) { return (z.lo + z.hi) / 2; }) : spec.type === 'mash' ? spec.target : 1;
+    var bad = spec.type === 'timing' ? spec.zones.map(function (z) { return z.c > 0.5 ? 0 : 1; }) : spec.type === 'hold' ? [1, 1, 1] : 0;
+    eq(CB.train.score(spec, perfect), 1, stat + ' perfect'); eq(CB.train.score(spec, bad), 0, stat + ' bad');
+    m.hunger = 0;
+    var before = m.stats[stat], r = CB.train.apply(m, stat, 1);
+    eq(r.ok, true); eq(r.gain, 3); eq(r.perfect, true); assert(m.stats[stat] > before, stat + ' raised');
+    assert(r.events.some(function (e) { return e.t === 'statUp'; }));
+  });
+  var spec = CB.train.run('atk', m); for (var t = 0; t < 3000; t += 250) { var c = CB.train.cursorAt(spec, t); assert(c >= 0 && c <= 1); }
+  var hs = CB.train.run('hp', m); for (var u = 0; u < 7000; u += 300) { var z = CB.train.zoneAt(hs, u); assert(z >= 0 && z <= 1); }
+  m.hunger = 95; eq(CB.train.apply(m, 'atk', 1).ok, false, 'too hungry');
+  m.hunger = 0; m.train.atk = CB.mon.TRAIN_CAP; eq(CB.train.apply(m, 'atk', 1).gain, 0, 'capped');
+  eq(CB.train.apply(m, 'def', 75).gain, 2, 'accepts 0..100 scores');
+});
+
+test('items: use outside battle (food, potion, revive, chip, xp chip, key; shackle refused)', function () {
+  var st = fresh(), m = CB.mon.create(0, { level: 15 }); CB.game.keep(m);
+  st.player.bag = { patch_kit: 1, revive_shard: 1, atk_chip: 1, xp_chip: 1, scrap_snack: 1, rust_shackle: 1, team_flush: 1 };
+  eq(CB.items.use('patch_kit', m).ok, false, 'full hp');
+  m.hp = 1; eq(CB.items.use('patch_kit', m).ok, true); assert(m.hp > 1); eq(st.player.bag.patch_kit, undefined, 'consumed');
+  m.hp = 0; eq(CB.items.use('revive_shard', m).ok, true); assert(m.hp > 0);
+  var atk = m.stats.atk; eq(CB.items.use('atk_chip', m).ok, true); assert(m.stats.atk > atk);
+  var lv = m.lvl; CB.items.use('xp_chip', m); assert(m.lvl >= lv);
+  m.hunger = 50; eq(CB.items.use('scrap_snack', m).ok, true); eq(m.hunger, 20);
+  eq(CB.items.use('rust_shackle', m).ok, false); eq(st.player.bag.rust_shackle, 1, 'not consumed');
+  m.hp = 3; eq(CB.items.use('team_flush').ok, true);
+  eq(CB.items.use('patch_kit', m).ok, false, 'none left');
+  st.player.scrap = 100; eq(CB.game.buy('patch_kit').ok, true); eq(st.player.scrap, 100 - D.ITEMS.patch_kit.price);
+  eq(CB.game.buy('null_shackle').ok, false, 'not sold');
+});
+
+test('battle: items inside battle (potion on active / benched, revive, shackle via item)', function () {
+  var st = fresh(); st.player.bag = { patch_kit: 2, revive_shard: 1 };
+  var a = CB.mon.create(0, { level: 20 }), c = CB.mon.create(3, { level: 20 });
+  var foe = CB.mon.create(6, { level: 5 });
+  var b = CB.battle.start([a, c], [foe], { wild: true, seed: 2 });
+  eq(b.choose({ item: 'patch_kit' })[0].why, 'fullHp');
+  a.hp = 5; var ev = b.choose({ item: 'patch_kit' });
+  assert(ev.some(function (e) { return e.t === 'item'; }) && a.hp > 5, 'potion used');
+  c.hp = 0; ev = b.choose({ item: 'revive_shard', target: 1 });
+  assert(c.hp > 0, 'revived benched');
+  eq(b.choose({ item: 'revive_shard', target: 1 })[0].t, 'error', 'none left');
+});
+
+// =============================================================================================
+test('save: versioned round trip, migration from unversioned, corrupt save → null, reset', function () {
+  var st = fresh(); CB.save.reset();
+  eq(CB.save.load(), null);
+  var m = CB.mon.create(12, { level: 22, variant: 'special', nick: 'OMEN' }); CB.game.keep(m);
+  CB.dex.mark(12, 'special', 'caught'); st.player.scrap = 777; st.eggs.push(CB.breed.make(m, CB.mon.create(1, { level: 20 }), { seed: 1 }));
+  assert(CB.save.save(st));
+  var back = CB.save.load();
+  eq(JSON.stringify(back), JSON.stringify(st), 'round trip identical');
+  CB.game.load(); eq(CB.state.player.scrap, 777); eq(CB.state.team[0].nick, 'OMEN');
+  var exp = CB.save.exportString(); eq(JSON.stringify(CB.save.importString(exp)), JSON.stringify(CB.state), 'export/import');
+  // unversioned legacy blob
+  var legacy = { player: { name: 'OLD', scrap: 5 }, team: [{ uid: 'x1', sp: 0, variant: 'normal', lvl: 3, xp: 12, hp: 10, stats: { hp: 20, atk: 9, def: 9, spd: 9 }, genes: { hp: 1, atk: 1, def: 1, spd: 1 }, moves: [40] }] };
+  CB.save._store().setItem(CB.save.KEY, JSON.stringify(legacy));
+  var mig = CB.save.load();
+  eq(mig.v, CB.save.VERSION); eq(mig.player.name, 'OLD'); assert(mig.player.bag && mig.box && mig.dex && mig.flags.graveyard, 'filled');
+  assert(mig.team[0].train && mig.team[0].known && mig.team[0].abilities, 'monster fields filled');
+  CB.save._store().setItem(CB.save.KEY, '{not json');
+  eq(CB.save.load(), null, 'corrupt');
+  CB.save.reset(); eq(CB.save.exists(), false);
+});
+
+// =============================================================================================
+// Barcode rendering (independent encoder, NOT zxing's writer) → decode with the vendored zxing via CB.reader
+var L_CODES = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
+var G_CODES = L_CODES.map(function (c) { return c.split('').reverse().map(function (b) { return b === '1' ? '0' : '1'; }).join('').split('').map(function (b) { return b === '1' ? '0' : '1'; }).join(''); });
+// G = reverse of R; R = complement of L
+var R_CODES = L_CODES.map(function (c) { return c.split('').map(function (b) { return b === '1' ? '0' : '1'; }).join(''); });
+G_CODES = R_CODES.map(function (c) { return c.split('').reverse().join(''); });
+var PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
+function ean13Modules(code) {
+  var p = PARITY[+code[0]], s = '101';
+  for (var i = 1; i <= 6; i++) s += (p[i - 1] === 'L' ? L_CODES : G_CODES)[+code[i]];
+  s += '01010';
+  for (var j = 7; j <= 12; j++) s += R_CODES[+code[j]];
+  return s + '101';
+}
+function ean8Modules(code) {
+  var s = '101';
+  for (var i = 0; i < 4; i++) s += L_CODES[+code[i]];
+  s += '01010';
+  for (var j = 4; j < 8; j++) s += R_CODES[+code[j]];
+  return s + '101';
+}
+// Code-128 set B: bar/space widths for values 0..106 (106 = stop)
+var C128 = ('212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 ' +
+  '123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 ' +
+  '111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 ' +
+  '231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 ' +
+  '141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 ' +
+  '124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 ' +
+  '311141 411131 211412 211214 211232 2331112').split(' ');
+function code128Modules(txt) {
+  var vals = [104], sum = 104;
+  for (var i = 0; i < txt.length; i++) { var v = txt.charCodeAt(i) - 32; vals.push(v); sum += v * (i + 1); }
+  vals.push(sum % 103); vals.push(106);
+  var s = '';
+  vals.forEach(function (v) { var w = C128[v]; for (var k = 0; k < w.length; k++) s += (k % 2 ? '0' : '1').repeat(+w[k]); });
+  return s;
+}
+// render modules → luminance image with quiet zone, optional blur/noise/contrast/rotation
+function render(mods, o) {
+  o = o || {};
+  var mw = o.module || 3, quiet = 12 * mw, bw = mods.length * mw;
+  var w = o.width || (bw + quiet * 2 + 40), h = o.height || 160;
+  var x0 = Math.floor((w - bw) / 2), y0 = Math.floor(h * 0.15), y1 = Math.floor(h * 0.85);
+  var lum = new Uint8ClampedArray(w * h), white = o.white || 225, black = o.black || 30, rr = CB.rng('img' + mods.length + (o.seed || 0));
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var on = false;
+    if (y >= y0 && y < y1 && x >= x0 && x < x0 + bw) on = mods[Math.floor((x - x0) / mw)] === '1';
+    lum[y * w + x] = on ? black : white;
+  }
+  if (o.blur) {   // box blur horizontally
+    var out = new Uint8ClampedArray(w * h);
+    for (var yy = 0; yy < h; yy++) for (var xx = 0; xx < w; xx++) {
+      var s = 0, n = 0;
+      for (var k = -o.blur; k <= o.blur; k++) { var xk = Math.max(0, Math.min(w - 1, xx + k)); s += lum[yy * w + xk]; n++; }
+      out[yy * w + xx] = s / n;
+    }
+    lum = out;
+  }
+  if (o.noise) for (var q = 0; q < lum.length; q++) lum[q] = Math.max(0, Math.min(255, lum[q] + (rr() - 0.5) * 2 * o.noise));
+  if (o.gradient) for (var g = 0; g < lum.length; g++) lum[g] = Math.max(0, lum[g] - Math.floor((g % w) / w * o.gradient));
+  if (o.rotate) {   // 90° → barcode held vertically
+    var rot = new Uint8ClampedArray(w * h);
+    for (var ry = 0; ry < h; ry++) for (var rx = 0; rx < w; rx++) rot[rx * h + (h - 1 - ry)] = lum[ry * w + rx];
+    return { lum: rot, w: h, h: w };
+  }
+  return { lum: lum, w: w, h: h };
+}
+
+test('reader: vendored ZXing decodes rendered EAN-13 / UPC-A / EAN-8 / Code-128 (clean, blurred, noisy, small, rotated)', function () {
+  assert(CB.reader.available(), 'ZXing loaded');
+  var r = CB.rng('codes'), ok = 0, total = 0, fails = [];
+  function check(img, expect, label, scanKey) {
+    total++;
+    var res = CB.reader.decodeLuminance(img.lum, img.w, img.h);
+    var got = res && res.text;
+    var good = got === expect || (scanKey && res && CB.scan.validate(got, res.format).key === CB.scan.validate(expect).key);
+    if (good) ok++; else fails.push(label + ' want ' + expect + ' got ' + JSON.stringify(res));
+    return res;
+  }
+  for (var i = 0; i < 40; i++) {
+    var code = randomEAN13(r);
+    if (code[0] === '0') continue;
+    var mods = ean13Modules(code);
+    check(render(mods, { module: 3 }), code, 'clean');
+    check(render(mods, { module: 2, blur: 1, noise: 30, seed: i }), code, 'blur+noise');
+    check(render(mods, { module: 3, blur: 1, noise: 45, seed: i }), code, 'heavy noise');
+    check(render(mods, { module: 2, gradient: 90, white: 200, black: 60, seed: i }), code, 'low contrast + shadow');
+    check(render(mods, { module: 3, rotate: true }), code, 'rotated 90');
+  }
+  // UPC-A = EAN-13 with a leading 0 (zxing reports 12 digits as upc_a; the scan key must match)
+  for (var u = 0; u < 10; u++) {
+    var b = '0'; for (var d = 0; d < 11; d++) b += r.int(10);
+    var upc13 = b + CB.scan.checkDigit(b), res = check(render(ean13Modules(upc13), { module: 3 }), upc13, 'upc-a', true);
+    if (res) eq(CB.scan.decode(res.text, { format: res.format }).kind !== 'invalid', true);
+  }
+  for (var e = 0; e < 10; e++) {
+    var b8 = ''; for (var d8 = 0; d8 < 7; d8++) b8 += r.int(10);
+    var c8 = b8 + CB.scan.checkDigit(b8);
+    var r8 = check(render(ean8Modules(c8), { module: 3, blur: 1 }), c8, 'ean-8');
+    if (r8) eq(r8.format, 'ean_8');
+  }
+  // Code-128 (set B) via our own encoder
+  ['CODEBEASTZ-01', 'GOAT_OS', 'r1-film-cam'].forEach(function (txt) {
+    var res2 = check(render(code128Modules(txt), { module: 2, noise: 20 }), txt, 'code128 ' + txt);
+    if (res2) eq(res2.format, 'code_128');
+  });
+  // a blank frame decodes to nothing, quickly
+  var blank = render('', { width: 640, height: 480, noise: 40 }), t0 = Date.now();
+  eq(CB.reader.decodeLuminance(blank.lum, blank.w, blank.h), null);
+  var dt = Date.now() - t0;
+  assert(dt < 400, 'empty frame must be cheap (G1 is ~6x slower): ' + dt + 'ms');
+  console.log('       decoded ' + ok + '/' + total + ' rendered barcodes; empty 640x480 frame in ' + dt + 'ms');
+  if (fails.length) console.log('       misses: ' + fails.slice(0, 5).join(' | '));
+  assert(ok / total >= 0.95, 'decode rate ' + ok + '/' + total);
+});
+
+test('reader: decoded camera text flows into CB.scan.decode with the format hint', function () {
+  var res = CB.reader.decodeLuminance(render(ean13Modules('9300601483402'), { module: 3 }).lum, render(ean13Modules('9300601483402'), { module: 3 }).w, 160);
+  assert(res, 'decoded'); eq(res.text, '9300601483402'); eq(res.format, 'ean_13');
+  var s = CB.scan.decode(res.text, { format: res.format, teamLevel: 5 });
+  eq(s.kind, CB.scan.decode('9300601483402', { teamLevel: 5 }).kind);
+});
+
+console.log('\n' + passed + ' passed, ' + failed + ' failed');
+process.exit(failed ? 1 : 0);

@@ -6,3 +6,6 @@ __pycache__/
 *.pyc
 build.log
 pi/update.log
+docs/codebeastz/tests/shots/
+docs/codebeastz/art/contact_sheet.png
+node_modules/
