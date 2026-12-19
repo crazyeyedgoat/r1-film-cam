@@ -53,6 +53,29 @@ object FxPlayer {
         return Clip(track, pcm.size / (2 * ch), rate)
     }
 
+    // Also during boot: Android's audio manager (the "audio" service in system_server) isn't up yet, and AudioTrack
+    // insists on registering with it. Hand it a stand-in that accepts and ignores everything; the sound itself goes
+    // straight to audioserver, which is already running.
+    private fun stubAudioServiceIfMissing() {
+        try {
+            val sm = Class.forName("android.os.ServiceManager")
+            if (sm.getMethod("checkService", String::class.java).invoke(null, "audio") != null) return
+            val iface = Class.forName("android.media.IAudioService")
+            val stub = java.lang.reflect.Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, m, _ ->
+                when (m.returnType) {
+                    Int::class.javaPrimitiveType -> 1
+                    Long::class.javaPrimitiveType -> 0L
+                    Float::class.javaPrimitiveType -> 0f
+                    Boolean::class.javaPrimitiveType -> false
+                    else -> null
+                }
+            }
+            val f = Class.forName("android.media.PlayerBase").getDeclaredField("sService")
+            f.isAccessible = true; f.set(null, stub)
+            println("goatfx: audio service not up yet, using a stand-in")
+        } catch (e: Throwable) { println("goatfx: no stand-in: $e") }
+    }
+
     private fun uptimeCs(): Long = (SystemClock.elapsedRealtime() / 10)
 
     private fun play(c: Clip, startCs: Long) {
@@ -68,7 +91,17 @@ object FxPlayer {
     @JvmStatic fun main(args: Array<String>) {
         val dir = File(args.getOrElse(0) { "/product/etc/goat" })
         val cues = File(args.getOrElse(1) { "/dev/goatfx" })
-        val clips = mapOf("intro" to load(File(dir, "intro.wav")), "roar" to load(File(dir, "roar.wav")))
+        stubAudioServiceIfMissing()
+        // keep trying until audio can be opened; play() skips ahead by however late we are
+        fun tryLoad(name: String): Clip? {
+            val giveUp = SystemClock.elapsedRealtime() + 60_000
+            while (SystemClock.elapsedRealtime() < giveUp) {
+                try { return load(File(dir, "$name.wav")) } catch (e: Throwable) { println("goatfx: $name not yet: $e") }
+                SystemClock.sleep(100)
+            }
+            return null
+        }
+        val clips = mapOf("intro" to tryLoad("intro"), "roar" to tryLoad("roar"))
         println("goatfx: ready " + clips.filterValues { it != null }.keys)
         val done = mutableSetOf<String>()
         val until = SystemClock.elapsedRealtime() + 240_000
