@@ -18,10 +18,8 @@ on init
     mkdir /dev/hidg1 0700 root root
     mkdir /dev/hidg2 0700 root root
 
-# 3. boot diagnosis: let the rw-system.sh trace through to the kernel log, and keep that log before it scrolls away
-on early-init
-    write /proc/sys/kernel/printk_devkmsg on
-
+# 3. boot diagnosis: keep the whole boot's kernel log and props before the log scrolls away (~40 min).
+#    Taken at boot complete; also read /proc/bootprof (MediaTek boot timeline) any time.
 service goat_diag /system/bin/sh -c "dmesg > /data/local/tmp/goat_boot_dmesg.txt; getprop > /data/local/tmp/goat_boot_props.txt"
     user root
     group root
@@ -29,5 +27,5 @@ service goat_diag /system/bin/sh -c "dmesg > /data/local/tmp/goat_boot_dmesg.txt
     disabled
     oneshot
 
-on post-fs-data
+on property:sys.boot_completed=1
     start goat_diag

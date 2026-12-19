@@ -51,8 +51,23 @@ CMD
 } > .cmds
 $DBG -w -f .cmds "$OUT" 2>&1 | grep -v -e '^debugfs' -e 'File not found by ext2_lookup' -e '^$' || true
 
-# boot-time trace of TrebleDroid's rw-system.sh (43 s on the G1): every line it runs goes to the kernel log
-if [ "${TRACE_RW:-1}" = 1 ]; then
+# faster boot: TrebleDroid's vndk.rc has "on property:ro.sf.lcd_density=* / restart surfaceflinger". Boot-time property
+# triggers run just after the "boot" action, so it kills the freshly started SurfaceFlinger (~14.5 s); SF's onrestart then
+# restarts zygote, zygote's restarts audioserver, and init holds SF's restart until 5 s after its first start. Net cost
+# ~10 s: the boot animation starts at ~24 s instead of ~14 s and system_server waits on SF. The G1's density is fixed
+# (320, vendor build.prop), so the trigger does nothing useful here: drop it.
+$DBG -R "dump /system/etc/init/vndk.rc .vndk.orig" "$OUT" 2>/dev/null
+if grep -q '^on property:ro.sf.lcd_density=\*' .vndk.orig; then
+  $DBG -R "ea_get -f .vndkctx /system/etc/init/vndk.rc security.selinux" "$OUT" 2>/dev/null
+  awk '/^on property:ro.sf.lcd_density=\*/{skip=1; next} skip && /^[[:space:]]+restart surfaceflinger/{next} {skip=0; print}' .vndk.orig > .vndk.new
+  printf 'rm /system/etc/init/vndk.rc\nwrite .vndk.new /system/etc/init/vndk.rc\nsif /system/etc/init/vndk.rc mode 0100644\nsif /system/etc/init/vndk.rc uid 0\nsif /system/etc/init/vndk.rc gid 0\nea_set -f .vndkctx /system/etc/init/vndk.rc security.selinux\n' > .vndkcmds
+  $DBG -w -f .vndkcmds "$OUT" >/dev/null 2>&1
+  echo "  vndk.rc: removed the lcd_density -> restart surfaceflinger trigger ($(wc -l < .vndk.orig) -> $(wc -l < .vndk.new) lines)"
+fi
+
+# boot-time trace of TrebleDroid's rw-system.sh. Off by default: it takes 0.4 s (not 43 s), and SELinux keeps init from
+# turning off kmsg rate-limiting, so the trace was dropped anyway. TRACE_RW=1 to put it back.
+if [ "${TRACE_RW:-0}" = 1 ]; then
   $DBG -R "dump /system/bin/rw-system.sh .rw.orig" "$OUT" 2>/dev/null
   $DBG -R "ea_get -f .rwctx /system/bin/rw-system.sh security.selinux" "$OUT" 2>/dev/null
   st=$($DBG -R "stat /system/bin/rw-system.sh" "$OUT" 2>/dev/null)
