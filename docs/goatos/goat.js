@@ -283,6 +283,7 @@ const ICONS = {
 };
 const CARDS = [
   { id: "claude",   n: "claude",       s: "hold to talk, anywhere",  b: "> ask me anything",        e: "#7dffa0", ic: "chat" },
+  { id: "claudeai", n: "claude.ai",    s: "your account: same chats", b: "> open my claude",      e: "#d97757", ic: "chat" },
   { id: "tr",       n: "translator",   s: "hold, speak, it talks back", b: "> en ⇄ fr",            e: "#5aa0b0", ic: "tr" },
   { id: "cam",      n: "film_cam",     s: "24 exp, no previews",     b: "> opens the camera",       e: "#d11a2a", ic: "cam" },
   { id: "kuro",     n: "kuro_world",   s: "goatberrypi:8080",        b: "> go see her",             e: "#e8e2d0", ic: "cat" },
@@ -336,6 +337,7 @@ function openCard() {
     return go(u.toString());
   }
   if (id === "lab") return go(where("lab"));
+  if (id === "claudeai") return go("https://claude.ai/new");      // the real account: chats, projects, memory
   if (id === "term") {
     if (N && N.launch("com.termux")) return;
     return toast("install termux (f-droid) for a real shell", 2500);
