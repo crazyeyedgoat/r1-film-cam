@@ -1,6 +1,6 @@
 # CODEBEASTZ — GUI/integration test report
 
-Run on 2026-12-20. Target: the G1 — 384x512 CSS px WebView, deviceScaleFactor 1.25 (480x640 physical). Chromium (Playwright) headless.
+Run on 2026-12-20 (re-run after ROSTER 150 / DESIGN §7). Target: the G1 — 384x512 CSS px WebView, deviceScaleFactor 1.25 (480x640 physical). Chromium (Playwright) headless.
 
 ```
 NODE_PATH=$(npm root -g) node tests/e2e.js     # full session, 60 screenshots → tests/shots/
@@ -11,9 +11,9 @@ node tests/engine.test.js                      # CODE's engine tests
 ## Results
 | suite | result |
 |---|---|
-| `tests/e2e.js` | **PASSED**: 17/17 checks, 60 screenshots, 0 console errors |
+| `tests/e2e.js` | **PASSED**: 26/26 checks, 75 screenshots, 0 console errors |
 | `tests/input.js` | **PASSED**: 11/11 checks |
-| `tests/engine.test.js` (CODE) | **26 passed, 0 failed** |
+| `tests/engine.test.js` (CODE) | **33 passed, 0 failed** |
 
 `e2e.js` drives the game **only through `window.goat.input('wheel'|'press'|'holdStart'|'holdEnd')`**, the way goat_os does, with a fake camera
 (`--use-fake-device-for-media-stream`). Session: title → new game → intro → scan (fake cam live) → **manual digit entry** (13 digits by wheel) →
@@ -30,13 +30,26 @@ double press ignored; rabbit-only window events work; a tap on a menu row picks 
 **Performance** (CDP CPU throttle 4x): average frame work 0.6 ms on home, 3.5 ms on scan (camera + decode every 250 ms), well inside the
 33 ms budget at 30 fps. Press → next screen visible: ~470 ms (that's the 140 ms wipe ×2 plus test polling; input itself is immediate).
 
+## ROSTER 150 (added to the e2e)
+- **2-stage line:** a #100 at lv22 shows "evolve ready", evolves to #101, then reads "final form" (`54-56`).
+- **Single:** #124 at lv40 reads "can't evolve" and has no evolve action (`56-mon-single-cant-evolve`).
+- **Dex:** 150 entries (`CB.data.DEX_SIZE`). Megas #147-150 are red `???` cells with no number, name or sprite until owned
+  (`57-dex-mega-hidden`). The detail page shows the line's chain for 1-, 2- and 3-stage lines, plus the mega once it's owned
+  (`58-dex-chain-2stage`, `67-dex-mega-detail`).
+- **MEGA SHARD pickup:** a glitch-cache result is injected (no demo code drops a shard), giving a red pulsing reveal with `megaShard` (`59`).
+- **MEGA:** the shard used on the wrong beast says "<name> doesn't react to the shard" and nothing is used (`61`). On IRONMAW lv46
+  with mood 90: confirm → cutscene (charge → screen tear → burst timed to the `mega` sfx detonation at ~2.8 s, `boss` music) →
+  MEGA IRONMAW. One shard is used and the beast screen reads "mega form" (`62-66`).
+- No tribe or stage is derived from the id in `ui/` any more; `CB.ui.G.chain/isMega/isSingle/evoStatus` read `CB.data.SPECIES`.
+
 ## Screenshots
-`tests/shots/01-title.png` … `60-home-night.png`, plus `x-scan-camera-blocked.png`. All were looked at; fixed along the way: wrapped reveal and
+`tests/shots/01-title.png` … `75-home-night.png`, plus `x-scan-camera-blocked.png`. All were looked at; fixed along the way: wrapped reveal and
 bag/box texts (were clipped), enemy status tag overlapping the hp label, toasts leaking onto the next screen, "egg waiting" toast repeating on
 every home visit (now only when an egg is *ready*), arena now names the trainer, hatch burst redone (ring + shell shards), breed odds readable
 over the helix, team "lead" tag no longer collides with the hp bar, battle crit layered over the class hit, lowHp loop, captureShake per shake.
 
 ## Known issues / not covered
+- The mega aura sprite overflows its cell by a few px on the dex detail page and touches the start of the name (it's meant to overflow).
 - Real barcode decoding from a camera isn't exercised headless (the fake camera shows a test pattern). CODE's `reader` tests cover decode →
   `CB.scan.decode`; it needs a check on the G1 with a real product.
 - Audio is not asserted in tests (headless); SOUND's own `audio/tools/check.js` covers the synth. Music/sfx names wired per SOUND's notes.

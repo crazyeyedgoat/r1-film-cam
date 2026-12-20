@@ -12,7 +12,7 @@
   var CB = root.CB = root.CB || {};
   var save = CB.save = CB.save || {};
   save.KEY = 'codebeastz:save';
-  save.VERSION = 1;
+  save.VERSION = 2;
 
   var mem = {};
   function store() {
@@ -31,6 +31,16 @@
       s.team = s.team || []; s.box = s.box || []; s.dex = s.dex || {}; s.eggs = s.eggs || [];
       s.flags = s.flags || {}; s.flags.graveyard = s.flags.graveyard || [];
       s.stats = s.stats || { wins: 0, losses: 0, captures: 0, hatched: 0, dissolved: 0, bred: 0 };
+      return s;
+    },
+    1: function (s) {   // v1 (100-species dex) → v2 (roster 150). The dex is keyed by id so old entries stay valid;
+      s.dex = s.dex || {};   // normalise every entry to the 3-variant arrays and drop anything malformed.
+      Object.keys(s.dex).forEach(function (k) {
+        var e = s.dex[k], id = +k;
+        if (!(id >= 0 && id < 150) || !e) { delete s.dex[k]; return; }
+        e.seen = [0, 1, 2].map(function (i) { return e.seen && e.seen[i] ? 1 : 0; });
+        e.caught = [0, 1, 2].map(function (i) { return e.caught && e.caught[i] ? 1 : 0; });
+      });
       return s;
     }
   };

@@ -80,87 +80,138 @@
   });
 
   // ---------- dex ----------
-  var VN = ['normal', 'special', 'holo'];
+  var VN = ['normal', 'special', 'holo'], VC = function () { return [C.g, C.yellow, C.cyan]; };
+  function any(a) { return !!(a[0] || a[1] || a[2]); }
+  // megas stay '???' until you own one
+  function hidden(id) { return G().isMega(id) && !any(G().dexEntry(id).caught); }
   U.screen('dex', {
     music: 'home',
     enter: function (a) { this.sel = a.sel || 0; this.top = 0; this.detail = false; this.vsel = 0; },
+    n: function () { return G().dexSize(); },
     draw: function (g, t) {
       U.gfx.backdrop(g, 'lab', t);
-      var cnt = G().dexCounts();
+      var cnt = G().dexCounts(), N = this.n();
       T(g, 'dex', 12, 8, { size: 22, color: C.g });
-      T(g, 'seen ' + cnt.seen + '  caught ' + cnt.caught + ' /100', 228, 12, { size: 14, align: 'right', color: C.g2 });
+      T(g, 'seen ' + cnt.seen + '  caught ' + cnt.caught + ' /' + N, 228, 12, { size: 14, align: 'right', color: C.g2 });
       U.rect(g, 12, 30, 216, 1, C.g3);
       if (this.detail) return this.drawDetail(g, t);
-      var cols = 5, cw = 44, ch = 50, rows = 4, x0 = 10, y0 = 36;
+      var cols = 5, cw = 44, ch = 50, rows = 4, x0 = 10, y0 = 36, totalRows = Math.ceil(N / cols);
       var row = Math.floor(this.sel / cols);
       if (row < this.top) this.top = row; if (row >= this.top + rows) this.top = row - rows + 1;
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
-        var id = (this.top + r) * cols + c; if (id >= 100) continue;
+        var id = (this.top + r) * cols + c; if (id >= N) continue;
         var x = x0 + c * cw, y = y0 + r * ch, on = id === this.sel, e = G().dexEntry(id);
-        var seen = e.seen[0] || e.seen[1] || e.seen[2], caught = e.caught[0] || e.caught[1] || e.caught[2];
-        U.rect(g, x, y, cw - 4, ch - 4, on ? 'rgba(125,255,160,0.15)' : 'rgba(3,6,4,0.75)');
-        U.frame(g, x, y, cw - 4, ch - 4, on ? C.g : caught ? C.g3 : C.g4);
+        var seen = any(e.seen), caught = any(e.caught), hid = hidden(id);
+        U.rect(g, x, y, cw - 4, ch - 4, on ? 'rgba(125,255,160,0.15)' : hid ? 'rgba(30,4,6,0.8)' : 'rgba(3,6,4,0.75)');
+        U.frame(g, x, y, cw - 4, ch - 4, on ? C.g : hid ? '#3a0a10' : caught ? C.g3 : C.g4);
         var v = e.caught[2] ? 'holo' : e.caught[1] ? 'special' : 'normal';
-        if (caught) U.gfx.monster(g, id, v, { x: x + 4, y: y + 1, scale: 1, frame: on ? (t / 400 | 0) % 2 : 0, t: t });
+        if (hid) T(g, '?', x + 20, y + 6, { size: 22, align: 'center', color: (t / 600 | 0) % 2 ? C.red : '#5a0d16' });
+        else if (caught) U.gfx.monster(g, id, v, { x: x + 4, y: y + 1, scale: 1, frame: on ? (t / 400 | 0) % 2 : 0, t: t });
         else if (seen) U.gfx.silhouette(g, id, 'normal', { x: x + 4, y: y + 1, scale: 1 }, C.g3);
         else T(g, '?', x + 20, y + 8, { size: 20, align: 'center', color: C.g4 });
-        T(g, U.pad(id + 1, 3), x + 20, y + 33, { size: 11, align: 'center', color: on ? C.g : C.g3 });
-        for (var k = 0; k < 3; k++) if (e.caught[k]) U.rect(g, x + 3 + k * 4, y + 3, 3, 3, [C.g, C.yellow, C.cyan][k]);
+        T(g, hid ? '???' : U.pad(id + 1, 3), x + 20, y + 33, { size: 11, align: 'center', color: on ? C.g : hid ? '#6a1a22' : C.g3 });
+        if (!hid) for (var k = 0; k < 3; k++) if (e.caught[k]) U.rect(g, x + 3 + k * 4, y + 3, 3, 3, VC()[k]);
       }
-      U.rect(g, 232, y0, 2, rows * ch - 4, C.g4); U.rect(g, 232, y0 + Math.round(this.top / 20 * (rows * ch)), 2, Math.round(rows / 20 * rows * ch), C.g2);
-      var e2 = G().dexEntry(this.sel), sp = G().sp(this.sel), seen2 = e2.seen[0] || e2.seen[1] || e2.seen[2];
-      U.panel(g, 8, 240, 224, 50, {});
-      T(g, '#' + U.pad(this.sel + 1, 3) + ' ' + (seen2 ? sp.name : '??????'), 16, 245, { size: 16, color: seen2 ? C.g : C.g3 });
-      if (seen2) T(g, G().tribeName(sp.tribe) + ' · ' + sp.cls + ' · ' + G().rarityName(sp.rarity), 16, 262, { size: 14, color: C.g2 });
-      else T(g, this.sel === 99 ? 'something is hiding in goat_os' : 'not seen yet', 16, 262, { size: 14, color: C.g3 });
+      var th = rows * ch - 4, kh = Math.max(6, Math.round(rows / totalRows * th));
+      U.rect(g, 232, y0, 2, th, C.g4); U.rect(g, 232, y0 + Math.round(this.top / Math.max(1, totalRows - rows) * (th - kh)), 2, kh, C.g2);
+      var e2 = G().dexEntry(this.sel), sp = G().sp(this.sel), seen2 = any(e2.seen), hid2 = hidden(this.sel);
+      U.panel(g, 8, 240, 224, 50, { border: hid2 ? C.red : C.g3 });
+      if (hid2) { T(g, '#??? ??????', 16, 245, { size: 16, color: C.red }); T(g, 'something sleeps inside a final form', 16, 262, { size: 14, color: '#8a2a33' }); }
+      else {
+        T(g, '#' + U.pad(this.sel + 1, 3) + ' ' + (seen2 ? sp.name : '??????'), 16, 245, { size: 16, color: seen2 ? C.g : C.g3 });
+        if (seen2) T(g, G().tribeName(sp.tribe) + ' · ' + sp.cls + ' · ' + G().rarityName(sp.rarity), 16, 262, { size: 14, color: C.g2 });
+        else T(g, sp.secret ? 'something is hiding in goat_os' : 'not seen yet', 16, 262, { size: 14, color: C.g3 });
+      }
       U.hints(g, [['wheel', 'move'], ['press', 'open'], ['hold', 'back']]);
+    },
+    // evolution chain strip: base → ... → final (→ mega once owned)
+    drawChain: function (g, id, x, y, w, t) {
+      var ch = G().chain(id), list = ch.stages.slice();
+      if (ch.mega != null && !hidden(ch.mega)) list.push(ch.mega);
+      if (list.length < 2) {
+        T(g, G().isSingle(id) ? 'never evolves. complete as it is.' : 'no known evolutions', x + w / 2, y + 12, { size: 13, align: 'center', color: C.g3 });
+        return;
+      }
+      var cell = 34, gap = Math.min(22, (w - list.length * cell) / Math.max(1, list.length - 1)), tw = list.length * cell + (list.length - 1) * gap, x0 = Math.round(x + (w - tw) / 2);
+      for (var i = 0; i < list.length; i++) {
+        var sid = list[i], cx = x0 + i * (cell + gap), e = G().dexEntry(sid), isM = G().isMega(sid), on = sid === id;
+        U.frame(g, cx, y, cell, cell, on ? C.g : isM ? C.red : C.g4);
+        if (any(e.caught)) U.gfx.monster(g, sid, 'normal', { x: cx + 1, y: y + 1, scale: 1, t: t });
+        else if (any(e.seen)) U.gfx.silhouette(g, sid, 'normal', { x: cx + 1, y: y + 1, scale: 1 }, C.g3);
+        else T(g, '?', cx + cell / 2, y + 8, { size: 18, align: 'center', color: C.g4 });
+        if (i < list.length - 1) {
+          var nx = G().sp(sid).evolve, lbl = isM ? '' : (G().isMega(list[i + 1]) ? 'mega' : nx && nx.at ? 'lv' + nx.at : nx && nx.item ? 'item' : '');
+          T(g, '>', cx + cell + gap / 2, y + 9, { size: 16, align: 'center', color: G().isMega(list[i + 1]) ? C.red2 : C.g2 });
+          if (lbl) T(g, lbl, cx + cell + gap / 2, y + 23, { size: 10, align: 'center', color: C.g3, shadow: false });
+        }
+      }
     },
     drawDetail: function (g, t) {
       var id = this.sel, e = G().dexEntry(id), sp = G().sp(id);
-      var seen = e.seen[0] || e.seen[1] || e.seen[2];
-      var v = VN[this.vsel];
-      U.panel(g, 8, 38, 224, 112, { border: v === 'holo' ? C.cyan : v === 'special' ? C.yellow : C.g3 });
+      var seen = any(e.seen), hid = hidden(id), v = VN[this.vsel];
+      if (hid) {
+        U.panel(g, 8, 38, 224, 252, { border: C.red });
+        for (var i = 0; i < 10; i++) { g.fillStyle = 'rgba(209,26,42,' + (0.05 + 0.05 * Math.sin(t / 200 + i)).toFixed(3) + ')'; g.fillRect(12, 44 + ((i * 29 + t / 8) % 236) | 0, 216, 2); }
+        T(g, '???', 120, 110, { size: 48, align: 'center', color: C.red, glow: C.red });
+        T(g, 'classified', 120, 164, { size: 16, align: 'center', color: '#8a2a33' });
+        T(g, 'a final form can go further.', 120, 196, { size: 14, align: 'center', color: C.g3 });
+        T(g, 'the shard decides who.', 120, 212, { size: 14, align: 'center', color: C.g3 });
+        U.hints(g, [['wheel', 'next'], ['hold', 'back']]);
+        return;
+      }
+      var isM = G().isMega(id);
+      U.panel(g, 8, 38, 224, 112, { border: isM ? C.red : v === 'holo' ? C.cyan : v === 'special' ? C.yellow : C.g3 });
       if (e.seen[this.vsel] || e.caught[this.vsel]) U.gfx.monster(g, id, v, { x: 14, y: 44, scale: 3, frame: (t / 450 | 0) % 2, flip: true, t: t });
       else if (seen) U.gfx.silhouette(g, id, 'normal', { x: 14, y: 44, scale: 3 }, C.g4);
       else T(g, '?', 62, 70, { size: 48, align: 'center', color: C.g4 });
       if (v === 'holo' && e.caught[2]) U.gfx.fx(g, 'sparkle', { x: 60 + Math.sin(t / 300) * 30, y: 90, t: t % 600, p: (t % 600) / 600 });
-      T(g, '#' + U.pad(id + 1, 3), 226, 42, { size: 14, align: 'right', color: C.g3 });
-      T(g, seen ? sp.name : '??????', 114, 56, { size: 18, color: C.g });
+      T(g, '#' + U.pad(id + 1, 3), 226, 42, { size: 14, align: 'right', color: isM ? C.red2 : C.g3 });
+      T(g, seen ? sp.name : '??????', 114, 56, { size: 18, color: isM ? C.red2 : C.g });
       if (seen) {
         U.gfx.icon(g, sp.cls, 114, 76, 1); T(g, sp.cls, 132, 77, { size: 14, color: C[sp.cls] });
-        T(g, G().tribeName(sp.tribe), 226, 77, { size: 14, align: 'right', color: C.tribe[sp.tribe] });
-        var stars = ''; for (var i = 0; i < 5; i++) stars += i < sp.rarity ? '*' : '.';
+        T(g, G().tribeName(sp.tribe), 226, 77, { size: 14, align: 'right', color: C.tribe[sp.tribe] || C.g2 });
+        var stars = ''; for (var k = 0; k < 5; k++) stars += k < sp.rarity ? '*' : '.';
         T(g, stars + ' ' + G().rarityName(sp.rarity), 114, 94, { size: 14, color: C.yellow });
-        T(g, 'stage ' + ((sp.stage || 0) + 1) + (sp.evolve ? ' · evolves lv' + sp.evolve.at : ''), 114, 110, { size: 13, color: C.g2 });
+        var line = isM ? 'MEGA form' : G().isSingle(id) ? 'single · never evolves' : 'stage ' + ((sp.stage || 0) + 1) + '/' + (sp.stages || G().chain(id).stages.length) + (sp.evolve ? (sp.evolve.at ? ' · lv' + sp.evolve.at : ' · item') : ' · final');
+        T(g, line, 114, 110, { size: 13, color: isM ? C.red2 : C.g2 });
       }
-      // variant ticks
-      for (var k = 0; k < 3; k++) {
-        var x = 16 + k * 72, on = k === this.vsel;
-        U.panel(g, x, 158, 66, 36, { border: on ? [C.g, C.yellow, C.cyan][k] : C.g4, notch: 3 });
-        U.rect(g, x + 6, 166, 10, 10, '#000'); U.frame(g, x + 6, 166, 10, 10, [C.g, C.yellow, C.cyan][k]);
-        if (e.caught[k]) U.rect(g, x + 8, 168, 6, 6, [C.g, C.yellow, C.cyan][k]);
-        else if (e.seen[k]) U.rect(g, x + 10, 170, 2, 2, C.g3);
-        T(g, VN[k], x + 20, 164, { size: 14, color: on ? C.bone : C.g2 });
-        T(g, e.caught[k] ? 'caught' : e.seen[k] ? 'seen' : '-', x + 20, 178, { size: 12, color: C.g3 });
+      for (var q = 0; q < 3; q++) {
+        var x = 16 + q * 72, on = q === this.vsel, col = VC()[q];
+        U.panel(g, x, 156, 66, 34, { border: on ? col : C.g4, notch: 3 });
+        U.rect(g, x + 6, 163, 10, 10, '#000'); U.frame(g, x + 6, 163, 10, 10, col);
+        if (e.caught[q]) U.rect(g, x + 8, 165, 6, 6, col); else if (e.seen[q]) U.rect(g, x + 10, 167, 2, 2, C.g3);
+        T(g, VN[q], x + 20, 160, { size: 14, color: on ? C.bone : C.g2 });
+        T(g, e.caught[q] ? 'caught' : e.seen[q] ? 'seen' : '-', x + 20, 174, { size: 12, color: C.g3 });
       }
-      U.panel(g, 8, 200, 224, 90, {});
-      if (seen && e.caught[0] + e.caught[1] + e.caught[2] > 0) U.textBox(g, sp.blurb || '', 16, 206, 208, { size: 14, color: C.bone, max: 5, lh: 14 });
-      else if (seen) T(g, 'catch one to read its data', 16, 206, { size: 14, color: C.g3 });
-      else T(g, 'no data.', 16, 206, { size: 14, color: C.g3 });
+      U.panel(g, 8, 196, 224, 94, {});
+      if (seen && any(e.caught)) U.textBox(g, sp.blurb || '', 16, 201, 208, { size: 14, color: C.bone, max: 3, lh: 13 });
+      else T(g, seen ? 'catch one to read its data' : 'no data.', 16, 201, { size: 14, color: C.g3 });
+      U.rect(g, 14, 243, 212, 1, C.g4);
+      if (seen) this.drawChain(g, id, 14, 249, 212, t);
       U.hints(g, [['wheel', 'variant/next'], ['press', 'next'], ['hold', 'back']]);
     },
     input: function (k, a) {
+      var N = this.n();
       if (this.detail) {
-        if (k === 'wheel') { this.vsel += a; if (this.vsel > 2) { this.vsel = 0; this.sel = (this.sel + 1) % 100; } else if (this.vsel < 0) { this.vsel = 2; this.sel = (this.sel + 99) % 100; } U.snd.sfx('tick'); if (this.vsel === 2 && G().dexEntry(this.sel).caught[2]) U.snd.sfx('holoShine'); }
-        else if (k === 'press' || k === 'tap') { this.sel = (this.sel + 1) % 100; this.vsel = 0; U.snd.sfx('tick'); }
+        if (k === 'wheel') {
+          if (hidden(this.sel)) { this.sel = (this.sel + a + N) % N; this.vsel = 0; U.snd.sfx('tick'); return; }
+          this.vsel += a; if (this.vsel > 2) { this.vsel = 0; this.sel = (this.sel + 1) % N; } else if (this.vsel < 0) { this.vsel = 2; this.sel = (this.sel + N - 1) % N; }
+          U.snd.sfx('tick'); if (this.vsel === 2 && G().dexEntry(this.sel).caught[2]) U.snd.sfx('holoShine');
+        }
+        else if (k === 'press' || k === 'tap') { this.sel = (this.sel + 1) % N; this.vsel = 0; U.snd.sfx('tick'); }
         else if (k === 'holdStart') { this.detail = false; U.snd.sfx('back'); }
         return;
       }
       if (k === 'tap') {
-        if (a.y >= 36 && a.y < 36 + 200 && a.x < 230) { var i = (this.top + Math.floor((a.y - 36) / 50)) * 5 + Math.floor((a.x - 10) / 44); if (i === this.sel) k = 'press'; else { this.sel = U.clamp(i, 0, 99); U.snd.sfx('tick'); return; } } else return;
+        if (a.y >= 36 && a.y < 36 + 200 && a.x < 230) { var i = (this.top + Math.floor((a.y - 36) / 50)) * 5 + Math.floor((a.x - 10) / 44); if (i === this.sel) k = 'press'; else { this.sel = U.clamp(i, 0, N - 1); U.snd.sfx('tick'); return; } } else return;
       }
-      if (k === 'wheel') { this.sel = (this.sel + a + 100) % 100; U.snd.sfx('tick'); }
-      else if (k === 'press') { this.detail = true; this.vsel = 0; U.snd.sfx('select'); var e = G().dexEntry(this.sel); if (e.caught[0] + e.caught[1] + e.caught[2]) { var v = e.caught[0] ? 'normal' : e.caught[1] ? 'special' : 'holo'; U.snd.cry(this.sel, v); } }
+      if (k === 'wheel') { this.sel = (this.sel + a + N) % N; U.snd.sfx('tick'); }
+      else if (k === 'press') {
+        this.detail = true; this.vsel = 0; var e = G().dexEntry(this.sel);
+        if (hidden(this.sel)) { U.snd.sfx('error'); return; }
+        U.snd.sfx('select');
+        if (any(e.caught)) { var v = e.caught[0] ? 'normal' : e.caught[1] ? 'special' : 'holo'; U.snd.cry(this.sel, v); }
+      }
       else if (k === 'holdStart') { U.snd.sfx('back'); U.go('home'); }
     }
   });

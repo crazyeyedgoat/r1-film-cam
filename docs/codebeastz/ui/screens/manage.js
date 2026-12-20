@@ -18,9 +18,13 @@
     T(g, 'lv' + m.lvl, x + w - 6, y + 2, { size: 15, align: 'right', color: C.bone });
     U.gfx.icon(g, sp.cls, x + 38, y + 17, 1);
     var f = m.hp / m.stats.hp;
-    U.bar(g, x + 58, y + 22, w - 120, 5, f, m.hp <= 0 ? C.red : U.hpColor(f));
-    T(g, m.hp <= 0 ? 'down' : m.hp + '/' + m.stats.hp, x + w - 6, y + 18, { size: 13, align: 'right', color: m.hp <= 0 ? C.red2 : C.g2 });
-    if (o.note) T(g, o.note, x + 58, y + 11, { size: 11, color: o.noteColor || C.g3 });
+    if (o.note) {   // picker rows: the reason replaces the hp readout
+      U.bar(g, x + 58, y + 22, 40, 5, f, m.hp <= 0 ? C.red : U.hpColor(f));
+      T(g, o.note.length > 22 ? o.note.slice(0, 21) + '.' : o.note, x + w - 6, y + 18, { size: 13, align: 'right', color: o.noteColor || C.g3 });
+    } else {
+      U.bar(g, x + 58, y + 22, w - 120, 5, f, m.hp <= 0 ? C.red : U.hpColor(f));
+      T(g, m.hp <= 0 ? 'down' : m.hp + '/' + m.stats.hp, x + w - 6, y + 18, { size: 13, align: 'right', color: m.hp <= 0 ? C.red2 : C.g2 });
+    }
     g.globalAlpha = 1;
   };
 
@@ -150,9 +154,8 @@
       U.list(g, extra, this.sel - n, 12, 178, 216, 2, { rh: 18, size: 16 });
       var cur = st.team[this.sel];
       if (cur) {
-        var e = G().evolveInfo(cur);
-        var tip = e && e.ready ? (e.item ? 'can evolve with ' + G().item(e.item).name.toLowerCase() : 'ready to evolve!') : 'press for details';
-        T(g, tip, 120, 228, { size: 14, align: 'center', color: e && e.ready ? C.yellow : C.g3 });
+        var es = G().evoStatus(cur);
+        T(g, es.ready ? es.text + '!' : es.text + ' · press for details', 120, 228, { size: 14, align: 'center', color: es.ready ? C.yellow : C.g3 });
       }
       U.hints(g, [['wheel', 'move'], ['press', 'open'], ['hold', 'back']]);
     },
@@ -191,8 +194,8 @@
       var m = this.m;
       U.gfx.backdrop(g, 'lab', t);
       T(g, 'beast', 12, 8, { size: 22, color: C.g });
-      var e = G().evolveInfo(m);
-      T(g, e ? (e.ready ? 'evolve ready' : 'evolves lv' + e.at) : 'final form', 228, 12, { size: 14, align: 'right', color: e && e.ready ? C.yellow : C.g3 });
+      var es = G().evoStatus(m);
+      T(g, es.text, 228, 12, { size: 14, align: 'right', color: es.color });
       U.rect(g, 12, 30, 216, 1, C.g3);
       U.monCard(g, m, 38, t);
       T(g, 'mood ' + G().moodText(m) + ' · hunger ' + Math.round(m.hunger || 0) + '%', 12, 170, { size: 13, color: C.g2 });
@@ -388,6 +391,17 @@
           U.go('hatch', { egg: r.egg, from: r.egg.from === 'breed' || r.egg.bred ? 'breed' : 'scan' }); return;
         }
         var it = r.it;
+        if (G().isMegaItem(r.id)) {
+          var tryMega = function (m) {
+            var c = G().canMega(m);
+            if (!c.ok) { U.snd.sfx('error'); U.shake(2, 150); U.toast(c.why === 'nothing happens' || !c.why ? G().mname(m).toLowerCase() + ' doesn\'t react to the shard' : 'not ready: ' + c.why, 1800, C.red2); return; }
+            U.push('confirm', { title: 'mega', q: 'feed the shard to ' + G().mname(m).toLowerCase() + '? a mega is forever.', yes: 'do it', no: 'not yet', danger: true,
+              onYes: function () { U.go('mega', { mon: m, next: { screen: 'mon', args: { mon: m, from: (CB.game.find(m) || {}).where || 'team', back: { screen: 'team' } } } }); } });
+          };
+          if (self.a.target) { tryMega(self.a.target); return; }
+          U.push('pick', { title: 'awaken who?', list: G().all(), filter: function (m) { var c = G().canMega(m); return c.ok ? { ok: true, note: 'resonating!', noteColor: C.red2 } : { ok: true, note: c.why, noteColor: C.g3 }; }, onPick: tryMega });
+          return;
+        }
         if (it.kind === 'shackle' || it.kind === 'catalyst') { U.snd.sfx('error'); U.toast(it.kind === 'shackle' ? 'use shackles in battle' : 'use catalysts when breeding'); return; }
         var use = function (m) {
           var res = G().useItem(r.id, m);

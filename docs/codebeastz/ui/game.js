@@ -37,10 +37,91 @@
 
   // ---------- data lookups ----------
   G.speciesCount = function () { return (D().SPECIES && D().SPECIES.length) || 100; };
+  G.dexSize = function () { return D().DEX_SIZE || G.speciesCount(); };
+
+  // ---------- roster: evolution chains read from CB.data.SPECIES (never from id arithmetic) ----------
+  var rosterCache = null;
+  function megaTo(s) { var m = s && s.mega; if (m == null || m === false) return null; return typeof m === 'number' ? m : (m.to != null ? m.to : null); }
+  function roster() {
+    var S = D().SPECIES || [];
+    if (rosterCache && rosterCache.n === S.length && rosterCache.S === S) return rosterCache;
+    var prev = {}, megaBase = {};
+    S.forEach(function (s) {
+      if (!s) return;
+      if (s.evolve && s.evolve.to != null) prev[s.evolve.to] = s.id;
+      var mt = megaTo(s); if (mt != null && mt !== s.id) megaBase[mt] = s.id;
+      if (s.megaOf != null) megaBase[s.id] = s.megaOf;
+    });
+    rosterCache = { S: S, n: S.length, prev: prev, megaBase: megaBase };
+    return rosterCache;
+  }
+  G.isMega = function (id) { var s = G.sp(id); return !!(s.isMega || s.megaOf != null || roster().megaBase[id] != null || s.kind === 'mega'); };
+  G.megaBaseOf = function (id) { var r = roster(); return r.megaBase[id] != null ? r.megaBase[id] : (G.sp(id).megaOf != null ? G.sp(id).megaOf : null); };
+  G.megaOf = function (id) { var t = megaTo(G.sp(id)); return t != null && t !== id ? t : null; };
+  G.isSecret = function (id) { var s = G.sp(id); return !!s.secret || G.isMega(id); };
+  // the whole line of a species: {stages:[base..final], mega: id|null}
+  G.chain = function (id) {
+    var r = roster(), start = G.isMega(id) ? G.megaBaseOf(id) : id, guard = 0;
+    if (start == null) start = id;
+    while (r.prev[start] != null && guard++ < 6) start = r.prev[start];
+    var stages = [start], cur = start; guard = 0;
+    while (G.sp(cur).evolve && G.sp(cur).evolve.to != null && guard++ < 6) { cur = G.sp(cur).evolve.to; stages.push(cur); }
+    var mega = null;
+    for (var i = stages.length - 1; i >= 0 && mega == null; i--) mega = G.megaOf(stages[i]);
+    return { stages: stages, mega: mega };
+  };
+  G.isSingle = function (id) { var s = G.sp(id); if (s.stages != null) return s.stages === 1 && !G.isMega(id); var c = G.chain(id); return c.stages.length === 1 && !G.isMega(id); };
+  // what the beast screens say about evolving: {text, color, ready, kind:'ready'|'later'|'final'|'never'|'mega'}
+  G.evoStatus = function (m) {
+    var C = U.C, sp = G.sp(m.sp);
+    if (G.isMega(m.sp)) return { kind: 'mega', text: 'mega form', color: C.red2 };
+    var e = G.evolveInfo(m);
+    if (e) {
+      if (e.ready) return { kind: 'ready', ready: true, text: e.item ? 'needs ' + G.item(e.item).name.toLowerCase() : 'evolve ready', color: C.yellow };
+      return { kind: 'later', text: e.at ? 'evolves at lv' + e.at : 'evolves with ' + G.item(e.item).name.toLowerCase(), color: C.g3 };
+    }
+    if (G.isSingle(m.sp)) return { kind: 'never', text: 'can\'t evolve', color: C.dim };
+    return { kind: 'final', text: 'final form', color: C.g3 };
+  };
+  G.paradeIds = function () {
+    var out = []; (D().SPECIES || []).forEach(function (s) { if (s && !G.isSecret(s.id)) out.push(s.id); });
+    return out.length ? out : [0];
+  };
+  // ---------- mega (secret) ----------
+  G.MEGA_ITEM = 'mega_shard';
+  G.isMegaItem = function (id) { var it = D().ITEMS && D().ITEMS[id]; return id === G.MEGA_ITEM || !!(it && (it.kind === 'mega' || it.mega)); };
+  G.canMega = function (m) {
+    if (!m) return { ok: false, why: 'pick a beast' };
+    if (CB.mon && CB.mon.canMega) {
+      var r = CB.mon.canMega(m);
+      if (typeof r === 'boolean') r = { ok: r };
+      r = r || { ok: false };
+      if (!r.ok && !r.why) r.why = G.megaOf(m.sp) == null ? 'nothing happens' : 'not ready';
+      return r;
+    }
+    var to = G.megaOf(m.sp);
+    if (to == null) return { ok: false, why: 'nothing happens' };
+    var mg = G.sp(m.sp).mega || {};
+    if (m.lvl < (mg.at || 45)) return { ok: false, why: 'needs lv' + (mg.at || 45) };
+    if ((m.mood || 0) < (mg.mood || 80)) return { ok: false, why: 'its mood is too low' };
+    return { ok: true, to: to };
+  };
+  // perform the mega (uses the shard from the bag) → {ok, from, to, events, why}
+  G.doMega = function (m) {
+    var r;
+    try {
+      if (CB.game && CB.game.mega) r = CB.game.mega(m);
+      else if (CB.mon && CB.mon.mega) {
+        r = CB.mon.mega(m);                       // consumes the MEGA SHARD from CB.state's bag and marks the dex itself
+      } else r = { ok: false, why: 'mega offline' };
+    } catch (e) { console.error(e); r = { ok: false, why: 'mega failed' }; }
+    G.save();
+    return r || { ok: false };
+  };
   G.sp = function (id) {
     var s = D().SPECIES && D().SPECIES[id];
     if (s) return s;
-    return { id: id, name: 'BEAST-' + id, tribe: id === 99 ? 2 : Math.floor(id / 33), stage: id % 3, cls: ['magic', 'tech', 'power'][id % 3], rarity: 1, base: { hp: 40, atk: 40, def: 40, spd: 40 }, blurb: 'no data yet.' };
+    return { id: id, name: 'BEAST-' + id, tribe: 0, stage: 0, stages: 1, cls: 'power', rarity: 1, base: { hp: 40, atk: 40, def: 40, spd: 40 }, blurb: 'no data yet.' };
   };
   G.move = function (id) { return (D().MOVES && D().MOVES[id]) || { id: id, name: 'MOVE ' + id, cls: 'power', power: 40, acc: 100, cool: 0 }; };
   G.ability = function (id) { return (D().ABILITIES && D().ABILITIES[id]) || null; };
@@ -49,7 +130,9 @@
   G.rarityName = function (r) { return (D().RARITY_NAMES || ['', 'common', 'uncommon', 'rare', 'epic', 'mythic'])[r] || ''; };
   G.mname = function (m) { if (!m) return '???'; return (CB.mon && CB.mon.name) ? CB.mon.name(m) : (m.nick || G.sp(m.sp).name); };
   G.classMult = function (a, d) { return D().classMult ? D().classMult(a, d) : 1; };
+  G.iconOr = function (name, fallback) { var L = CB.art && CB.art.ICON_NAMES; return !L || L.indexOf(name) >= 0 ? name : fallback; };
   G.itemIcon = function (it) {
+    if (it && G.isMegaItem(it.id)) return G.iconOr('mega', 'glitch');
     if (!it) return 'chip';
     return { food: 'food', potion: 'potion', chip: 'chip', shackle: 'shackle', catalyst: 'breed', key: 'star' }[it.kind] || 'chip';
   };
@@ -84,7 +167,7 @@
   G.dissolve = function (m) { var v = CB.game && CB.game.dissolve ? CB.game.dissolve(m) : 0; G.save(); return v; };
   G.dexMark = function (sp, v, kind) { try { CB.dex && CB.dex.mark(sp, v, kind); } catch (e) { } };
   G.dexEntry = function (sp) { return CB.dex && CB.dex.get ? CB.dex.get(sp) : { seen: [0, 0, 0], caught: [0, 0, 0] }; };
-  G.dexCounts = function () { return CB.dex && CB.dex.count ? CB.dex.count() : { seen: 0, caught: 0, total: 100 }; };
+  G.dexCounts = function () { var c = CB.dex && CB.dex.count ? CB.dex.count() : { seen: 0, caught: 0 }; if (!c.total) c.total = G.dexSize(); return c; };
   G.all = function () { var s = G.state(); return s.team.concat(s.box); };
   G.breedReady = function () {
     var n = G.all().filter(function (m) { return m.lvl >= 10; }).length;
@@ -92,13 +175,13 @@
   };
 
   // ---------- scanning ----------
-  G.checkCode = function (digits) {
-    if (CB.scan && CB.scan.validate) { var v = CB.scan.validate(digits); return { ok: v.ok, why: v.why }; }
+  G.checkCode = function (digits, format) {
+    if (CB.scan && CB.scan.validate) { var v = CB.scan.validate(digits, format); return { ok: v.ok, why: v.why }; }
     return { ok: true };
   };
-  G.scanCode = function (digits, first) {
+  G.scanCode = function (digits, first, format) {
     if (!CB.scan || !CB.scan.decode) return { kind: 'item', item: { id: 'patch_kit', n: 1 }, text: 'engine offline: have a patch kit' };
-    return CB.scan.decode(digits, { first: !!first });
+    return CB.scan.decode(digits, { first: !!first, format: format || undefined });
   };
   // apply a decoded result to the state; returns what the reveal screen shows
   G.applyScan = function (res) {
@@ -116,14 +199,17 @@
       var e = res.enemy[0], sp = G.sp(e.sp);
       info.lines.push('lv' + e.lvl + ' ' + sp.cls + ' / ' + G.tribeName(sp.tribe) + (e.variant !== 'normal' ? ' / ' + e.variant : ''));
       info.canCapture = res.glitch !== 'scrapwire' || true;
-      info.battleKind = res.glitch === 'grudge' ? 'grudge' : res.glitch === 'scrapwire' ? 'boss' : res.glitch === 'holo' ? 'holo' : 'wild';
+      info.battleKind = res.glitch === 'grudge' ? 'grudge' : (res.glitch === 'scrapwire' || sp.mythic || sp.secret) ? 'boss' : res.glitch === 'holo' ? 'holo' : 'wild';
     }
     if (res.egg) {
       info.egg = res.egg;
       info.hatchNow = !(res.egg.steps > 0);
       if (!info.hatchNow) info.lines.push('needs ' + res.egg.steps + ' scans or battles of warmth');
     }
-    if (res.item) { var it = G.item(res.item.id); info.icon = G.itemIcon(it); info.lines.push(it.desc || ''); }
+    if (res.item) {
+      var it = G.item(res.item.id); info.icon = G.itemIcon(it); info.lines.push(it.desc || '');
+      if (G.isMegaItem(res.item.id)) { info.mega = true; info.icon = G.iconOr('mega', 'glitch'); }
+    }
     if (res.kind === 'heal') { info.icon = 'heal'; info.lines.push('all hp restored'); }
     if (res.scrap) info.icon = 'scrap';
     if (res.glitch === 'locked') info.icon = 'glitch';
@@ -144,7 +230,8 @@
     try { if (CB.battle && CB.battle.arenaTeam) return CB.battle.arenaTeam(rank); } catch (e) { console.error(e); }
     if (!CB.mon || !CB.mon.create) return [];
     var lv = 3 + rank * 4, out = [];
-    for (var i = 0; i < Math.min(3, 1 + (rank >> 1)); i++) out.push(CB.mon.create((rank * 31 + i * 17) % 99, { level: lv }));
+    var ids = G.paradeIds();
+    for (var i = 0; i < Math.min(3, 1 + (rank >> 1)); i++) out.push(CB.mon.create(ids[(rank * 31 + i * 17) % ids.length], { level: lv }));
     return out;
   };
   G.healCost = function () { var t = G.state().team, c = 0; t.forEach(function (m) { if (m.hp < m.stats.hp) c += 5 + Math.ceil((1 - m.hp / m.stats.hp) * m.lvl * 2); }); return c; };

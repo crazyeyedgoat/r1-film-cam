@@ -67,8 +67,8 @@
       T(g, 'a barcode beast thing for the G1', 120, 116, { size: 13, align: 'center', color: C.g2 });
       T(g, 'v0.1 // goat_os', 120, 130, { size: 11, align: 'center', color: C.g3 });
       // monster parade
-      var n = U.G.speciesCount();
-      var k = ((t / 2600) | 0), sp = (k * 37 + 11) % Math.max(1, n - 1);
+      var ids = U.G.paradeIds();
+      var k = ((t / 2600) | 0), sp = ids[(k * 37 + 11) % ids.length];
       var px = 120 - 32 + Math.sin(t / 900) * 6;
       g.globalAlpha = Math.min(1, (t % 2600) / 300, (2600 - t % 2600) / 300);
       U.gfx.monster(g, sp, k % 9 === 4 ? 'holo' : k % 5 === 2 ? 'special' : 'normal', { x: Math.round(px), y: 156, scale: 2, frame: (t / 400 | 0) % 2 });

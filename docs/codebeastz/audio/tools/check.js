@@ -29,11 +29,12 @@ const dir = path.join(__dirname, '..');
       const t0 = performance.now(); const buf = await CB.music._render(t, secs); const ms = performance.now() - t0;
       out.music[t] = Object.assign(stats(buf), { loop, rendered: secs, renderMs: ms });
     }
-    for (let id = 0; id < 100; id++) for (let v = 0; v < 3; v++) {
-      const buf = await CB.sfx._render({ cry: id, variant: v }, 2.6), s = stats(buf);
+    for (let id = 0; id < 150; id++) for (let v = 0; v < 3; v++) {
+      const buf = await CB.sfx._render({ cry: id, variant: v }, 4.2), s = stats(buf);
       const d = buf.getChannelData(0); let h = 0; for (let i = 0; i < d.length; i += 7) h = (h * 31 + Math.round(d[i] * 1000)) | 0;
-      s.id = id; s.v = v; s.hash = h; out.cries.push(s);
+      s.id = id; s.v = v; s.hash = h; s.kind = CB.sfx._describe(id).kind; s.stages = CB.sfx._describe(id).stages; s.stage = CB.sfx._describe(id).stage; s.tribe = CB.sfx._describe(id).tribe; out.cries.push(s);
     }
+    out.dataLoaded = !!(window.CB.data && CB.data.SPECIES);
     return out;
   });
   await b.close();
@@ -53,9 +54,13 @@ const dir = path.join(__dirname, '..');
   }
   const C = R.cries, uniq = new Set(C.map(c => c.hash)).size;
   const agg = (arr, k) => ({ min: Math.min(...arr.map(c => c[k])), max: Math.max(...arr.map(c => c[k])), avg: arr.reduce((a, c) => a + c[k], 0) / arr.length });
-  md += `\n## Species cries (100 species × 3 variants = ${C.length} renders)\n\n- distinct renders: **${uniq} / ${C.length}**\n- NaN: ${C.reduce((a, c) => a + c.nan, 0)}, clipped samples: ${C.reduce((a, c) => a + c.clip, 0)}, near-silent: ${C.filter(c => c.peak < 0.03).length}\n\n| group | n | loud dB min / avg / max | peak max | dur s min / avg / max |\n|---|---|---|---|---|\n`;
+  md += `\n## Species cries (150 species × 3 variants = ${C.length} renders)\n\nSpecies info from ${R.dataLoaded ? 'CB.data.SPECIES' : 'the DESIGN §7 id layout (CB.data not loaded in the check page; the cry code prefers CB.data when present)'}.\n\n- distinct renders: **${uniq} / ${C.length}**\n- NaN: ${C.reduce((a, c) => a + c.nan, 0)}, clipped samples: ${C.reduce((a, c) => a + c.clip, 0)}, near-silent: ${C.filter(c => c.peak < 0.03).length}\n\n| group | n | loud dB min / avg / max | peak max | dur s min / avg / max |\n|---|---|---|---|---|\n`;
   const groups = [];
-  ['RUST', 'ROT', 'VOID'].forEach((tn, tr) => [0, 1, 2].forEach(st => groups.push([`${tn} stage ${st + 1}`, C.filter(c => c.id < 99 && Math.floor(c.id / 33) === tr && c.id % 3 === st)])));
+  ['RUST', 'ROT', 'VOID'].forEach((tn, tr) => [0, 1, 2].forEach(st => groups.push([`${tn} 3-stage, stage ${st + 1}`, C.filter(c => c.kind === 'line' && c.stages === 3 && c.tribe === tr && c.stage === st)])));
+  ['RUST', 'ROT', 'VOID'].forEach((tn, tr) => [0, 1].forEach(st => groups.push([`${tn} 2-stage, stage ${st + 1}`, C.filter(c => c.kind === 'line' && c.stages === 2 && c.tribe === tr && c.stage === st)])));
+  ['RUST', 'ROT', 'VOID'].forEach((tn, tr) => groups.push([`${tn} singles`, C.filter(c => c.kind === 'single' && c.tribe === tr)]));
+  groups.push(['#145 mythic', C.filter(c => c.id === 145)]);
+  [146, 147, 148, 149].forEach(id => groups.push([`#${id} MEGA`, C.filter(c => c.id === id)]));
   ['normal', 'special', 'holo'].forEach((vn, v) => groups.push([`all ${vn}`, C.filter(c => c.v === v)]));
   groups.push(['#99 SCRAPWIRE', C.filter(c => c.id === 99)]);
   for (const [g, arr] of groups) { const l = agg(arr.map(c => ({ x: c.loud })), 'x'), d = agg(arr, 'dur'); md += `| ${g} | ${arr.length} | ${db(l.min)} / ${db(l.avg)} / ${db(l.max)} | ${f3(Math.max(...arr.map(c => c.peak)))} | ${f2(d.min)} / ${f2(d.avg)} / ${f2(d.max)} |\n`; }

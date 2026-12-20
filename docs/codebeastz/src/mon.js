@@ -26,10 +26,12 @@
     var a = mon.xpFor(m.lvl), b = mon.xpFor(m.lvl + 1);
     return { have: m.xp - a, need: b - a, frac: Math.max(0, Math.min(1, (m.xp - a) / (b - a))) };
   };
+  // how "grown" a form is for rewards: its stage, singles count as 1, megas as 3
+  function growth(s) { return s.isMega ? 3 : s.stages === 1 ? Math.max(1, s.rarity - 2) : s.stage; }
   // XP a defeated monster yields
   mon.xpYield = function (m) {
     var s = D().SPECIES[m.sp];
-    var y = (15 + 10 * s.stage + 4 * s.rarity) * m.lvl / 4;
+    var y = (15 + 10 * growth(s) + 4 * s.rarity) * m.lvl / 4;
     if (m.variant === 'special') y *= 1.2;
     if (m.variant === 'holo') y *= 1.5;
     return Math.max(1, Math.floor(y));
@@ -52,7 +54,13 @@
   };
 
   function activeAbilities(sp, variant) {
-    var a = D().SPECIES[sp].abilities;
+    var S = D().SPECIES[sp], a = S.abilities;
+    if (S.isMega) {   // megas: the mega ability always; special adds the base form's signature, holo adds its normal one too
+      var base = D().SPECIES[S.megaOf].abilities, out = [a[0]];
+      if (variant !== 'normal' && out.indexOf(base[1]) < 0) out.push(base[1]);
+      if (variant === 'holo' && out.indexOf(base[0]) < 0) out.push(base[0]);
+      return out;
+    }
     if (variant === 'holo') return [a[1], a[0]];
     if (variant === 'special') return [a[1]];
     return [a[0]];
@@ -177,6 +185,43 @@
     return { ok: true, from: from, to: m.sp, events: ev };
   };
 
+  // ---- secret MEGA evolution ----
+  // canMega(m, {noItem}) → {ok, why, to}. Needs a mega form, Lv45+, mood ≥ 70 and a MEGA SHARD in CB.state's bag.
+  mon.canMega = function (m, opts) {
+    opts = opts || {};
+    var d = D(), s = m && d.SPECIES[m.sp];
+    if (!s) return { ok: false, why: 'no beast' };
+    if (s.isMega) return { ok: false, why: 'already beyond its limits' };
+    if (s.mega == null) return { ok: false, why: 'nothing happens' };
+    if (m.lvl < d.MEGA_LEVEL) return { ok: false, why: 'needs lv ' + d.MEGA_LEVEL, to: s.mega };
+    if ((m.mood || 0) < d.MEGA_MOOD) return { ok: false, why: mon.name(m).toLowerCase() + ' doesn\'t trust you enough yet', to: s.mega };
+    var bag = CB.state && CB.state.player && CB.state.player.bag;
+    if (!opts.noItem && bag && !(bag.mega_shard > 0)) return { ok: false, why: 'needs a mega shard', to: s.mega };
+    return { ok: true, to: s.mega };
+  };
+  // mega(m, {noItem}) → {ok, why?, from, to, events}. Permanent. Consumes a MEGA SHARD from CB.state's bag (if a state exists),
+  // keeps the variant, learns + equips the signature move, marks the dex.
+  mon.mega = function (m, opts) {
+    opts = opts || {};
+    var c = mon.canMega(m, opts);
+    if (!c.ok) return { ok: false, why: c.why };
+    var d = D(), from = m.sp, bag = CB.state && CB.state.player && CB.state.player.bag;
+    if (!opts.noItem && bag) { bag.mega_shard--; if (!bag.mega_shard) delete bag.mega_shard; }
+    m.sp = c.to;
+    var abil = activeAbilities(m.sp, m.variant);
+    m.ability = abil[0]; m.abilities = abil;
+    mon.calc(m);
+    m.hp = m.stats.hp;
+    var sig = d.SPECIES[m.sp].signature, ev = [{ t: 'mega', from: from, to: m.sp, uid: m.uid, text: mon.name(m).toLowerCase() + ' breaks its limits', sfx: 'evolve' }];
+    if (sig != null && m.known.indexOf(sig) < 0) {
+      m.known.push(sig);
+      if (m.moves.length < 4) m.moves.push(sig); else m.moves[3] = sig;
+      ev.push({ t: 'learn', move: sig, uid: m.uid, signature: true });
+    }
+    if (CB.dex && CB.state) CB.dex.mark(m.sp, m.variant, 'caught');
+    return { ok: true, from: from, to: m.sp, events: ev };
+  };
+
   mon.heal = function (m, frac) {   // frac omitted = full heal (also revives)
     if (frac == null) { m.hp = m.stats.hp; return m.hp; }
     if (m.hp <= 0) return 0;
@@ -238,7 +283,7 @@
   // a value in scrap data when dissolved
   mon.scrapValue = function (m) {
     var s = D().SPECIES[m.sp];
-    var v = 8 + s.rarity * 6 + s.stage * 8 + Math.floor(m.lvl * 1.5);
+    var v = 8 + s.rarity * 6 + growth(s) * 8 + Math.floor(m.lvl * 1.5);
     if (m.variant === 'special') v *= 3;
     if (m.variant === 'holo') v *= 8;
     return Math.round(v);

@@ -404,6 +404,39 @@
       [60, 67].forEach(function (m) { tone("sawtooth", n(m), 0, h, 0.004, 0.9, 0.06, filt("lowpass", 2400, 900, h, 0.9, 1)); });
       sparkle(h + 0.05, 10, 0.8, 0.045);
     },
+    mega: function (t) {                       // SECRET MEGA: 2.8 s of dread (tritone cluster climbing, heartbeat speeding up,
+      duck(0.08, 4.4);                         // the buffer tearing) -> a distorted detonation, a roar, shattering, a cursed chord
+      var R0 = 2.8, lp = filt("lowpass", 250, 5000, t, R0, 5);
+      var trem = C.createGain(); trem.gain.value = 0.5; trem.connect(lp);
+      var lfo = C.createOscillator(), lg = C.createGain(); lfo.type = "square"; lfo.frequency.setValueAtTime(2, t); lfo.frequency.exponentialRampToValueAtTime(32, t + R0);
+      lg.gain.value = 0.5; lfo.connect(lg); lg.connect(trem.gain); lfo.start(t); lfo.stop(t + R0 + 0.05);
+      [n(36), n(42), n(43) * 1.01, n(48) * 0.993].forEach(function (f) { rtone("sawtooth", f, f * 3, t, R0, 0.1, trem); });
+      var gr = fm("sawtooth", 55, 82, 1.5, 3, t, R0 * 0.8, R0 * 0.2, 0.12, filt("lowpass", 600, 1400, t, R0, 2));
+      vib(gr, 5, 4, t, R0, 14);
+      var beat = 0.62; for (var x = 0.05; x < R0 - 0.05; x += beat) { boom(t + x, 95, 42, 0.12, 0.4); boom(t + x + beat * 0.28, 85, 40, 0.1, 0.3); beat = Math.max(0.17, beat * 0.84); }
+      for (var j = 0; j < 4; j++) stutter(t + 0.9 + j * 0.45, 3 + j * 2, 0.05 + j * 0.01);
+      noise(t, R0, 0.02, 0.2, "bandpass", 300, 8000, 2);
+      var h = t + R0 + 0.03, d = dist(5);
+      boom(h, 170, 26, 0.9, 0.7, d);
+      noise(h, 0.001, 0.6, 0.5, "lowpass", 4000, 200, 1, d);
+      noise(h, 0.001, 1.0, 0.3, "highpass", 3000, 9000, 1);
+      for (var k = 0; k < 14; k++) noise(h + 0.03 + k * rnd(0.02, 0.06), 0.001, 0.025, rnd(0.15, 0.3), "bandpass", rnd(2500, 8000), 0, 7);   // shards
+      fm("sawtooth", 70, 40, 1.5, 6, h + 0.05, 0.03, 1.1, 0.22, filt("lowpass", 1600, 300, h, 1.2, 3));   // roar
+      [60, 66, 72, 79, 84].forEach(function (m) { var o = tone("sawtooth", n(m), n(m) * 0.985, h + 0.08, 0.005, 1.3, 0.05, filt("lowpass", 3800, 900, h, 1.3, 1)); vib(o, 5.5, 3, h + 0.3, 1); });
+      [84, 90].forEach(function (m) { tone("pulse25", n(m), 0, h + 0.1, 0.004, 1.1, 0.05); });
+      sparkle(h + 0.3, 10, 0.9, 0.04);
+      rtone("sine", 200, 1600, h + 1.25, 0.3, 0.06);
+      boom(h + 1.57, 120, 35, 0.35, 0.4);
+    },
+    megaShard: function (t) {                  // rare drop: a cursed crystal. dark hum, glassy FM bell arpeggio, shimmer
+      var hm = tone("sawtooth", n(38), n(38), t, 0.15, 1.0, 0.07, filt("lowpass", 500, 0, t, 1, 2)); vib(hm, 6, 2, t, 1.1);
+      noise(t, 0.001, 0.25, 0.2, "highpass", 6000, 10000, 1);
+      [88, 95, 94, 100, 106].forEach(function (m, i) { fm("sine", n(m), 0, 3.5, 1.2, t + 0.05 + i * 0.075, 0.002, 0.45, 0.07); });
+      tone("pulse12", n(82), 0, t + 0.45, 0.003, 0.6, 0.05);
+      var a = tone("sine", n(100), 0, t + 0.42, 0.01, 0.7, 0.05), b = tone("sine", n(100) * 1.007, 0, t + 0.42, 0.01, 0.7, 0.05);
+      vib(a, 7, 20, t + 0.45, 0.7); vib(b, 8.5, 20, t + 0.45, 0.7);
+      sparkle(t + 0.15, 9, 0.7, 0.05);
+    },
     breed: function (t) {                      // heartbeats, two voices converge, egg pops out
       [0, 0.16, 0.6, 0.76].forEach(function (x, i) { boom(t + x, 95, 50, 0.12, i % 2 ? 0.35 : 0.5); });
       var a = tone("triangle", n(64), n(70), t, 0.05, 0.85, 0.12), b = tone("triangle", n(77), n(70), t, 0.05, 0.85, 0.12);
@@ -497,8 +530,8 @@
   };
 
   /* per-sound trims (level balancing from audio/CHECK.md) and approx durations (s) for GUI sequencing */
-  var TRIM = {"tick":5.48,"textBlip":3.57,"select":2.26,"back":1.96,"error":2.03,"scanStart":2.01,"scanBeep":2.33,"scanFail":0.83,"encounter":1,"eggWarm":1.05,"eggCrack":5.95,"hatch":3,"keep":1.83,"dissolve":2.02,"captureShake":1,"capture":3.32,"captureFail":2.43,"hitMagic":2.29,"hitTech":1.91,"hitPower":0.55,"crit":0.9,"miss":4.01,"faint":0.83,"statUp":2.47,"statDown":4.08,"heal":1.82,"levelUp":2,"evolve":1,"breed":1,"train":2.42,"trainPerfect":1,"victory":1.43,"defeat":0.74,"holoShine":4.18,"specialShine":2.82,"item":1.96,"coin":1.66,"lowHp":3.63,"swap":1.62,"run":4.65};
-  var DUR = {"tick":0.08,"textBlip":0.09,"select":0.15,"back":0.15,"error":0.29,"scanStart":0.46,"scanBeep":0.56,"scanFail":0.38,"encounter":1.11,"eggWarm":0.18,"eggCrack":0.19,"hatch":1.18,"keep":0.38,"dissolve":1.16,"captureShake":0.19,"capture":1.2,"captureFail":0.52,"hitMagic":0.52,"hitTech":0.22,"hitPower":0.25,"crit":0.31,"miss":0.25,"faint":1.16,"statUp":0.26,"statDown":0.34,"heal":0.55,"levelUp":0.94,"evolve":3.17,"breed":1.28,"train":0.12,"trainPerfect":0.51,"victory":1.3,"defeat":1.77,"holoShine":1.04,"specialShine":0.44,"item":0.27,"coin":0.21,"lowHp":0.23,"swap":0.46,"run":0.44};
+  var TRIM = {"tick":5.48,"textBlip":3.57,"select":2.26,"back":1.96,"error":2.03,"scanStart":2.01,"scanBeep":2.33,"scanFail":0.83,"encounter":1,"eggWarm":1.05,"eggCrack":5.95,"hatch":3,"keep":1.83,"dissolve":2.02,"captureShake":1,"capture":3.32,"captureFail":2.43,"hitMagic":2.29,"hitTech":1.91,"hitPower":0.55,"crit":0.9,"miss":4.01,"faint":0.83,"statUp":2.47,"statDown":4.08,"heal":1.82,"levelUp":2,"evolve":1,"breed":1,"train":2.42,"trainPerfect":1,"victory":1.43,"defeat":0.74,"holoShine":4.18,"mega":1.28,"megaShard":2.94,"specialShine":2.82,"item":1.96,"coin":1.66,"lowHp":3.63,"swap":1.62,"run":4.65};
+  var DUR = {"tick":0.08,"textBlip":0.09,"select":0.15,"back":0.15,"error":0.29,"scanStart":0.46,"scanBeep":0.56,"scanFail":0.38,"encounter":1.11,"eggWarm":0.18,"eggCrack":0.19,"hatch":1.18,"keep":0.38,"dissolve":1.16,"captureShake":0.19,"capture":1.2,"captureFail":0.52,"hitMagic":0.52,"hitTech":0.22,"hitPower":0.25,"crit":0.31,"miss":0.25,"faint":1.16,"statUp":0.26,"statDown":0.34,"heal":0.55,"levelUp":0.94,"evolve":3.17,"mega":4.05,"megaShard":0.95,"breed":1.28,"train":0.12,"trainPerfect":0.51,"victory":1.3,"defeat":1.77,"holoShine":1.04,"specialShine":0.44,"item":0.27,"coin":0.21,"lowHp":0.23,"swap":0.46,"run":0.44};
 
   /* ---------- species cries ---------- */
   // contour shapes: [time fraction, pitch multiplier]
@@ -591,16 +624,59 @@
   function vnum(v) { return v === "holo" || v === 2 ? 2 : v === "special" || v === 1 ? 1 : 0; }
   var TRIBE_PEAK = [0.2, 0.26, 0.24];
   // per-line cry loudness normalisation (from tools/tune.js)
-  var LINE_GAIN = [1.6,1.11,1.16,3.05,3.03,2.61,3.02,1.32,1.43,2.86,1.42,0.57,0.86,0.84,0.75,0.62,0.7,0.71,0.69,0.81,0.92,0.68,1.83,0.65,2.44,0.57,0.83,0.95,0.59,0.87,0.61,0.81,0.67];
-  var SCRAP_GAIN = 2.77;
-  function cryImpl(id, variant, t) {
-    id = Math.max(0, Math.min(99, id | 0)); variant = vnum(variant);
-    var saved = R;
+  var LINE_GAIN = {"0":1.6,"1":1.11,"2":1.16,"3":3.05,"4":3.03,"5":2.61,"6":3.02,"7":1.32,"8":1.43,"9":2.86,"10":1.42,"11":0.57,"12":0.86,"13":0.84,"14":0.75,"15":0.62,"16":0.7,"17":0.71,"18":0.69,"19":0.81,"20":0.92,"21":0.68,"22":1.83,"23":0.65,"24":2.44,"25":0.57,"26":0.83,"27":0.95,"28":0.59,"29":0.87,"30":0.61,"31":0.81,"32":0.67,"100":1.33,"101":3,"102":1.34,"103":2.82,"104":0.85,"105":0.81,"106":0.93,"107":0.81,"108":0.59,"109":0.61,"110":0.7,"111":0.81,"324":1.95,"325":2.74,"326":3.07,"327":1.11,"328":2.95,"329":2.22,"330":2.99,"331":0.61,"332":0.66,"333":0.58,"334":0.52,"335":0.52,"336":0.71,"337":0.83,"338":0.72,"339":0.76,"340":0.43,"341":0.53,"342":1.5,"343":0.7,"344":0.57,"myth":0.4,"m146":0.95,"m147":0.95,"m148":0.95,"m149":0.95};
+  var SCRAP_GAIN = 4;
+  /* ---- who is this species? CB.data.SPECIES fields win; the frozen DESIGN §7 id layout is the fallback ---- */
+  var MEGA_BASE = { 146: 2, 147: 53, 148: 68, 149: 99 };
+  function layout(id) {
+    if (id < 99) return { kind: "line", tribe: Math.floor(id / 33), stage: id % 3, stages: 3, key: Math.floor(id / 33) * 11 + Math.floor((id % 33) / 3) };
+    if (id === 99) return { kind: "scrap", tribe: 2, stage: 0, stages: 1, key: "scrap" };
+    if (id <= 123) { var k = (id - 100) >> 1; return { kind: "line", tribe: k >> 2, stage: (id - 100) & 1, stages: 2, key: 100 + k }; }
+    if (id <= 144) return { kind: "single", tribe: id <= 130 ? 0 : id <= 137 ? 1 : 2, stage: 0, stages: 1, key: id + 200 };
+    if (id === 145) return { kind: "myth", tribe: 2, stage: 0, stages: 1, key: "myth" };
+    return { kind: "mega", tribe: [0, 1, 2, 2][id - 146], stage: 0, stages: 1, base: MEGA_BASE[id], key: "m" + id };
+  }
+  function describe(id) {
+    var d = layout(id), sp = CB.data && CB.data.SPECIES && CB.data.SPECIES[id];
+    if (sp) {
+      if (sp.tribe === 0 || sp.tribe === 1 || sp.tribe === 2) d.tribe = sp.tribe;
+      if (sp.stages >= 1 && sp.stages <= 3) d.stages = sp.stages;
+      if (sp.stage >= 0 && sp.stage < d.stages) d.stage = sp.stage;
+      if (sp.rarity) d.rarity = sp.rarity;
+      var mb = sp.megaOf != null ? sp.megaOf : (sp.mega && typeof sp.mega === "object" && sp.mega.of != null) ? sp.mega.of : null;
+      if (mb != null && mb !== id) { d.kind = "mega"; d.base = mb; d.key = "m" + id; }
+    }
+    if (d.kind === "single" && d.rarity == null) d.rarity = prng(id * 7717 + 5)() < 0.3 ? 4 : 2;
+    return d;
+  }
+  // size profiles: pitch (semis), length, syllable gap, ratchet scale, FM index add, sub voice, peak, extra syllables, growl, cute chirp, extra length
+  function prof(semi, total, gap, ratchet, idx, sub, peak, syl, growl, chirp, dPlus) { return { semi: semi, total: total, gap: gap, ratchet: ratchet, idx: idx, sub: sub, peak: peak, syl: syl, growl: growl, chirp: chirp, dPlus: dPlus }; }
+  var PROF = {
+    s0: prof(8, 0.3, 0.035, 1.4, 0, false, 0.85, 0, 0, true, 0),        // stage 1 (baby)
+    s1: prof(0, 0.46, 0.03, 1, 0.8, false, 1, 0, 0, false, 0),          // middle of 3
+    s2: prof(-12, 0.78, -0.02, 0.6, 1.6, true, 1.05, 1, 0.55, false, 0.04), // final of 3: one overlapping roar
+    t2: prof(-6, 0.62, 0, 0.75, 1.2, true, 1.03, 1, 0.4, false, 0.03),  // final of a 2-stage line
+    sc: prof(2, 0.42, 0.03, 1.1, 0.4, false, 1, 0, 0, false, 0),        // common single
+    sr: prof(-9, 0.72, -0.01, 0.7, 1.4, true, 1.05, 1, 0.5, false, 0.03) // rare single (stage-3 strength)
+  };
+  function profileOf(d) {
+    if (d.kind === "single" || d.stages === 1) return d.rarity >= 4 ? PROF.sr : PROF.sc;
+    if (d.stage === 0) return PROF.s0;
+    if (d.stages === 2) return PROF.t2;
+    return d.stage === 1 ? PROF.s1 : PROF.s2;
+  }
+
+  // mod (megas): {semi, len, dest, gain}
+  function cryImpl(id, variant, t, mod) {
+    id = Math.max(0, Math.min(149, id | 0)); variant = vnum(variant);
+    var saved = R, D = describe(id);
     try {
-      if (id === 99) { R = prng(0x60A7); return scrapwire(t, variant); }
-      var tribe = Math.floor(id / 33), line = Math.floor((id % 33) / 3), stage = id % 3;
-      var L = prng(7919 * (tribe * 11 + line) + 1013);        // line traits (shared by all 3 stages)
-      R = prng(104729 * id + 77 + variant * 0);                 // per-species texture
+      if (D.kind === "scrap") { R = prng(0x60A7); return scrapwire(t, variant, mod); }
+      if (D.kind === "myth") { R = prng(0x145145); return mythic(t, variant); }
+      if (D.kind === "mega") return megaCry(id, D, variant, t);
+      var tribe = D.tribe, key = D.key, Q = profileOf(D);
+      var L = prng(7919 * key + 1013);                           // line traits (shared by every stage of the line)
+      R = prng(104729 * id + 77);                                 // per-species texture
       var P = {
         contour: CONTOURS[Math.floor(L() * CONTOURS.length)],
         syl: 1 + Math.floor(L() * 2.6),
@@ -612,34 +688,78 @@
         slices: 3 + Math.floor(L() * 4), det: 1.006 + L() * 0.012, duty: 0.55 + L() * 0.35, rev: L() < 0.6,
         jumps: [1, [1.5, 0.75, 2, 1.333][Math.floor(L() * 4)], 1, [0.5, 1.26, 1.5][Math.floor(L() * 3)]]
       };
-      if (LINE_FX[tribe * 11 + line]) LINE_FX[tribe * 11 + line](P);
+      if (typeof key === "number" && LINE_FX[key]) LINE_FX[key](P);
       var spSemi = (R() * 2 - 1) * 1.2;
       var tribeSemi = [0, -3, 3][tribe];
-      var base = 440 * Math.pow(2, (P.semis + tribeSemi + [8, 0, -12][stage] + spSemi) / 12);
-      var syl = Math.min(4, P.syl + (stage === 2 ? 1 : 0));
-      var total = [0.3, 0.46, 0.78][stage] * P.len, sd = total / syl, gap = [0.035, 0.03, -0.02][stage];   // stage 3 syllables overlap into one roar
-      P.ratchet *= [1.4, 1, 0.6][stage]; P.index += stage * 0.8; P.sub = stage === 2;
-      var peak = TRIBE_PEAK[tribe] * [0.85, 1, 1.05][stage];
+      var base = 440 * Math.pow(2, (P.semis + tribeSemi + Q.semi + spSemi + (mod ? mod.semi : 0)) / 12);
+      var syl = Math.min(4, P.syl + Q.syl);
+      var total = Q.total * P.len * (mod ? mod.len : 1), sd = total / syl, gap = Q.gap;
+      P.ratchet *= Q.ratchet; P.index += Q.idx; P.sub = Q.sub;
+      var peak = TRIBE_PEAK[tribe] * Q.peak;
       var V = P.voice || [voiceRust, voiceRot, voiceVoid][tribe];
-      var out = bus(LINE_GAIN[tribe * 11 + line] || 1);
+      var out = bus((LINE_GAIN[key] || 1) * (mod ? mod.gain : 1), mod && mod.dest);
       if (P.ping) { tone("sine", base * 6, 0, t, 0.001, 0.05, 0.12, out); tone("sine", base * 6, 0, t + 0.09, 0.001, 0.05, 0.07, out); t += 0.16; }
       for (var i = 0; i < syl; i++) {
-        var s = t + i * (sd + gap), f = base * SYL[i % SYL.length], d = sd * (i === syl - 1 ? 1.25 : 1) + (stage === 2 ? 0.04 : 0);
+        var s = t + i * (sd + gap), f = base * SYL[i % SYL.length], d = sd * (i === syl - 1 ? 1.25 : 1) + Q.dPlus;
         V(s, d, f, P.contour, P, peak, out);
         if (variant >= 1) V(s, d, f * 1.498, P.contour, P, peak * 0.32, out);   // special: eerie fifth harmony
-        if (stage === 2) growl(s, d, f, peak * 0.55, out);
+        if (Q.growl) growl(s, d, f, peak * Q.growl, out);
       }
       var end = t + syl * (sd + gap) + sd * 0.25;
-      if (stage === 0) tone("triangle", base * 1.5, base * 2.3, end - 0.02, 0.005, 0.05, peak * 0.6, out);   // cute tail chirp
+      if (Q.chirp && !mod) tone("triangle", base * 1.5, base * 2.3, end - 0.02, 0.005, 0.05, peak * 0.6, out);   // cute tail chirp
       if (variant === 2) { sparkle(end - 0.05, 7, 0.45, 0.05, out); var sh = tone("sine", base * 4, base * 4.05, t, 0.05, end - t + 0.2, 0.025, out); vib(sh, 9, 30, t, end - t + 0.2); }
       return end - t + (variant === 2 ? 0.5 : 0.08) + (P.ping ? 0.16 : 0);
     } finally { R = saved; }
   }
-  function scrapwire(t, variant) {             // #100: the cyber-goat. a flutter-bleat through a broken vocoder
-    var out = bus(SCRAP_GAIN);
+
+  // MEGA: the base cry pushed down and slowed through a distortion bus, doubled an octave below, with an impact and a roar
+  function megaCry(id, D, variant, t) {
+    var out = bus(LINE_GAIN[D.key] || 1), d = dist(3.5, filt("lowpass", 5200, 0, t, 1, 0.8, out));
+    var low = filt("lowpass", 900, 0, t, 1, 1.5, out);
+    boom(t, 150, 30, 0.7, 0.5, d);
+    noise(t, 0.001, 0.35, 0.35, "lowpass", 3000, 300, 1, d);
+    var t1 = t + 0.08;
+    var a = cryImpl(D.base, variant, t1, { semi: -4, len: 1.35, gain: 0.85, dest: d });
+    cryImpl(D.base, 0, t1 + 0.015, { semi: -16, len: 1.35, gain: 0.5, dest: low });       // shadow an octave below
+    var body = Math.max(0.6, a - (variant === 2 ? 0.5 : 0.08));
+    var g = fm("sawtooth", 62, 44, 1.5, 4, t1, 0.05, body, 0.16, low);                   // roar underneath
+    vib(g, 7, 6, t1, body);
+    rtone("sawtooth", 110, 165, t1 + body * 0.55, body * 0.45, 0.06, d);                 // swelling dread
+    stutter(t1 + body, 7, 0.08, out);
+    boom(t1 + body + 0.1, 110, 32, 0.4, 0.35, out);
+    return 0.08 + Math.max(a, body + 0.55);
+  }
+
+  // #145: the mythic. a choir from under the floor, a ghost's scream on top, bells that shouldn't ring
+  function mythic(t, variant) {
+    var out = bus(LINE_GAIN.myth || 1);
+    noise(t, 0.55, 0.04, 0.22, "bandpass", 200, 2600, 3, out);                            // reverse inhale
+    rtone("triangle", 1760, 880, t, 0.55, 0.05, out);
+    var h = t + 0.58, d = dist(2.5, out), B = 1.75;
+    boom(h, 120, 28, 1.0, 0.5, d);
+    var form = C.createBiquadFilter(); form.type = "bandpass"; form.Q.value = 3; form.connect(out);
+    form.frequency.setValueAtTime(700, h); form.frequency.exponentialRampToValueAtTime(1300, h + 0.6); form.frequency.exponentialRampToValueAtTime(450, h + B);
+    [n(36), n(42), n(48), n(55), n(36) * 1.006].forEach(function (f, i) {                 // choir: root, tritone, octave, fifth
+      var o = osc("sawtooth"), g = C.createGain();
+      o.frequency.setValueAtTime(f, h); o.frequency.exponentialRampToValueAtTime(f * 0.94, h + B); vib(o, 4.5 + i * 0.7, f * 0.012, h, B);
+      susEnv(g, h, B, 0.12, 0.25); o.connect(g); g.connect(form); o.start(h); o.stop(h + B + 0.05);
+    });
+    voiceVoid(h + 0.12, 1.1, 820, CONTOURS[0], { slices: 7, jumps: [1, 1.5, 0.75, 1.335], det: 1.012, duty: 0.8, rev: false }, 0.2, out);
+    fm("sine", 1245, 990, 3.5, 3, h + 0.2, 0.002, 1.3, 0.07, out);
+    fm("sine", 1661, 1500, 2.76, 2, h + 0.55, 0.002, 1.0, 0.05, out);
+    fm("sawtooth", 55, 41, 1.5, 3, h, 0.05, B, 0.15, filt("lowpass", 700, 300, h, B, 2, out));
+    if (variant >= 1) { var x = tone("sine", 1318, 1244, h, 0.4, 1.2, 0.04, out); vib(x, 6, 20, h, 1.6); }
+    stutter(h + B - 0.1, 9, 0.08, out);
+    rtone("sine", 300, 2400, h + B + 0.15, 0.25, 0.05, out);                                // sucked back into the code
+    if (variant === 2) sparkle(h + B, 10, 0.6, 0.05, out);
+    return 0.58 + B + 0.45 + (variant === 2 ? 0.25 : 0);
+  }
+  function scrapwire(t, variant, mod) {        // #99: the cyber-goat. a flutter-bleat through a broken vocoder
+    var P = mod ? Math.pow(2, mod.semi / 12) : 1, K = mod ? mod.len : 1;
+    var out = bus(SCRAP_GAIN * (mod ? mod.gain : 1), mod && mod.dest);
     var f1 = filt("bandpass", 1100, 0, t, 1, 3, out), f2 = filt("bandpass", 2500, 0, t, 1, 5, out);
     [[0, 0.42, 1], [0.48, 0.55, 0.86]].forEach(function (x) {
-      var s = t + x[0], d = x[1], f = 330 * x[2];
+      var s = t + x[0] * K, d = x[1] * K, f = 330 * x[2] * P;
       var o = osc("sawtooth"), g = C.createGain(), tr = C.createGain(), l = C.createOscillator(), lg = C.createGain();
       o.frequency.setValueAtTime(f * 1.1, s); o.frequency.exponentialRampToValueAtTime(f, s + 0.08); o.frequency.exponentialRampToValueAtTime(f * 0.82, s + d);
       l.frequency.value = 23; lg.gain.value = 0.55; tr.gain.value = 0.45; l.connect(lg); lg.connect(tr.gain);
@@ -647,12 +767,12 @@
       o.start(s); l.start(s); o.stop(s + d + 0.05); l.stop(s + d + 0.05);
       fm("square", f * 0.5, f * 0.4, 2.76, 2, s, 0.01, d, 0.07, out);     // the metal in its throat
     });
-    growl(t + 0.48, 0.55, 330, 0.12, out);
-    stutter(t + 1.05, 6, 0.07, out);
-    tone("pulse25", n(91), n(79), t + 1.2, 0.002, 0.12, 0.08, out);
+    growl(t + 0.48 * K, 0.55 * K, 330 * P, 0.12, out);
+    stutter(t + 1.05 * K, 6, 0.07, out);
+    tone("pulse25", n(91) * P, n(79) * P, t + 1.2 * K, 0.002, 0.12, 0.08, out);
     if (variant >= 1) tone("sine", 990, 1320, t, 0.3, 0.7, 0.04, out);
     if (variant === 2) sparkle(t + 0.9, 8, 0.5, 0.05, out);
-    return variant === 2 ? 1.9 : 1.4;
+    return (variant === 2 ? 1.9 : 1.4) * K;
   }
 
   /* ---------- running a sound on a chain ---------- */
@@ -715,7 +835,11 @@
     } finally { R = seedSaved; }
     return oc.startRendering();
   };
-  S._TRIM = TRIM; S._DUR = DUR; S._LINE_GAIN = LINE_GAIN; S._setScrapGain = function (g) { SCRAP_GAIN = g; };
+  S._TRIM = TRIM; S._DUR = DUR; S._LINE_GAIN = LINE_GAIN; S._describe = describe;
+  S._cryGroups = function () {   // species grouped by the gain key they share (for tools/tune.js)
+    var g = {}; for (var i = 0; i < 150; i++) { var k = String(describe(i).key); (g[k] = g[k] || []).push(i); }
+    return Object.keys(g).map(function (k) { return { key: k, ids: g[k] }; });
+  }; S._setScrapGain = function (g) { SCRAP_GAIN = g; };
 
   CB.sfx = S;
 })();

@@ -23,18 +23,42 @@ barcodes drawn by an independent EAN/UPC/Code-128 encoder.
 `CB.rng(seed)` (number or string) → `r()` in [0,1). Helpers: `r.int(n)`, `r.range(a,b)`, `r.chance(p)`, `r.pick(arr)`,
 `r.weighted(arr, wFn)`, `r.shuffle(arr)`, `r.fork(tag)`, `r.state()`. `CB.rng.hash(str)` → uint32.
 
-## data.js — `CB.data`
-- `SPECIES[id]` `{id, name, tribe 0..2, line 0..10, stage 0..2, cls, rarity 1..5, base:{hp,atk,def,spd}, learn:[[lvl,moveId]],
-  abilities:[normal, special], evolve:{at, to, item?}|null, blurb, plan, prev}`. id = tribe·33 + line·3 + stage. #99 SCRAPWIRE (`secret:true`).
-  Names and body plans come from `art/CONCEPTS.md`. Base-stat totals: stage 210 / 320 / 430, plus 15 per rarity step.
-  Lines with line-rarity 3 need their tribe key (`rust_key` / `rot_key` / `void_key`) to reach stage 3.
-- `MOVES[id]` `{id, key, name, cls, power, acc, cool 0..2, effect|null, tribe}`. There are 62 moves.
+## data.js — `CB.data`  (ROSTER 150, DESIGN §7)
+- `SPECIES[id]` for ids 0-149, `DEX_SIZE = 150`. Ids are frozen labels. **Read the fields; never derive anything from the id.**
+  Each species is `{id, name, tribe 0..2, line (index within its tribe), lineId (global line index), stage (0-based form in its line),
+  stages (forms in the line, megas not counted: 3 | 2 | 1), baseForm (id of the line's first form), prev (id of the previous form) | null,
+  evolve:{at, to, item?} | null, mega (id of its secret mega) | null, isMega, megaOf (base id, on megas), signature (move id, on megas),
+  secret, mythic, scan (can appear from scans/eggs), cls, rarity 1..5, base:{hp,atk,def,spd}, learn:[[lvl,moveId]],
+  abilities:[normal, special], blurb, plan}`.
+
+  | ids | what |
+  |---|---|
+  | 0-98 | the original 33 three-stage lines (evolve at Lv16 and Lv34). The top lines need a tribe key for stage 3 |
+  | 99 | SCRAPWIRE (`secret`). Only from the secret code once you are champion |
+  | 100-123 | 12 two-stage lines, evolving at Lv22. HEXSTING and MASKLET need a SIGNAL KEY instead |
+  | 124-144 | 21 singles that never evolve. Commons beat a stage 1; the rares (rarity 4) are stage-3 strength |
+  | 145 | NULLKING (`mythic`). Only from the `mythic` glitch event |
+  | 146-149 | secret megas of IRONMAW, FRANKENKONG, CATASTROFE and SCRAPWIRE (`isMega`, `megaOf`) |
+
+  Names, tribes, classes and plans come from `art/CONCEPTS.md`. Class balance is exactly 50/50/50.
+- Line helpers:
+  - `lineOf(id)` → ids in the line: base first, then evolutions, then the mega.
+  - `lineBase(id)` → the line's base form.
+  - `allowedAt(id, lvl)` → can this form exist at that level?
+  - `formAt(id, lvl)` → the form a beast of that line has at that level.
+  - `scanPool()` → species that can come from scans; `eggPool()` → base forms that can hatch.
+- Mega constants: `MEGA_LEVEL` 45, `MEGA_MOOD` 70, `MEGA_MULT` 1.25. `TWO_STAGE_EVOLVE_AT` 22.
+- `MOVES[id]` `{id, key, name, cls, power, acc, cool 0..2, effect|null, tribe, signature}`. There are 75 moves; 70-74 are signatures
+  that are never generated into learnsets (IRON JAWS, LIGHTNING SURGERY, NUB TAIL FURY, ROOT KILL, and BLUE SCREEN for NULLKING).
   `effect` fields: `corrode` (chance), `stun` (chance), `shield` (turns), `drain` (fraction), `heal` (fraction), `cleanse`,
   `buff:{stat,n}`, `debuff:{stat,n,chance?}`, `hits:[min,max]`, `first`, `crit` (bonus), `recoil` (fraction).
   Move 60 `FLAIL` is used automatically when every move is on cooldown. Move 61 is SCRAPWIRE's signature.
-- `ABILITIES[id]` `{id, key, name, desc}` (31). The UI only needs `name`/`desc`.
+- `ABILITIES[id]` `{id, key, name, desc}` (36). The new ones are BEAR TRAP, REANIMATE, NINE LIVES, ROOT ACCESS (the megas) and
+  KERNEL PANIC (NULLKING). The UI only needs `name`/`desc`.
 - `ITEMS[id]` (string ids) `{id, name, kind:'food'|'potion'|'chip'|'shackle'|'catalyst'|'key', desc, price, drop, ...}`.
-  `SHOP` lists the ids that can be bought.
+  `SHOP` lists the ids that can be bought. New items:
+  - `signal_key` — evolves the two key-gated two-stage lines.
+  - `mega_shard` — kind `'key'`, `mega:true`. Never sold and never a normal drop: it only comes from the `shard` glitch.
 - Constants and helpers: `TRIBES`, `TRIBE_NAMES`, `CLASSES`, `VARIANTS`, `VARIANT_MULT`, `RARITY_NAMES`, `TEAM_MAX` 3, `BOX_MAX` 60,
   `MAX_LEVEL` 50, `classMult(atkCls, defCls)` (×1.5 / ×0.67), `MOVE[key]`, `ABIL[key]`, `lineBase(sp)`, `speciesByStage(s)`.
 
@@ -48,13 +72,24 @@ ability, abilities:[active ids], mood 0..100, hunger 0..100 (0 = full), train:{h
   learned but not equipped; call `equip(m, moveId, slot)`.
 - `evolve(m, itemId?)` → `{ok, why?, from, to, events}`. `evolveInfo(m)` → `{to, at, item, ready}`. `canEvolve(m, item?)`.
 - `heal(m, frac?)` (no frac = full heal and revive), `calc(m)`, `xpFor(L)`, `xpNext(m)` → `{have, need, frac}`, `xpYield(m)`.
+- **Mega:**
+  - `canMega(m, {noItem})` → `{ok, why, to}`. It needs a mega form, Lv45+, mood ≥ 70 and a `mega_shard` in CB.state's bag.
+  - `mega(m, {noItem})` → `{ok, why?, from, to, events:[{t:'mega'}, {t:'learn', signature:true}]}`. It spends the shard,
+    is permanent, keeps the variant, equips the signature move into slot 4 and marks the dex.
+  - Using `CB.items.use('mega_shard', m)` does the same.
+  - Mega abilities: a normal mega gets the mega ability; a special adds the base form's signature ability; a holo also adds
+    the base form's normal ability.
 - `name(m)`, `species(m)`, `moodText(m)`, `feed(m, itemId)`, `tick(m, now)` (hunger rises 4/h of real time),
   `isAsleep(now)` (22:00–07:00 device clock), `hatch(egg, {nick})`, `scrapValue(m)`, `activeAbilities(sp, variant)`.
 
 ## scan.js — `CB.scan`
 - `decode(text, {first, format, now, teamLevel})` → Result. It is **pure**: it never changes CB.state.
   The same code always gives the same result. Only the level follows your team, and the stage is clamped to that level.
-  Odds: encounter 55% · egg 15% · item 20% · heal 5% · glitch 5%. Species are weighted by rarity. Variants: special 1/12, holo 1/64.
+  Odds: encounter 55% · egg 15% · item 20% · heal 5% · glitch 5%.
+  Species are weighted by rarity over `scanPool()`, so megas, SCRAPWIRE and NULLKING never come from a normal scan.
+  Each species is then shown in its line's form for that level (`formAt`). Variants: special 1/12, holo 1/64.
+  Glitch sub-types by share of glitches: `holo` 30%, `grudge` 17%, `mythic` 3% (a NULLKING encounter, Lv30+), `storm` 25%,
+  `cache` 19%, `shard` 6% (a MEGA SHARD).
   `{first:true}` always gives an egg with 0 steps.
   Result `{kind:'encounter'|'egg'|'item'|'heal'|'glitch'|'invalid', code, format:'ean13'|'upca'|'ean8'|'upce'|'code128', raw, text,
   cooldown, nextAt?, enemy?:[Monster], mon?, level?, egg?, item?:{id,n}, scrap?, glitch?:'holo'|'grudge'|'storm'|'cache'|'scrapwire'|'locked', why?}`.
@@ -65,8 +100,8 @@ ability, abilities:[active ids], mood 0..100, hunger 0..100 (0 = full), train:{h
   items and scrap, heals the team, stores eggs (max 6), marks the dex as seen and warms the eggs you carry.
   On cooldown it returns `[{t:'cooldown'}]` and changes nothing.
 - `validate(text, formatHint)`, `checkDigit(body)`, `expandUPCE(c)`, `today(now)`, `teamLevel()`.
-- `DEMO_CODES` — 24 `{code, label, kind}` entries covering every outcome: holo encounter, holo egg, all 4 glitch types,
-  UPC-A, EAN-8, UPC-E and Code-128.
+- `DEMO_CODES` — 26 `{code, label, kind}` entries covering every outcome: holo encounter, holo egg, all 6 glitch types
+  (including mythic NULLKING and MEGA SHARD), UPC-A, EAN-8, UPC-E and Code-128.
 
 ## battle.js — `CB.battle`
 ```js
@@ -105,6 +140,8 @@ title, lvl, size, boss, reward:{scrap,item}}`, `arenaTeam(rank)`, `startArena(te
 ## breed.js — `CB.breed`
 `canBreed(a, b, catalyst?)` → `{ok, why, cost}`. Both parents must be Lv 10+, not offline, rested (once per day each), and you
 need the scrap. SCRAPWIRE refuses.
+The child is always the **base form of a parent's line** (`baseForm`): singles breed true, a mega parent gives its line's first
+form, and SCRAPWIRE and NULLKING refuse to breed.
 `make(a, b, {catalyst, seed})` → Egg `{uid, sp, variant, genes, style:{tribe,pattern,hue,holo}, steps, stepsTotal, parents, extraMove, extraMoves}`.
 The child is the stage-1 form of a parent line (3% mutation into any line). It inherits one parent move.
 Special/holo odds go up with special/holo parents. Catalysts: `splice_gel` (half cost), `prism_catalyst` (×3 variant odds),
@@ -122,7 +159,8 @@ Special/holo odds go up with special/holo parents. Catalysts: `splice_gel` (half
 Each session costs 12 hunger. Training caps at 40 points per stat.
 
 ## save.js — `CB.save`
-Uses localStorage key `codebeastz:save`, saved as `{v, savedAt, state}`.
+Uses localStorage key `codebeastz:save`, saved as `{v, savedAt, state}`, now at **v2** (roster 150). v0 and v1 saves migrate:
+the dex is keyed by id, so 100-species dexes stay valid; entries are normalised to 3-variant arrays and bad ids are dropped.
 `load()` → migrated state or null (it does not assign CB.state). `save(state=CB.state)`, `reset()`, `exists()`, `migrate(env)`,
 `exportString()` / `importString(s)`. Unversioned saves migrate forward, and missing monster fields are filled in.
 
@@ -136,7 +174,9 @@ Uses localStorage key `codebeastz:save`, saved as `{v, savedAt, state}`.
 - `afterBattle(b)` → events (xp, levelUp, learn, canEvolve, scrap, item, rank, champion, captured).
   Fainted monsters don't gain xp, and the bench gets 1/3. A loss costs 10% of your scrap and leaves the team at 1 hp.
   This call is idempotent.
-- `CB.dex.mark(sp, variant, 'seen'|'caught')`, `get(sp)` → `{seen:[n,s,h], caught:[n,s,h]}`, `isSeen`, `isCaught`, `count()`.
+- `CB.dex.mark(sp, variant, 'seen'|'caught')`, `get(sp)` → `{seen:[n,s,h], caught:[n,s,h]}`, `isSeen`, `isCaught`,
+  `isHidden(sp)` (true for a mega you have never owned: show it as `???`), `count()` → `{seen, caught, total:150, hidden}`.
+- `CB.game.mega(m)` is the same as `CB.mon.mega(m)`.
 - `CB.items.use(itemId, m?)` → `{ok, msg, events}` for food, potions (`team_flush` needs no target), chips and keys.
 
 ## reader.js — `CB.reader` (camera barcodes)
@@ -176,3 +216,6 @@ TRY_HARDER pass on the main thread.
 - **Breeding:** `CB.breed.make` is pure. `CB.game.breed` pays the scrap and stores the egg.
 - **Train:** `CB.train.run(stat, m?)` takes an optional monster (difficulty follows level). `apply` accepts a score of 0..1 or 0..100.
 - **New namespaces:** `CB.game`, `CB.dex`, `CB.items`, `CB.reader`.
+- **Roster 150 (§7):** explicit species fields, `lineOf`/`allowedAt`/`formAt`/`scanPool`/`eggPool`, `DEX_SIZE`, mega
+  (`canMega`/`mega`, `dex.isHidden`), the new status events `'leech'` and `'decay'`, the glitch sub-types `mythic` and `shard`,
+  and save v2.

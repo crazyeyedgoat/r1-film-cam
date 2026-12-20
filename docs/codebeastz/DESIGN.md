@@ -184,3 +184,36 @@ with simulated wheel/press/hold and screenshot every screen at 384x512.
 * Keep everything working in a plain desktop browser too (headless Chromium via Playwright is installed
   globally: `NODE_PATH=$(npm root -g) node script.js`, `require('playwright')`).
 * Each role writes `<role>/README.md` describing what's there and how to preview/test it.
+
+---------------------------------------------------------------------------------------------------
+## 7. ROSTER 150 (added 2026-12-20 by the lead — supersedes the "100 species" parts of §3/§4)
+
+The owner wants **150 monsters**, with varied evolution: some never evolve, some evolve once, some twice, and a
+few have a **secret MEGA evolution**. Existing ids 0-99 are FROZEN (names, art, data, saves all keep working).
+The 50 new species take ids **100-149**. Code must stop deriving tribe/line/stage from the id: every species
+carries explicit fields `{tribe, line, stage, stages, evolve, mega}` and art/sound/UI read those (CODE exposes
+`CB.data.SPECIES[id]`; ART keeps its own table for drawing, keyed by id).
+
+| ids | what | count |
+|---|---|---|
+| 0-98 | the original 33 three-stage lines (unchanged) | 99 |
+| 99 | SCRAPWIRE (secret, unchanged) | 1 |
+| 100-123 | **12 two-stage lines** (evolve once): line k = ids 100+2k (base), 101+2k (evolved). Lines 0-3 RUST, 4-7 ROT, 8-11 VOID | 24 |
+| 124-144 | **21 single-stage species** (never evolve): 124-130 RUST, 131-137 ROT, 138-144 VOID. Mix of quirky commons and a few strong rares | 21 |
+| 145 | **a new mythic single** (VOID-ish or tribe-less, the "final boss" of the code world; rarity 5, encounter only via a glitch event) | 1 |
+| 146-149 | **4 secret MEGA forms**: 146 MEGA of IRONMAW (#2, RUST), 147 MEGA of FRANKENKONG (#53, ROT), 148 MEGA of CATASTROFE (#68, VOID — the tuxedo cat, the owner's cat Kuro), 149 MEGA of SCRAPWIRE (#99) | 4 |
+
+**Evolution rules**
+* 3-stage lines: Lv16 and Lv34 (as now). 2-stage lines: evolve at **Lv22** (a couple need an item instead). Singles: never.
+* Singles get slightly higher base stats than a stage-1 to compensate (they're complete as they are); the rares among
+  them are as strong as a stage-3.
+* **MEGA (secret):** a final form at **Lv45+**, mood high, holding a **MEGA SHARD** (new item, obtainable ONLY from rare
+  glitch events, never sold). Use from the bag on the eligible beast. Megas are hidden in the dex as `???` until
+  obtained; they keep the base form's variant (special/holo megas exist). +25% stats over the base, a unique
+  signature move and ability each. A mega is a permanent evolution (simpler on a tiny screen than battle-only).
+* Class balance across all 150 stays roughly even (magic/tech/power) and every tribe keeps all three classes.
+* Scan weighting: new commons appear about as often as old commons; the mythic #145 and megas never appear from scans.
+
+**Art**: the 50 new species need the same quality as the originals (32x32, outline, idle frames, special/holo), each
+2-stage pair recognisably the same creature; singles must be iconic on their own; megas are a big dramatic upgrade of
+the base sprite (more armour, glow, aura, may overflow the cell slightly with an aura effect), clearly the same beast.

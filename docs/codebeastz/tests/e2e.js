@@ -113,9 +113,9 @@ async function fightToCapture(capture) {
     await T.press(); await T.waitScreen('battle'); await T.wait(1200);
     T._capShot = 1; T._moveShot = 1; T._hitShot = 1;
     r = await fightToCapture(true);
-    if (r === 'home') {   // knocked it out before the shackle: try the third encounter code
+    for (let k = 2; r === 'home' && k <= 4; k++) {   // knocked it out before the shackle (a crit can do that): try another encounter code
       await homeTo(0); await T.waitScreen('scan'); await T.wheel(1); await T.press(); await T.waitScreen('demo');
-      await demoCode('encounter', 2); await T.waitScreen('reveal'); await T.wait(1600);
+      await demoCode('encounter', k); await T.waitScreen('reveal'); await T.wait(1600);
       await T.press(); await T.waitScreen('battle'); await T.wait(1200);
       r = await fightToCapture(true);
     }
@@ -195,6 +195,59 @@ async function fightToCapture(capture) {
       check(await T.eval(() => CB.ui.screens.evolve.phase === 'done'), 'evolution completed');
       await T.press(); await T.waitScreen('mon'); await T.hold(); await T.waitScreen('team'); await T.hold();
     }
+
+    // ---- ROSTER 150: 2-stage evolve, a single that can't evolve, a final form ----
+    await T.eval(() => {
+      const st = CB.state, two = CB.mon.create(100, { level: 22 }), one = CB.mon.create(124, { level: 40 });
+      two.mood = one.mood = 80; st.box.push(...st.team.slice(1)); st.team = [st.team[0], two, one]; CB.game.save();
+      CB.dex.mark(100, 'normal', 'caught'); CB.dex.mark(124, 'normal', 'caught');
+    });
+    await T.waitScreen('home'); await homeTo(1); await T.waitScreen('team');
+    await T.wheel(1); await T.press(); await T.waitScreen('mon'); await shot('mon-2stage-ready');
+    check(await T.eval(() => CB.ui.G.evoStatus(CB.ui.screens.mon.m).text === 'evolve ready'), '2-stage base at lv22 says "evolve ready"');
+    { const i2 = await T.eval(() => CB.ui.screens.mon.actions().findIndex((a) => a.id === 'evolve'));
+      await T.wheel(i2); await T.press(); await T.waitScreen('evolve'); await T.wait(4300); await shot('evolve-2stage-done');
+      check(await T.eval(() => CB.state.team[1].sp === 101), '2-stage line evolved 100 → 101 (' + await T.eval(() => CB.data.SPECIES[101].name) + ')');
+      await T.press(); await T.waitScreen('mon'); await shot('mon-2stage-final');
+      check(await T.eval(() => CB.ui.G.evoStatus(CB.state.team[1]).text === 'final form'), 'evolved 2-stage form says "final form"');
+      await T.hold(); await T.waitScreen('team'); }
+    await T.wheel(1); await T.press(); await T.waitScreen('mon'); await shot('mon-single-cant-evolve');
+    check(await T.eval(() => CB.ui.G.evoStatus(CB.ui.screens.mon.m).text === "can't evolve" && CB.ui.screens.mon.actions().every((a) => a.id !== 'evolve')), 'single at lv40 says "can\'t evolve" and offers no evolve');
+    await T.hold(); await T.waitScreen('team'); await T.hold(); await T.waitScreen('home');
+
+    // ---- dex: mega hidden as ??? ----
+    await homeTo(5); await T.waitScreen('dex');
+    await T.wheel(-4); await T.wait(200); await shot('dex-mega-hidden');
+    check(await T.eval(() => CB.ui.screens.dex.sel === 146 && CB.ui.G.isMega(146)), 'dex has 150 entries and #146 is a mega');
+    await T.wheel(-44); await T.wait(150); await T.wheel(-1); await T.press(); await T.wait(300); await shot('dex-chain-2stage');
+    await T.hold(); await T.hold(); await T.waitScreen('home');
+
+    // ---- MEGA SHARD pickup reveal (glitch cache result injected) ----
+    await T.eval(() => { const G = CB.ui.G; G._sc = G.scanCode; G.scanCode = () => ({ kind: 'glitch', glitch: 'cache', code: 'test-mega', format: 'ean13', item: { id: 'mega_shard', n: 1 }, text: 'GLITCH: a hidden cache! mega shard', cooldown: false }); });
+    await homeTo(0); await T.waitScreen('scan'); await T.wheel(1); await T.press(); await T.waitScreen('demo'); await T.press();
+    await T.waitScreen('reveal'); await T.wait(1700); await shot('reveal-mega-shard');
+    check(await T.eval(() => CB.ui.screens.reveal.info.mega && CB.state.player.bag.mega_shard >= 1), 'mega shard pickup reveal, shard in the bag');
+    await T.eval(() => { CB.ui.G.scanCode = CB.ui.G._sc; });
+    await T.press(); await T.waitScreen('home');
+
+    // ---- MEGA: not ready on the wrong beast, then IRONMAW lv46 → MEGA IRONMAW ----
+    await T.eval(() => { const im = CB.mon.create(2, { level: 46 }); im.mood = 90; CB.state.box.push(CB.state.team[2]); CB.state.team[2] = im; CB.dex.mark(2, 'normal', 'caught'); CB.game.save(); });
+    await homeTo(6); await T.waitScreen('bag');
+    { const si = await T.eval(() => CB.ui.screens.bag.rows().findIndex((r) => r.id === 'mega_shard')); await T.wheel(si); }
+    await T.press(); await T.wait(300); await shot('mega-pick');
+    await T.press(); await T.wait(250); await shot('mega-not-ready');
+    check(await T.eval(() => CB.ui.curName() === 'bag'), 'shard on an ineligible beast → "not ready", nothing used');
+    { const si = await T.eval(() => CB.ui.screens.bag.rows().findIndex((r) => r.id === 'mega_shard')); await T.wheel(si - await T.eval(() => CB.ui.screens.bag.sel)); }
+    await T.press(); await T.wait(300); await T.wheel(2); await T.press(); await T.wait(300); await shot('mega-confirm');
+    const shards0 = await T.eval(() => CB.state.player.bag.mega_shard || 0);
+    await T.wheel(1); await T.press(); await T.waitScreen('mega');
+    await T.wait(700); await shot("mega-charge"); await T.wait(1000); await shot("mega-tear"); await T.wait(1900); await shot("mega-reveal");
+    check(await T.eval((n) => CB.state.team[2].sp === 146 && (CB.state.player.bag.mega_shard || 0) === n - 1, shards0), 'IRONMAW became its MEGA (#146) and one shard was used');
+    await T.wait(800); await T.press(); await T.waitScreen('mon'); await shot('mon-mega');
+    check(await T.eval(() => CB.ui.G.evoStatus(CB.state.team[2]).text === 'mega form'), 'beast screen says "mega form"');
+    await T.hold(); await T.waitScreen('team'); await T.hold(); await T.waitScreen('home');
+    await homeTo(5); await T.waitScreen('dex'); await T.wheel(-4); await T.press(); await T.wait(400); await shot('dex-mega-detail');
+    await T.hold(); await T.hold(); await T.waitScreen('home');
 
     // ---- arena ----
     await homeTo(2); await T.waitScreen('arena'); await shot('arena');

@@ -7,8 +7,8 @@ const TARGET = { // dBFS, loudest 50 ms window. UI ticks quiet ... big moments l
   encounter: -8, eggWarm: -20, eggCrack: -16, hatch: -10, keep: -20, dissolve: -12, captureShake: -17, capture: -10,
   captureFail: -12, hitMagic: -11, hitTech: -11, hitPower: -10, crit: -9, miss: -20, faint: -10, statUp: -17,
   statDown: -17, heal: -16, levelUp: -10, evolve: -8, breed: -12, train: -18, trainPerfect: -12, victory: -9,
-  defeat: -10, holoShine: -10, specialShine: -15, item: -15, coin: -17, lowHp: -19, swap: -18, run: -22 };
-const CRY_TARGET = -12;   // average over a line's 3 stages (stage 1 lands ~1 dB under, stage 3 ~1 dB over)
+  defeat: -10, holoShine: -10, mega: -7, megaShard: -12, specialShine: -15, item: -15, coin: -17, lowHp: -19, swap: -18, run: -22 };
+const CRY_TARGET = { def: -12, scrap: -11, myth: -9, mega: -8 };   // group averages (stage 1 lands ~1 dB under, finals ~1 dB over)
 (async () => {
   const b = await chromium.launch(); const p = await b.newPage(); await p.goto('about:blank');
   await p.addScriptTag({ path: path.join(__dirname, '../sfx.js') });
@@ -20,21 +20,26 @@ const CRY_TARGET = -12;   // average over a line's 3 stages (stage 1 lands ~1 dB
       const l = loud(await CB.sfx._render(n, 4)); log[n] = l;
       const err = TARGET[n] - l; if (Math.abs(err) > 0.4) T[n] = Math.max(0.1, Math.min(8, T[n] * Math.pow(10, err / 20)));
     }
-    const LG = CB.sfx._LINE_GAIN; for (let i = 0; i < 33; i++) LG[i] = 1;
-    let scrap = 1, lineLoud = [];
-    for (let it = 0; it < 3; it++) {
-      for (let li = 0; li < 33; li++) {
-        const tr = Math.floor(li / 11), ln = li % 11; let acc = 0;
-        for (let st = 0; st < 3; st++) acc += loud(await CB.sfx._render({ cry: tr * 33 + ln * 3 + st, variant: 0 }, 2.6));
-        const avg = acc / 3; lineLoud[li] = avg; const err = CRY_TARGET - avg;
-        if (Math.abs(err) > 0.4) LG[li] = Math.max(0.2, Math.min(6, LG[li] * Math.pow(10, err / 20)));
+    const LG = CB.sfx._LINE_GAIN, groups = CB.sfx._cryGroups(), lineLoud = {};
+    for (const k of Object.keys(LG)) delete LG[k];
+    let scrap = 1; CB.sfx._setScrapGain(1);
+    const order = groups.filter(g => g.key[0] !== 'm').concat(groups.filter(g => g.key[0] === 'm'));   // megas after their bases
+    for (const g of order) {
+      const target = g.key === 'scrap' ? CRY_TARGET.scrap : g.key === 'myth' ? CRY_TARGET.myth : g.key[0] === 'm' ? CRY_TARGET.mega : CRY_TARGET.def;
+      let gain = 1;
+      for (let it = 0; it < 3; it++) {
+        if (g.key === 'scrap') CB.sfx._setScrapGain(gain); else LG[g.key] = gain;
+        let acc = 0; for (const id of g.ids) acc += loud(await CB.sfx._render({ cry: id, variant: 0 }, 4));
+        const avg = acc / g.ids.length; lineLoud[g.key] = avg; const err = target - avg;
+        if (Math.abs(err) <= 0.4) break;
+        gain = Math.max(0.15, Math.min(6, gain * Math.pow(10, err / 20)));
       }
-      const ls = loud(await CB.sfx._render({ cry: 99, variant: 0 }, 2.6)); const e = (CRY_TARGET + 1) - ls;
-      if (Math.abs(e) > 0.4) { scrap *= Math.pow(10, e / 20); CB.sfx._setScrapGain(scrap); }
+      if (g.key === 'scrap') { scrap = gain; CB.sfx._setScrapGain(gain); } else LG[g.key] = gain;
     }
     const r2 = x => Math.round(x * 100) / 100;
     const trim = {}; for (const n of Object.keys(TARGET)) trim[n] = r2(T[n]);
-    return { trim, lineGain: LG.map(r2), scrap: r2(scrap), log, lineLoud: lineLoud.map(r2) };
+    const lg = {}; for (const k of Object.keys(LG)) lg[k] = r2(LG[k]); const ll = {}; for (const k of Object.keys(lineLoud)) ll[k] = r2(lineLoud[k]);
+    return { trim, lineGain: lg, scrap: r2(scrap), log, lineLoud: ll };
   }, { TARGET, CRY_TARGET });
   await b.close();
   console.log('var TRIM = ' + JSON.stringify(res.trim) + ';');
@@ -47,7 +52,7 @@ const CRY_TARGET = -12;   // average over a line's 3 stages (stage 1 lands ~1 dB
     const keepLow = Object.assign({}, res.trim); // lowHp loops: keep it a notch under its one-shot target
     keepLow.lowHp = Math.round(res.trim.lowHp * 0.75 * 100) / 100;
     src = src.replace(/  var TRIM = \{[^}]*\};/, '  var TRIM = ' + JSON.stringify(keepLow) + ';')
-             .replace(/  var LINE_GAIN = \[[^\]]*\];/, '  var LINE_GAIN = ' + JSON.stringify(res.lineGain) + ';')
+             .replace(/  var LINE_GAIN = \{[^}]*\};/, '  var LINE_GAIN = ' + JSON.stringify(res.lineGain) + ';')
              .replace(/  var SCRAP_GAIN = [\d.]+;/, '  var SCRAP_GAIN = ' + res.scrap + ';');
     fs.writeFileSync(f, src); console.log('patched', f);
   }

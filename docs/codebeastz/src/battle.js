@@ -16,7 +16,7 @@
  * Events (every event also carries `text`, a lowercase log line, and often `sfx`, a CB.sfx name):
  *   {t:'turn', n}
  *   {t:'move', side, move, dmg, eff, crit, miss, hits?, phased?, status?, target, hp, maxHp, user}
- *   {t:'status', side, status:'corrode'|'stun'|'shield'|'buff'|'debuff'|'cleanse'|'corrodeTick'|'stunSkip'|'shieldEnd'|'corrodeEnd'|'immune'|'fail'|'decay', stat?, n?, dmg?, hp?, maxHp?}
+ *   {t:'status', side, status:'corrode'|'stun'|'shield'|'buff'|'debuff'|'cleanse'|'corrodeTick'|'stunSkip'|'shieldEnd'|'corrodeEnd'|'immune'|'fail'|'decay'|'leech', stat?, n?, dmg?, hp?, maxHp?}
  *   {t:'heal', side, amount, hp, maxHp}      {t:'recoil', side, dmg, hp, maxHp}      {t:'ability', side, ability}
  *   {t:'faint', side, uid}                   {t:'switch', side, i, uid}             {t:'needSwitch', side:0}
  *   {t:'item', side, item, target}           {t:'captureTry', shakes, ok, chance, item}   {t:'run', ok}
@@ -114,6 +114,14 @@
       v.stg = { atk: 1, def: 1, spd: 1 };
       ev.push({ t: 'ability', side: side, ability: D().ABIL.goat_protocol, text: nm(m) + ' boots GOAT PROTOCOL. every stat rises', sfx: 'statUp' });
     }
+    if (has(m, 'root_access')) {
+      v.stg = { atk: 2, def: 2, spd: 2 };
+      ev.push({ t: 'ability', side: side, ability: D().ABIL.root_access, text: nm(m) + ' has ROOT ACCESS. every stat surges', sfx: 'statUp' });
+    }
+    if (foe && foe.hp > 0 && has(m, 'kernel_panic')) {
+      ev.push({ t: 'ability', side: side, ability: D().ABIL.kernel_panic, text: nm(m) + ' triggers a KERNEL PANIC', sfx: 'statDown' });
+      this.lower(1 - side, 'atk', 1, ev); this.lower(1 - side, 'def', 1, ev); this.lower(1 - side, 'spd', 1, ev);
+    }
     if (foe && foe.hp > 0 && has(m, 'intimidate')) {
       ev.push({ t: 'ability', side: side, ability: D().ABIL.intimidate, text: nm(m) + ' snarls. INTIMIDATE', sfx: 'statDown' });
       this.lower(1 - side, 'atk', 1, ev);
@@ -135,14 +143,14 @@
   P.corrode = function (side, srcM, ev) {
     var m = this.active(side), v = this.v(m);
     if (m.hp <= 0 || v.corrode > 0) return;
-    if (has(m, 'rustproof') || has(m, 'goat_protocol')) { ev.push({ t: 'status', side: side, status: 'immune', text: nm(m) + ' shrugs off the corrosion' }); return; }
+    if (has(m, 'rustproof') || has(m, 'goat_protocol') || has(m, 'root_access')) { ev.push({ t: 'status', side: side, status: 'immune', text: nm(m) + ' shrugs off the corrosion' }); return; }
     v.corrode = 4; v.corrodeX = srcM && has(srcM, 'corrosive') ? 2 : 1;
     ev.push({ t: 'status', side: side, status: 'corrode', text: nm(m) + ' is corroding', sfx: 'statDown' });
   };
   P.stun = function (side, ev) {
     var m = this.active(side), v = this.v(m);
     if (m.hp <= 0 || v.stun) return;
-    if (has(m, 'iron_will') || has(m, 'goat_protocol')) { ev.push({ t: 'status', side: side, status: 'immune', text: nm(m) + ' won\'t be stunned' }); return; }
+    if (has(m, 'iron_will') || has(m, 'goat_protocol') || has(m, 'root_access') || has(m, 'kernel_panic')) { ev.push({ t: 'status', side: side, status: 'immune', text: nm(m) + ' won\'t be stunned' }); return; }
     v.stun = true;
     ev.push({ t: 'status', side: side, status: 'stun', text: nm(m) + ' is stunned', sfx: 'hitTech' });
   };
@@ -223,7 +231,7 @@
       var m = self.active(x.side);
       x.m = m;
       var mv = D().MOVES[x.move];
-      x.pri = (mv.effect && mv.effect.first ? 2 : 0) + (self.v(m).fresh && has(m, 'quickboot') ? 1 : 0);
+      x.pri = (mv.effect && mv.effect.first ? 2 : 0) + ((self.v(m).fresh && has(m, 'quickboot')) || has(m, 'nine_lives') ? 1 : 0);
       x.spd = self.stat(m, 'spd') * (0.95 + self.rng() * 0.1);
     });
     acts.sort(function (p1, p2) { return (p2.pri - p1.pri) || (p2.spd - p1.spd); });
@@ -361,6 +369,7 @@
     if (mv.cls === sp(att).cls) m *= 1.2;
     if (has(att, 'amp_' + mv.cls)) m *= 1.2;
     if (has(att, 'glass_cannon')) m *= 1.25;
+    if (has(att, 'bear_trap')) m *= 1.2;
     if (has(def, 'glass_cannon')) m *= 1.15;
     if (has(def, 'thick_plate')) m *= 0.85;
     if (has(def, mv.cls + '_ward')) m *= 0.75;
@@ -388,12 +397,12 @@
     var base = { t: 'move', side: side, user: att.uid, move: moveId, moveName: mv.name, target: 1 - side, dmg: 0, eff: 1, crit: false, miss: false };
     var targetsFoe = mv.power > 0 || fx.corrode || fx.stun || fx.debuff;
     // accuracy
-    if (targetsFoe && this.rng() * 100 >= mv.acc) {
+    if (targetsFoe && !has(att, 'bear_trap') && this.rng() * 100 >= mv.acc) {
       base.miss = true; base.hp = def.hp; base.maxHp = def.stats.hp;
       base.text = nm(att) + ' uses ' + mv.name.toLowerCase() + '... it misses'; base.sfx = 'miss';
       ev.push(base); return;
     }
-    if (mv.power > 0 && has(def, 'ghost_step') && this.rng() < 0.12) {
+    if (mv.power > 0 && (has(def, 'ghost_step') || has(def, 'nine_lives')) && this.rng() < (has(def, 'nine_lives') ? 0.25 : 0.12)) {
       base.miss = true; base.phased = true; base.hp = def.hp; base.maxHp = def.stats.hp;
       base.text = nm(att) + ' uses ' + mv.name.toLowerCase() + '. ' + nm(def) + ' phases through it'; base.sfx = 'miss';
       ev.push(base); return;
@@ -413,6 +422,12 @@
         if (d >= def.hp && def.hp === def.stats.hp && has(def, 'sturdy_core') && !vd.sturdy) {
           d = def.hp - 1; vd.sturdy = true;
           ev.push({ t: 'ability', side: 1 - side, ability: D().ABIL.sturdy_core, text: nm(def) + '\'s STURDY CORE holds at 1 hp' });
+        }
+        if (d >= def.hp && has(def, 'reanimate') && !vd.reanimated) {
+          vd.reanimated = true; dealt += d; n++;
+          def.hp = Math.max(1, Math.ceil(def.stats.hp * 0.5));
+          ev.push({ t: 'ability', side: 1 - side, ability: D().ABIL.reanimate, text: nm(def) + ' REANIMATES at half hp', sfx: 'heal' });
+          break;
         }
         d = Math.min(d, def.hp);
         def.hp -= d; dealt += d; n++;
@@ -497,6 +512,14 @@
         m.hp -= d; v.corrode--;
         ev.push({ t: 'status', side: side, status: 'corrodeTick', dmg: d, hp: m.hp, maxHp: m.stats.hp, text: nm(m) + ' corrodes for ' + d, sfx: 'hitPower' });
         if (v.corrode === 0 && m.hp > 0) ev.push({ t: 'status', side: side, status: 'corrodeEnd', text: nm(m) + ' is no longer corroding' });
+      }
+      var foeM = self.active(1 - side);
+      if (m.hp > 0 && has(m, 'root_access') && foeM && foeM.hp > 0) {
+        var lk = Math.min(foeM.hp, Math.max(1, Math.floor(foeM.stats.hp / 16)));
+        foeM.hp -= lk;
+        var hb2 = m.hp; m.hp = Math.min(m.stats.hp, m.hp + lk);
+        ev.push({ t: 'status', side: 1 - side, status: 'leech', dmg: lk, hp: foeM.hp, maxHp: foeM.stats.hp, text: nm(m) + ' leeches ' + lk + ' through root access', sfx: 'hitMagic' });
+        if (m.hp > hb2) ev.push({ t: 'heal', side: side, amount: m.hp - hb2, hp: m.hp, maxHp: m.stats.hp, uid: m.uid, text: nm(m) + ' absorbs it' });
       }
       if (m.hp > 0 && has(m, 'leech_spores') && m.hp < m.stats.hp) {
         var h = CB.mon.heal(m, 1 / 16);
@@ -644,13 +667,17 @@
   battle.arenaTeam = function (rank) {
     var a = battle.ARENA[Math.max(0, Math.min(battle.ARENA.length - 1, rank))];
     var r = CB.rng('arena:' + rank), d = D(), out = [], usedCls = {};
-    var ms = a.lvl >= 34 ? 2 : a.lvl >= 16 ? 1 : 0;
-    var pool = d.SPECIES.filter(function (s) { return !s.secret && s.stage === ms && (a.tribe == null || s.tribe === a.tribe); });
+    // the forms a beast of each line would have at this level (no megas / secret / mythic in the arena)
+    var pool = d.scanPool().filter(function (s) {
+      if (a.tribe != null && s.tribe !== a.tribe) return false;
+      if (!d.allowedAt(s.id, a.lvl)) return false;
+      return !s.evolve || s.evolve.item || s.evolve.at > a.lvl + 2;
+    });
     for (var i = 0; i < a.size; i++) {
       var s = r.weighted(pool, function (x) {
         var w = 1 + Math.max(0, x.rarity - 1) * rank * 0.25;     // later trainers favour rarer beasts
         if (usedCls[x.cls]) w *= 0.3;                             // mixed classes
-        if (out.some(function (m) { return d.SPECIES[m.sp].line === x.line && d.SPECIES[m.sp].tribe === x.tribe; })) w = 0;
+        if (out.some(function (m) { return d.SPECIES[m.sp].lineId === x.lineId; })) w = 0;
         return w;
       });
       usedCls[s.cls] = 1;

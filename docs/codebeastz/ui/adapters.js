@@ -18,7 +18,8 @@
   // ---------------- graphics ----------------
   var gfx = U.gfx = {};
   gfx.SIZE = 32;
-  function tribeOf(sp) { if (sp === 99) return 2; return Math.floor((sp || 0) / 33) % 3; }
+  function spec(sp) { return (U.G && U.G.sp) ? U.G.sp(sp) : { tribe: 0, stage: 0 }; }
+  function tribeOf(sp) { return spec(sp).tribe || 0; }
   function spColor(sp, variant) {
     var base = [[224, 122, 42], [155, 227, 74], [95, 244, 255]][tribeOf(sp)];
     var h = ((sp * 37) % 60) - 30;
@@ -29,7 +30,7 @@
   // placeholder monster: chunky silhouette by stage, eyes, outline
   function phMonster(g, sp, variant, o) {
     var s = o.scale || 1, x = o.x, y = o.y, f = o.frame || 0;
-    var stage = sp === 99 ? 2 : sp % 3;
+    var stage = Math.min(2, spec(sp).stage || 0);
     var w = (14 + stage * 6) * s, h = (12 + stage * 6) * s;
     var cx = x + 16 * s, by = y + 30 * s - (f ? s : 0);
     g.save();

@@ -17,7 +17,7 @@
   var D = function () { return CB.data; };
   var VI = { normal: 0, special: 1, holo: 2 };
 
-  game.STATE_VERSION = 1;
+  game.STATE_VERSION = 2;
   game.START_BAG = { rust_shackle: 3, patch_kit: 2, scrap_snack: 2 };
 
   game.fresh = function (name) {
@@ -55,10 +55,12 @@
   };
   dex.isSeen = function (sp) { var e = dex.get(sp); return !!(e.seen[0] || e.seen[1] || e.seen[2]); };
   dex.isCaught = function (sp) { var e = dex.get(sp); return !!(e.caught[0] || e.caught[1] || e.caught[2]); };
+  // megas are secret: shown as ??? until you have owned one (any variant)
+  dex.isHidden = function (sp) { var S = D().SPECIES[sp]; return !!(S && S.isMega && !dex.isCaught(sp)); };
   dex.count = function () {
-    var s = 0, c = 0;
-    for (var i = 0; i < 100; i++) { if (dex.isSeen(i)) s++; if (dex.isCaught(i)) c++; }
-    return { seen: s, caught: c, total: 100 };
+    var s = 0, c = 0, n = D().DEX_SIZE, hidden = 0;
+    for (var i = 0; i < n; i++) { if (dex.isSeen(i)) s++; if (dex.isCaught(i)) c++; if (dex.isHidden(i)) hidden++; }
+    return { seen: s, caught: c, total: n, hidden: hidden };
   };
 
   // ---------------- finding monsters ----------------
@@ -183,6 +185,7 @@
   };
 
   // ---------------- evolve / breed wrappers (handle the bag + dex) ----------------
+  game.mega = function (m) { return CB.mon.mega(m); };   // = CB.mon.mega (consumes the shard from the bag)
   game.evolve = function (m) {
     var e = CB.mon.evolveInfo(m);
     if (!e) return { ok: false, why: 'final form' };
@@ -299,6 +302,10 @@
         CB.mon.calc(m);
         r = { ok: true, msg: name + ' ' + it.stat + ' up', events: [{ t: 'statUp', uid: m.uid, stat: it.stat, n: m.train[it.stat] - before }] };
       }
+    } else if (it.kind === 'key' && it.mega) {
+      if (!m) return { ok: false, msg: 'pick a beast' };
+      var mg = CB.mon.mega(m);   // consumes the shard itself
+      return { ok: mg.ok, msg: mg.ok ? name + ' breaks its limits!' : mg.why, events: mg.events || [], mega: mg.ok ? mg : null };
     } else if (it.kind === 'key') {
       if (!m) return { ok: false, msg: 'pick a beast' };
       var e = CB.mon.evolveInfo(m);

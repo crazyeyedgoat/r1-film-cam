@@ -5,8 +5,8 @@ Everything visual is drawn in code. No image files are needed at runtime, there 
 | file | what |
 |---|---|
 | `sprites.js` | the whole `CB.art` module: monsters, eggs, icons, backdrops, platforms, fx, palette |
-| `CONCEPTS.md` | the 33 evolution lines + #99 SCRAPWIRE: names, concept, body plan, size, class, palette |
-| `preview.html` | animated contact sheet: all 100 species × 3 variants, eggs, icons, backdrops, a battle mock-up, fx |
+| `CONCEPTS.md` | all 150 species: 33 three-stage lines, #99 SCRAPWIRE, 12 two-stage lines (100-123), 21 singles (124-144), mythic #145 NULLKING, 4 megas (146-149) |
+| `preview.html` | animated contact sheet: all 150 species × 3 variants, eggs, icons, backdrops, a battle mock-up, fx |
 | `contact_sheet.png`, `contact_monsters.png` | headless renders of `preview.html` (for review; not needed at runtime) |
 | `ref/scrapwire.png` | 48x48 goat_os mascot reference (the 32x32 SCRAPWIRE sprite is a hand downscale of it) |
 
@@ -41,13 +41,22 @@ CB.art.drawPlatform(ctx, cx, cy, tribe, w=56) // EXTRA: pixel battle stand (cent
 CB.art.fx(ctx, name, {x, y, t, scale=1})      // t = ms since the effect started; returns false once finished
 CB.art.FX_DUR[name]                           // durations in ms; names in CB.art.FX_NAMES
 CB.art.palette = {ui:{...}, tribe:[{name, main, dark, light, accent, outline, bg} x3], cls:{magic, tech, power}}
-CB.art.lineInfo(id) → {id, tribe, line, stage, name, plan, cls}   // EXTRA: CONCEPTS.md table, a fallback for CB.data
+CB.art.lineInfo(id) → {id, tribe, line, stage, stages, name, plan, cls, mega, base, mythic}  // 0-149, from ART's own table
+CB.art.COUNT                                                      // 150
+CB.art.AURA_PAD                                                   // 5: megas/mythic aura spills this many px (×scale) around the cell
 CB.art.getSprite(id, variant, frame) → 32x32 canvas               // EXTRA: cached sprite canvas (no holo shimmer)
 CB.art.clearCache()
 ```
 Icons: scan team battle train breed dex bag options heart food potion chip shackle scrap heal glitch star holo magic tech power rust rot void lvlup.
 Backdrops: home battle_rust battle_rot battle_void arena scan hatch breed lab.
 FX: hit crit magic tech power heal capture dissolve sparkle levelup hatch_burst.
+
+## Roster 150
+Drawing is driven by an id-keyed table (`SPECIES_ART` in `sprites.js`); nothing is derived from id arithmetic.
+Ids 0-99 are unchanged. 100-123 are 2-stage pairs (recipes `R2[k](g, stage, frame)`), 124-144 singles (`RS[k](g, frame)`),
+145 NULLKING, 146-149 megas. Megas build on their base recipe/pixel map with extra armour/glow, and they and the mythic
+get a pulsing, dithered aura (silhouette-dilated, cached in 4 phases) that spills up to 5px outside the 32x32 cell.
+No aura is drawn on hurt frames.
 
 ## How the monsters are built
 Each of the 33 lines has a recipe `R[line](g, stage, frame)` in `sprites.js` that draws its creature into a 32x32 indexed grid,

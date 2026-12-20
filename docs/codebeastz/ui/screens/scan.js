@@ -77,14 +77,14 @@
   async function decodeFrame() {
     var v = videoEl(); if (!cam.ready || !v.videoWidth) return null;
     if (CB.reader && CB.reader.decode) {
-      try { var r = await CB.reader.decode(v); return r ? (r.text || r) : null; } catch (e) { return null; }
+      try { var r = await CB.reader.decode(v); return r ? { text: String(r.text || r), format: r.format } : null; } catch (e) { return null; }
     }
     // centre crop, downscaled to ≤640 wide
     var vw = v.videoWidth, vh = v.videoHeight, cw = Math.round(vw * 0.8), ch = Math.round(vh * 0.6);
     var sc = Math.min(1, 640 / cw);
     grab.width = Math.round(cw * sc); grab.height = Math.round(ch * sc);
     gg.drawImage(v, (vw - cw) / 2, (vh - ch) / 2, cw, ch, 0, 0, grab.width, grab.height);
-    return zxDecode(grab);
+    var t = zxDecode(grab); return t ? { text: t } : null;
   }
 
   // shared: draw a fake barcode from digits (for the reveal/decompress animation)
@@ -112,7 +112,7 @@
     update: function (dt) {
       if (this.got) {
         this.gotT += dt;
-        if (this.gotT > 1000 && !this.left) { this.left = true; U.go('reveal', { digits: this.got, mode: this.mode }); }
+        if (this.gotT > 1000 && !this.left) { this.left = true; U.go('reveal', { digits: this.got, mode: this.mode, format: this.gotFormat }); }
         return;
       }
       placeVideo(true);
@@ -120,15 +120,15 @@
         var self = this; this.busy = true; this.lastTry = U.now;
         decodeFrame().then(function (txt) {
           self.busy = false;
-          if (txt && !self.got && U.curName() === 'scan') self.onCode(String(txt).replace(/\D/g, ''), 'camera');
+          if (txt && !self.got && U.curName() === 'scan') { var raw = txt.text.trim(); self.onCode(/^[0-9 ]+$/.test(raw) ? raw.replace(/\D/g, '') : raw, 'camera', txt.format); }
         });
       }
     },
-    onCode: function (digits, src) {
+    onCode: function (digits, src, format) {
       if (!digits || digits.length < 6) return;
-      var chk = G().checkCode(digits);
+      var chk = G().checkCode(digits, format);
       if (!chk.ok) { U.snd.sfx('scanFail'); U.toast(chk.why || 'bad code', 1400, C.red2); return; }
-      this.got = digits; this.gotT = 0; this.left = false;
+      this.got = digits; this.gotFormat = format; this.gotT = 0; this.left = false;
       U.snd.sfx('scanBeep'); U.flash(C.g, 180);
       cam.stop(); placeVideo(false);
     },
@@ -280,7 +280,7 @@
     music: function (a) { return null; },
     enter: function (a) {
       this.a = a; this.pt = 0; this.done = false;
-      var res = this.res = G().scanCode(a.digits, a.mode === 'first');
+      var res = this.res = G().scanCode(a.digits, a.mode === 'first', a.format);
       this.kind = res.cooldown ? 'cooldown' : res.kind;
       this.info = G().applyScan(res);           // items added, heal done, dex seen, etc. → {lines:[], enemy, egg}
       var self = this;
@@ -290,6 +290,7 @@
         else if (k === 'egg') U.snd.sfx('item');
         else if (k === 'item') U.snd.sfx('item');
         else if (k === 'heal') { U.snd.sfx('heal'); U.flash(C.g, 250); }
+        else if (self.info.mega) { U.snd.sfx('megaShard'); U.shake(4, 600); U.flash(C.red, 300); }
         else if (k === 'glitch') { U.snd.sfx('scanFail'); U.shake(4, 500); U.flash(C.magenta, 250); }
         else if (k === 'cooldown') U.snd.sfx('error');
       });
@@ -297,7 +298,7 @@
     update: function (dt) { this.pt += dt; },
     draw: function (g, t) {
       var k = this.kind, p = this.pt, info = this.info;
-      var bd = k === 'encounter' && info.enemy ? ['battle_rust', 'battle_rot', 'battle_void'][G().sp(info.enemy[0].sp).tribe] : 'scan';
+      var bd = k === 'encounter' && info.enemy ? (['battle_rust', 'battle_rot', 'battle_void'][G().sp(info.enemy[0].sp).tribe] || 'battle_void') : 'scan';
       U.gfx.backdrop(g, bd, t);
       if (k === 'glitch') { for (var i = 0; i < 18; i++) { g.fillStyle = ['rgba(255,79,216,0.25)', 'rgba(95,244,255,0.25)', 'rgba(0,0,0,0.5)'][i % 3]; g.fillRect(0, (i * 37 + t / 3) % 320 | 0, 240, 3 + (i % 4)); } }
       // header: the code
@@ -311,8 +312,9 @@
         return;
       }
       var q = Math.min(1, (p - 700) / 400);
-      var head = { encounter: 'wild encounter!', egg: 'egg found', item: 'loot', heal: 'heal code', glitch: 'glitch!!', cooldown: 'code exhausted' }[k] || k;
-      var hc = { encounter: C.red2, egg: C.rust2, item: C.yellow, heal: C.g, glitch: C.magenta, cooldown: C.dim }[k] || C.g;
+      if (info.mega) { k = 'mega'; }
+      var head = { mega: 'MEGA SHARD', encounter: 'wild encounter!', egg: 'egg found', item: 'loot', heal: 'heal code', glitch: 'glitch!!', cooldown: 'code exhausted' }[k] || k;
+      var hc = { mega: C.red2, encounter: C.red2, egg: C.rust2, item: C.yellow, heal: C.g, glitch: C.magenta, cooldown: C.dim }[k] || C.g;
       if ((k === 'encounter' || (k === 'glitch' && info.enemy)) && p < 1300 && (t / 80 | 0) % 2) { g.fillStyle = 'rgba(209,26,42,0.18)'; g.fillRect(0, 34, 240, 286); }
       T(g, head, 120, 44, { size: 26, align: 'center', color: hc, glow: hc });
       var cy = 150;
@@ -328,6 +330,11 @@
         U.gfx.egg(g, info.egg.style, { x: Math.round(120 - sz[0] * es / 2), y: Math.round(cy + 40 - sz[1] * es + drop), scale: es, wobble: q >= 1 ? 0.4 : 0, holo: info.egg.variant === 'holo', t: t });
       } else if (info.icon) {
         var bump = U.ease.back(q);
+        if (info.mega) {
+          for (var ri = 0; ri < 3; ri++) { var rp = ((t / 800) + ri / 3) % 1; g.strokeStyle = 'rgba(255,74,87,' + (1 - rp).toFixed(2) + ')'; g.lineWidth = 2; g.beginPath(); g.arc(120, cy, 16 + rp * 70, 0, Math.PI * 2); g.stroke(); }
+          for (var bi = 0; bi < 12; bi++) { var ba = bi / 12 * Math.PI * 2 + t / 900; U.rect(g, Math.round(120 + Math.cos(ba) * 44), Math.round(cy + Math.sin(ba) * 44), 2, 2, bi % 2 ? C.red2 : C.rust2); }
+          bump *= 1 + 0.06 * Math.sin(t / 120);
+        }
         g.save(); g.translate(120, cy); g.scale(bump, bump); U.gfx.icon(g, info.icon, -24, -24, 3); g.restore();
         if (k === 'heal') { g.strokeStyle = 'rgba(125,255,160,' + (1 - ((t % 900) / 900)).toFixed(2) + ')'; g.lineWidth = 2; g.beginPath(); g.arc(120, cy, 20 + (t % 900) / 900 * 80, 0, Math.PI * 2); g.stroke(); }
       }

@@ -1,8 +1,10 @@
 /* CODEBEASTZ — src/data.js (owner: CODE)
- * Static game data: SPECIES (100), MOVES (~62), ABILITIES (31), ITEMS, plus lookup helpers.
+ * Static game data: SPECIES (150), MOVES (75), ABILITIES (36), ITEMS, plus lookup helpers.
  * Species names/concepts come from art/CONCEPTS.md (ART). Pure data, no DOM.
  *
- * id = tribe*33 + line*3 + stage   (tribe 0 RUST, 1 ROT, 2 VOID; line 0..10; stage 0..2)   id 99 = SCRAPWIRE
+ * Ids are FROZEN labels (DESIGN §7). Every species carries explicit tribe/line/stage/stages/evolve/mega fields:
+ * read those, never derive anything from the id. 0-98 three-stage lines, 99 SCRAPWIRE, 100-123 two-stage lines,
+ * 124-144 singles, 145 mythic, 146-149 secret megas.
  */
 (function (root) {
   var CB = root.CB = root.CB || {};
@@ -48,8 +50,8 @@
   //   recoil: frac         user takes frac of damage dealt
   //   tribe: 0|1|2         flavour affinity used when generating learnsets (not a battle effect)
   // ---------------------------------------------------------------------------------------------
-  var M = function (key, name, cls, power, acc, cool, effect, tribe) {
-    return { key: key, name: name, cls: cls, power: power, acc: acc, cool: cool, effect: effect || null, tribe: tribe == null ? null : tribe };
+  var M = function (key, name, cls, power, acc, cool, effect, tribe, signature) {
+    return { key: key, name: name, cls: cls, power: power, acc: acc, cool: cool, effect: effect || null, tribe: tribe == null ? null : tribe, signature: !!signature };
   };
   D.MOVES = [
     // MAGIC 0-19
@@ -117,7 +119,21 @@
     M('meltdown', 'MELTDOWN', 'power', 130, 75, 2, { recoil: 0.4 }, 2),
     // specials
     M('flail', 'FLAIL', 'power', 30, 100, 0, { recoil: 0.25 }, null),          // 60: used automatically if nothing else is usable
-    M('goat_exe', 'GOAT_OS.EXE', 'magic', 100, 95, 2, { stun: 0.3 }, null)       // 61: SCRAPWIRE signature
+    M('goat_exe', 'GOAT_OS.EXE', 'magic', 100, 95, 2, { stun: 0.3 }, null),      // 61: SCRAPWIRE signature
+    // roster-150 additions (62-69 general, 70-74 signatures)
+    M('tetanus_fang', 'TETANUS FANG', 'power', 50, 100, 0, { corrode: 0.25 }, 0),
+    M('scrap_storm', 'SCRAP STORM', 'power', 22, 95, 1, { hits: [2, 4] }, 0),
+    M('sewer_surge', 'SEWER SURGE', 'power', 80, 90, 1, { corrode: 0.2 }, 1),
+    M('necro_pulse', 'NECRO PULSE', 'magic', 65, 95, 1, { drain: 0.3 }, 1),
+    M('packet_storm', 'PACKET STORM', 'tech', 70, 95, 1, { stun: 0.1 }, 2),
+    M('null_pointer', 'NULL POINTER', 'tech', 45, 100, 0, { crit: 0.3 }, 2),
+    M('hex_shield', 'HEX SHIELD', 'magic', 0, 100, 2, { shield: 2, heal: 0.15 }, null),
+    M('adrenal_spike', 'ADRENAL SPIKE', 'power', 0, 100, 2, { buff: { stat: 'atk', n: 1 }, heal: 0.2 }, null),
+    M('iron_jaws', 'IRON JAWS', 'power', 120, 100, 2, { stun: 0.3 }, null, true),            // 70: MEGA IRONMAW
+    M('lightning_surgery', 'LIGHTNING SURGERY', 'tech', 100, 95, 2, { drain: 0.5 }, null, true), // 71: MEGA FRANKENKONG
+    M('nub_tail_fury', 'NUB TAIL FURY', 'tech', 25, 100, 2, { hits: [3, 6], crit: 0.2 }, null, true), // 72: MEGA CATASTROFE
+    M('root_kill', 'ROOT KILL', 'magic', 140, 95, 2, { stun: 0.3 }, null, true),             // 73: MEGA SCRAPWIRE
+    M('blue_screen', 'BLUE SCREEN', 'power', 130, 90, 2, { stun: 0.5 }, null, true)          // 74: #145 NULLKING
   ];
   D.MOVES.forEach(function (m, i) { m.id = i; });
   D.FLAIL = 60;
@@ -157,7 +173,13 @@
     A('cold_boot', 'COLD BOOT', 'its first attack each battle hits 50% harder'),
     A('adaptive', 'ADAPTIVE', 'class disadvantage hurts less (×0.85)'),
     A('last_stand', 'LAST STAND', '+30% damage when it is the last one standing'),
-    A('goat_protocol', 'GOAT PROTOCOL', 'boots with +1 to every stat; immune to stun and corrode')
+    A('goat_protocol', 'GOAT PROTOCOL', 'boots with +1 to every stat; immune to stun and corrode'),
+    // roster-150 signatures
+    A('bear_trap', 'BEAR TRAP', 'its attacks never miss and hit 20% harder'),
+    A('reanimate', 'REANIMATE', 'once per battle, a knockout blow leaves it at 50% hp instead'),
+    A('nine_lives', 'NINE LIVES', 'always acts first; 25% chance to phase through attacks'),
+    A('root_access', 'ROOT ACCESS', 'boots with +2 to every stat; immune to stun and corrode; leeches the foe each turn'),
+    A('kernel_panic', 'KERNEL PANIC', 'the foe loses 1 atk, def and spd when it enters; immune to stun')
   ];
   D.ABILITIES.forEach(function (a, i) { a.id = i; });
   D.ABIL = {}; D.ABILITIES.forEach(function (a) { D.ABIL[a.key] = a.id; });
@@ -196,7 +218,9 @@
     I('twin_catalyst', 'TWIN CATALYST', 'catalyst', 'breeding: child inherits a move from both parents', 70, 2, { catalyst: 'twin' }),
     I('rust_key', 'RUST KEY', 'key', 'evolution key for top-tier RUST lines', 0, 0.8, { tribe: 0 }),
     I('rot_key', 'ROT KEY', 'key', 'evolution key for top-tier ROT lines', 0, 0.8, { tribe: 1 }),
-    I('void_key', 'VOID KEY', 'key', 'evolution key for top-tier VOID lines', 0, 0.8, { tribe: 2 })
+    I('void_key', 'VOID KEY', 'key', 'evolution key for top-tier VOID lines', 0, 0.8, { tribe: 2 }),
+    I('signal_key', 'SIGNAL KEY', 'key', 'evolution key for a few odd two-stage beasts', 0, 0.8, { tribe: null }),
+    I('mega_shard', 'MEGA SHARD', 'key', 'a splinter of the root code. a lv45+ beast with high mood may break its limits', 0, 0, { mega: true })
   ];
   D.ITEMS = {};
   ITEM_LIST.forEach(function (it) { D.ITEMS[it.id] = it; });
@@ -361,8 +385,9 @@
     var f = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
     return f;
   }
+  function special(m) { return m.id === 60 || m.id === 61 || m.signature; }
   function tierOf(m) {
-    if (m.id >= 60) return -1;
+    if (special(m)) return -1;
     if (m.power === 0) return 's';
     if (m.cool === 0) return 0;
     var eff = m.power * (m.effect && m.effect.hits ? (m.effect.hits[0] + m.effect.hits[1]) / 2 : 1);
@@ -371,71 +396,244 @@
   D.moveTier = tierOf;
   var OTHER = { magic: ['tech', 'power'], tech: ['power', 'magic'], power: ['magic', 'tech'] };
 
-  function buildLearn(lineIdx, tribe, cls) {
-    var r = localRng(0x9e37 + lineIdx * 7919);
+  // learnset of `levels.length` moves (≤10) for a line, deterministic from a seed index, class and tribe
+  function buildLearn(seedIdx, tribe, cls, levels) {
+    levels = levels || D.LEARN_LEVELS;
+    var r = localRng(0x9e37 + seedIdx * 7919);
     var used = {};
     var off = OTHER[cls];
     var recipe = [
-      { c: cls, t: 0 }, { c: 'any', t: 's' }, { c: cls, t: 1 }, { c: off[(lineIdx) % 2], t: 0 }, { c: cls, t: 1 },
-      { c: 'any', t: 's' }, { c: off[(lineIdx + 1) % 2], t: 1 }, { c: cls, t: 2 }, { c: 'any', t: 1 }, { c: cls, t: 2 }
+      { c: cls, t: 0 }, { c: 'any', t: 's' }, { c: cls, t: 1 }, { c: off[(seedIdx) % 2], t: 0 }, { c: cls, t: 1 },
+      { c: 'any', t: 's' }, { c: off[(seedIdx + 1) % 2], t: 1 }, { c: cls, t: 2 }, { c: 'any', t: 1 }, { c: cls, t: 2 }
     ];
+    if (levels.length < 10) recipe = recipe.slice(0, levels.length - 1).concat([recipe[9]]);
     var out = [];
     recipe.forEach(function (slot, k) {
       var cands = D.MOVES.filter(function (m) {
-        if (used[m.id] || m.id >= 60) return false;
+        if (used[m.id] || special(m)) return false;
         if (slot.c !== 'any' && m.cls !== slot.c) return false;
         return tierOf(m) === slot.t;
       });
-      if (!cands.length) cands = D.MOVES.filter(function (m) { return !used[m.id] && m.id < 60 && (slot.c === 'any' || m.cls === slot.c); });
-      // prefer tribe-flavoured moves 3:1
+      if (!cands.length) cands = D.MOVES.filter(function (m) { return !used[m.id] && !special(m) && (slot.c === 'any' || m.cls === slot.c); });
       var w = cands.map(function (m) { return m.tribe === tribe ? 3 : (m.tribe == null ? 1.5 : 1); });
-      var tot = w.reduce(function (a, b) { return a + b; }, 0), x = r() * tot, pick = cands[cands.length - 1];
+      var tot = w.reduce(function (x, y) { return x + y; }, 0), x = r() * tot, pick = cands[cands.length - 1];
       for (var i = 0; i < cands.length; i++) { x -= w[i]; if (x < 0) { pick = cands[i]; break; } }
       used[pick.id] = 1;
-      out.push([D.LEARN_LEVELS[k], pick.id]);
+      out.push([levels[k], pick.id]);
     });
     return out;
   }
 
   // ---------------------------------------------------------------------------------------------
-  // SPECIES
+  // SPECIES — every species carries explicit fields; NOTHING may derive tribe/line/stage from the id.
+  //   {id, name, tribe, line (index within its tribe), lineId (global line index), stage (0-based form in its line),
+  //    stages (forms in the line, megas not counted), baseForm (id of the line's first form), prev, evolve:{at,to,item?}|null,
+  //    mega (id of its secret mega form)|null, isMega, megaOf, secret, mythic, scan (can appear from scans/eggs),
+  //    cls, rarity, base:{hp,atk,def,spd}, learn, abilities, blurb, plan}
   // ---------------------------------------------------------------------------------------------
+  D.DEX_SIZE = 150;
+  D.MEGA_LEVEL = 45;
+  D.MEGA_MOOD = 70;
+  D.MEGA_MULT = 1.25;
+  D.TWO_STAGE_EVOLVE_AT = 22;
   var STAGE_TOTAL = [210, 320, 430];
   var KEYS = ['rust_key', 'rot_key', 'void_key'];
   D.SPECIES = [];
+  var lineSeq = 0;
+  function statsFor(total, prof) {
+    var wsum = prof[0] + prof[1] + prof[2] + prof[3], base = {};
+    D.STATS.forEach(function (st, i) { base[st] = Math.round(total * prof[i] / wsum); });
+    return base;
+  }
+  function put(sp) {
+    var def = { evolve: null, mega: null, isMega: false, megaOf: null, secret: false, mythic: false, scan: true, prev: null };
+    for (var k in def) if (!(k in sp)) sp[k] = def[k];
+    D.SPECIES[sp.id] = sp;
+    return sp;
+  }
+
+  // frozen ids of the original 33 three-stage lines, in LINES order (RUST, ROT, VOID)
+  var IDS_3STAGE = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8], [9, 10, 11], [12, 13, 14], [15, 16, 17], [18, 19, 20], [21, 22, 23], [24, 25, 26], [27, 28, 29], [30, 31, 32],
+    [33, 34, 35], [36, 37, 38], [39, 40, 41], [42, 43, 44], [45, 46, 47], [48, 49, 50], [51, 52, 53], [54, 55, 56], [57, 58, 59], [60, 61, 62], [63, 64, 65],
+    [66, 67, 68], [69, 70, 71], [72, 73, 74], [75, 76, 77], [78, 79, 80], [81, 82, 83], [84, 85, 86], [87, 88, 89], [90, 91, 92], [93, 94, 95], [96, 97, 98]
+  ];
+  // ---- 0-98: the original 33 three-stage lines (ids frozen) ----
   LINES.forEach(function (ln, li) {
-    var tribe = Math.floor(li / 11), line = li % 11;
+    var tribe = li < 11 ? 0 : li < 22 ? 1 : 2, line = li - tribe * 11, lineId = lineSeq++;   // LINES is grouped 11 per tribe
     var learnAll = buildLearn(li, tribe, ln.cls);
+    var ids = IDS_3STAGE[li];
     for (var stage = 0; stage < 3; stage++) {
-      var id = tribe * 33 + line * 3 + stage;
-      var rarity = Math.min(5, ln.r + stage);
-      var total = STAGE_TOTAL[stage] + 15 * (rarity - 1);
-      var wsum = ln.prof[0] + ln.prof[1] + ln.prof[2] + ln.prof[3];
-      var base = {};
-      D.STATS.forEach(function (s, i) { base[s] = Math.round(total * ln.prof[i] / wsum); });
+      var id = ids[stage], rarity = Math.min(5, ln.r + stage);
       var evolve = null;
       if (stage < 2) {
-        evolve = { at: D.EVOLVE_AT[stage], to: id + 1 };
+        evolve = { at: D.EVOLVE_AT[stage], to: ids[stage + 1] };
         if (stage === 1 && ln.r === 3) evolve.item = KEYS[tribe];
       }
-      D.SPECIES[id] = {
-        id: id, name: ln.names[stage], tribe: tribe, line: line, stage: stage, cls: ln.cls, rarity: rarity,
-        base: base, learn: learnAll.slice(0, D.STAGE_LEARN_COUNT[stage]),
-        abilities: [D.ABIL[ln.ab[0]], D.ABIL[ln.ab[1]]], evolve: evolve, blurb: ln.blurbs[stage], plan: ln.plan,
-        prev: stage > 0 ? id - 1 : null
-      };
+      put({
+        id: id, name: ln.names[stage], tribe: tribe, line: line, lineId: lineId, stage: stage, stages: 3, baseForm: ids[0],
+        prev: stage > 0 ? ids[stage - 1] : null, cls: ln.cls, rarity: rarity,
+        base: statsFor(STAGE_TOTAL[stage] + 15 * (rarity - 1), ln.prof), learn: learnAll.slice(0, D.STAGE_LEARN_COUNT[stage]),
+        abilities: [D.ABIL[ln.ab[0]], D.ABIL[ln.ab[1]]], evolve: evolve, blurb: ln.blurbs[stage], plan: ln.plan
+      });
     }
   });
-  D.SPECIES[99] = {
-    id: 99, name: 'SCRAPWIRE', tribe: 2, line: 11, stage: 0, cls: 'magic', rarity: 5, secret: true,
+  // ---- 99: SCRAPWIRE ----
+  put({
+    id: 99, name: 'SCRAPWIRE', tribe: 2, line: 11, lineId: lineSeq++, stage: 0, stages: 1, baseForm: 99, cls: 'magic', rarity: 5,
+    secret: true, scan: false,
     base: { hp: 125, atk: 130, def: 110, spd: 125 },
     learn: [[1, D.MOVE.phantom_lash], [1, D.MOVE.wraith_feed], [10, D.MOVE.taser_patch], [20, D.MOVE.ward_sigil],
       [30, D.MOVE.skull_crack], [40, D.MOVE.goat_exe]],
-    abilities: [D.ABIL.goat_protocol, D.ABIL.adaptive], evolve: null, plan: 'floating', prev: null,
+    abilities: [D.ABIL.goat_protocol, D.ABIL.adaptive], plan: 'floating',
     blurb: 'the ghost in goat_os. half bone, half chrome, one eye bleeding. it was here before the code and it will be here after.'
-  };
+  });
 
-  D.speciesByStage = function (stage) { return D.SPECIES.filter(function (s) { return s.stage === stage && !s.secret; }); };
-  D.lineBase = function (spId) { var s = D.SPECIES[spId]; return s.secret ? s.id : s.id - s.stage; };
+  // ---- 100-123: 12 two-stage lines (evolve at Lv22; `item` lines need a SIGNAL KEY instead) ----
+  // names, tribes, classes and body plans from art/CONCEPTS.md "ROSTER 150" (ART); stats/abilities/blurbs by CODE.
+  var TWO = [
+    // [names, cls, lineRarity, profile, [ability, special ability], plan, [blurb, blurb], tribe, item?]
+    [['SCUTTLEBOLT', 'CRABSCRAPPER'], 'power', 1, 'wall', ['thick_plate', 'berserk'], 'crab', [
+      'a hubcap crab with spanner claws. it tightens the wheel nuts of parked cars until they scream.',
+      'it wears a car door for a shell and grips with one giant bench vice. it never lets go of a grudge, or a leg.'], 0],
+    [['RUSTLUG', 'SHELLTANK'], 'tech', 1, 'tank', ['rustproof', 'iron_will'], 'snail', [
+      'a slug living in an oil drum. it leaves a slick of black sump oil wherever it naps.',
+      'the drum grew treads and a cannon. it crawls at one metre an hour and nobody is brave enough to overtake it.'], 0],
+    [['HEXSTING', 'CURSEPION'], 'magic', 2, 'striker', ['amp_magic', 'corrosive'], 'scorpion', [
+      'a copper scorpion whose stinger is a glowing glyph plug. one jab and your devices speak in tongues.',
+      'it carries rune plates on its back like armour. every sting writes a curse straight into your bloodstream.'], 0, 'signal_key'],
+    [['ROOMBUG', 'ROOMBEAST'], 'tech', 1, 'speed', ['quickboot', 'scavenger'], 'robot disc', [
+      'a robot vacuum that ate something alive. it still bumps into walls, but now it bites them.',
+      'saw wheels, spikes and one mean red eye. it cleans the floor of everything. everything.'], 0],
+    [['SNOTLING', 'BOOGRE'], 'power', 1, 'hp', ['regrowth', 'toxic_blood'], 'blob', [
+      'a dripping snot blob with a permanent cold. it sneezes and something else grows where it lands.',
+      'a hulking ogre whose nose has never stopped running. it wipes it on you. that is the attack.'], 1],
+    [['MANTOID', 'SCYTHEMANTIS'], 'tech', 2, 'striker', ['crit_eye', 'feral'], 'mantis', [
+      'a rotting mantis with bone-blade arms. it prays over its food before it eats it alive.',
+      'skull-headed with twin bone scythes. it harvests the sewer gardens and anyone who tends them.'], 1],
+    [['GULPOD', 'HYDRATRAP'], 'magic', 2, 'tank', ['leech_spores', 'vampiric'], 'carnivorous plant', [
+      'a pitcher-plant pod that gulps bugs. lately it has been gulping larger bugs. like dogs.',
+      'three flytrap heads on one stalk. cut one off and the other two argue over who gets your arm.'], 1],
+    [['GILLBERT', 'AXOLOTLORD'], 'tech', 1, 'bal', ['regrowth', 'adaptive'], 'axolotl', [
+      'a grinning mutant axolotl with too many frilly gills. it regrows anything. it is still smiling.',
+      'six gill-frills and a third eye. it regenerates faster than you can hurt it, and it knows.'], 1],
+    [['CURSORLING', 'CLICKREEP'], 'tech', 1, 'speed', ['quickboot', 'amp_tech'], 'cursor', [
+      'a mouse pointer that came alive and left the screen. it clicks on things it should not.',
+      'a giant white glove-hand crawling on its fingers, an eye in its palm. it double-clicks your face.'], 2],
+    [['MASKLET', 'NOHFACE'], 'magic', 2, 'glass', ['ghost_step', 'cold_boot'], 'mask', [
+      'a cracked theatre mask floating in static. it laughs when nobody else does.',
+      'shadow tendrils and a second face that cries magenta tears. both faces are lying.'], 2, 'signal_key'],
+    [['INKLING', 'KRAKENCODE'], 'power', 2, 'bruiser', ['swarm', 'intimidate'], 'octopus', [
+      'a void octopus that squirts corrupted pixels. your screen goes black where it has been.',
+      'a kraken whose tentacles end in plugs. it jacks into the grid and drags whole servers under.'], 2],
+    [['HOPBIT', 'HARECORE'], 'tech', 1, 'speed', ['overclocked', 'ghost_step'], 'rabbit', [
+      'an orange glitch rabbit that moves in jump-cuts. blink and it is behind you. blink again and it is gone.',
+      'an armoured sprinting hare with a scroll-wheel ear. it outruns its own frame rate.'], 2]
+  ];
+  var TWO_LEVELS = [1, 5, 9, 14, 19, 22, 28, 36, 44], TWO_BASE_COUNT = 6;
+  TWO.forEach(function (t, k) {
+    var ids = [100 + 2 * k, 101 + 2 * k], lineId = lineSeq++, tribe = t[7];
+    var learnAll = buildLearn(100 + k, tribe, t[1], TWO_LEVELS);
+    for (var stage = 0; stage < 2; stage++) {
+      var rarity = Math.min(5, t[2] + stage);
+      var evolve = stage === 0 ? { at: D.TWO_STAGE_EVOLVE_AT, to: ids[1] } : null;
+      if (evolve && t[8]) evolve.item = t[8];
+      put({
+        id: ids[stage], name: t[0][stage], tribe: tribe, line: 12 + (k % 4), lineId: lineId,
+        stage: stage, stages: 2, baseForm: ids[0], prev: stage ? ids[0] : null, cls: t[1], rarity: rarity,
+        base: statsFor([230, 390][stage] + 15 * (rarity - 1), P[t[3]]), learn: stage ? learnAll : learnAll.slice(0, TWO_BASE_COUNT),
+        abilities: [D.ABIL[t[4][0]], D.ABIL[t[4][1]]], evolve: evolve, blurb: t[6][stage], plan: t[5]
+      });
+    }
+  });
+
+  // ---- 124-144: 21 single-stage species (never evolve). rarity: common 1, uncommon 2, rare 4 (stage-3 strength) ----
+  var SINGLE = [
+    // [name, cls, rarity, profile, [ability, special ability], plan, blurb, tribe]
+    ['TOASTRON', 'magic', 1, 'glass', ['cold_boot', 'amp_magic'], 'object', 'a haunted toaster that fires burnt toast at people it dislikes. it dislikes everyone before breakfast.', 0],
+    ['COINGOBBLER', 'power', 1, 'tank', ['scavenger', 'thick_plate'], 'quadruped', 'a rusty piggy bank that eats coins and spits bolts. shake it and it shakes you back.', 0],
+    ['SKULLDOZER', 'power', 4, 'tank', ['intimidate', 'last_stand'], 'vehicle', 'a bulldozer with a skull grille and a blade of teeth. it clears land. it clears people off land.', 0],
+    ['TICKTOCK', 'magic', 2, 'bal', ['quickboot', 'nullfield'], 'object', 'a cuckoo-clock gremlin. the cuckoo is its tongue. when it strikes midnight, so does it.', 0],
+    ['ANCHORHEAD', 'power', 2, 'hp', ['iron_will', 'sturdy_core'], 'diver', 'an old brass diving suit with nothing inside, dragging an anchor up from the harbour. it is looking for its diver.', 0],
+    ['BOINGBOT', 'magic', 1, 'speed', ['ghost_step', 'overclocked'], 'spring', 'a spring with a googly-eyed tin head that never stops bouncing. it has been bouncing since 1987.', 0],
+    ['SENTRYX', 'tech', 4, 'striker', ['crit_eye', 'amp_tech'], 'turret', 'a one-eyed tripod turret with a laser eye and a radar dish. it has already locked on. it locked on yesterday.', 0],
+    ['TRASHPANDA', 'power', 1, 'bruiser', ['scavenger', 'rustproof'], 'quadruped', 'a raccoon with a bin lid for a shield. it will fight you for a chip and it will win.', 1],
+    ['CORPSEBLOOM', 'magic', 4, 'tank', ['leech_spores', 'toxic_blood'], 'flower', 'a giant corpse flower with fangs where the pollen should be. the flies are its friends. you are its fertiliser.', 1],
+    ['WORMSOUP', 'magic', 1, 'hp', ['regrowth', 'swarm'], 'object', 'a dented can of worms with the worms poking out and arguing. open it and the argument spreads.', 1],
+    ['CENTIPUKE', 'power', 2, 'striker', ['toxic_blood', 'swarm'], 'centipede', 'a segmented centipede that drips bile from every one of its hundred legs. it leaves a trail you can smell from orbit.', 1],
+    ['PLAGUEDOC', 'tech', 4, 'bal', ['corrosive', 'regrowth'], 'biped', 'a beaked plague doctor with a green lantern and a syringe cane. its cure is worse than the disease. it is the disease.', 1],
+    ['BILEBELLY', 'power', 2, 'wall', ['toxic_blood', 'thick_plate'], 'pufferfish', 'a pufferfish swollen with bile, floating through the storm drains. it pops when it is angry. it is always angry.', 1],
+    ['HIVEHEAD', 'magic', 2, 'bal', ['swarm', 'leech_spores'], 'hive', 'a dripping beehive with a face, orbited by its swarm. the honey is green and it hums.', 1],
+    ['ERR404', 'power', 1, 'striker', ['glass_cannon', 'ghost_step'], 'dead pixel', 'a dead pixel that wandered off your screen. it is a black square with a sad face. it bites.', 2],
+    ['POPUPSY', 'magic', 1, 'speed', ['quickboot', 'static_skin'], 'window', 'a pop-up ad that grew fangs on its X button. try to close it and it closes on you.', 2],
+    ['TVHEAD', 'tech', 2, 'bal', ['static_skin', 'tech_ward'], 'biped', 'a thin figure in a suit with a crt for a head. the screen shows one eye. it is always your eye.', 2],
+    ['CHRONOWL', 'magic', 2, 'speed', ['quickboot', 'magic_ward'], 'owl', 'an owl whose eyes are two clock faces running backwards. spend a night near it and wake up younger and terrified.', 2],
+    ['MIRRORMIMIC', 'magic', 4, 'glass', ['adaptive', 'nullfield'], 'mirror', 'an ornate mirror. the reflection inside is a monster reaching out. it moves a moment before you do.', 2],
+    ['ANTENNANT', 'power', 1, 'bruiser', ['static_skin', 'swarm'], 'ant', 'a soldier ant with radio-mast antennae. it calls in the colony with one pulse. there is always a colony.', 2],
+    ['STARVORE', 'power', 4, 'striker', ['glass_cannon', 'intimidate'], 'black hole', 'a little black hole with a ring of teeth around its event horizon. light goes in. nothing comes out. not even screams.', 2]
+  ];
+  var SINGLE_LEVELS = [1, 5, 10, 16, 22, 30, 38, 46];
+  SINGLE.forEach(function (t, k) {
+    var id = 124 + k, total = t[2] <= 2 ? 280 + 15 * (t[2] - 1) : t[2] === 3 ? 390 : 445;
+    put({
+      id: id, name: t[0], tribe: t[7], line: 16 + (k % 7), lineId: lineSeq++, stage: 0, stages: 1, baseForm: id, cls: t[1], rarity: t[2],
+      base: statsFor(total, P[t[3]]), learn: buildLearn(200 + k, t[7], t[1], SINGLE_LEVELS),
+      abilities: [D.ABIL[t[4][0]], D.ABIL[t[4][1]]], blurb: t[6], plan: t[5]
+    });
+  });
+
+  // ---- 145: NULLKING, the mythic single (only from a glitch event) ----
+  put({
+    id: 145, name: 'NULLKING', tribe: 2, line: 23, lineId: lineSeq++, stage: 0, stages: 1, baseForm: 145, cls: 'power', rarity: 5,
+    mythic: true, scan: false,
+    base: statsFor(500, P.bal),
+    learn: buildLearn(299, 2, 'power', SINGLE_LEVELS).slice(0, 7).concat([[40, D.MOVE.blue_screen]]),
+    abilities: [D.ABIL.kernel_panic, D.ABIL.adaptive], plan: 'floating biped',
+    blurb: 'the final boss of the code world. a crowned king in a cape of static, its face a barcode no scanner can read. it only answers to glitches.'
+  });
+
+  // ---- 146-149: secret MEGA forms (Lv45+, high mood, MEGA SHARD; +25% stats over the base form; permanent) ----
+  var MEGAS = [
+    [146, 2, 'MEGA IRONMAW', 'iron_jaws', 'bear_trap', 'ironmaw in black-chrome war armour. a chainsaw jaw, a red-hot visor and exhaust stacks breathing fire. the padlock is gone. so is the leash.'],
+    [147, 53, 'MEGA FRANKENKONG', 'lightning_surgery', 'reanimate', 'tesla coils arc across its shoulders and green serum burns in its veins. struck down, it simply gets back up.'],
+    [148, 68, 'MEGA CATASTROFE', 'nub_tail_fury', 'nine_lives', 'a regal tuxedo cat, white chest, white paws, the little nub tail, crowned in glitch pixels. two ghost copies flicker behind it. the calm, unbeatable boss of every alley.'],
+    [149, 99, 'MEGA SCRAPWIRE', 'root_kill', 'root_access', 'scrapwire found root. longer horns of bone and chrome, a wire halo, both eyes blazing and a third one opening. goat_os bends around it.']
+  ];
+  MEGAS.forEach(function (t) {
+    var from = D.SPECIES[t[1]], base = {};
+    D.STATS.forEach(function (st) { base[st] = Math.round(from.base[st] * D.MEGA_MULT); });
+    from.mega = t[0];
+    put({
+      id: t[0], name: t[2], tribe: from.tribe, line: from.line, lineId: from.lineId, stage: from.stage, stages: from.stages,
+      baseForm: from.baseForm, prev: from.id, cls: from.cls, rarity: 5, isMega: true, megaOf: from.id, secret: from.secret, scan: false,
+      base: base, learn: from.learn.concat([[D.MEGA_LEVEL, D.MOVE[t[3]]]]), signature: D.MOVE[t[3]],
+      abilities: [D.ABIL[t[4]], from.abilities[1]], blurb: t[5], plan: from.plan
+    });
+  });
+
+  // ---- lookups (use these; never id arithmetic) ----
+  D.lineBase = function (spId) { return D.SPECIES[spId].baseForm; };
+  // all ids in the line, base form first, evolutions in order, then the mega (if any)
+  D.lineOf = function (spId) {
+    var s = D.SPECIES[spId], out = [], cur = D.SPECIES[s.baseForm], megas = [];
+    while (cur) { out.push(cur.id); if (cur.mega != null) megas.push(cur.mega); cur = cur.evolve ? D.SPECIES[cur.evolve.to] : null; }
+    return out.concat(megas);
+  };
+  D.speciesByStage = function (stage) { return D.SPECIES.filter(function (s) { return s.stage === stage && s.scan; }); };
+  // species that can appear from scans (wild) / hatch from eggs (base forms only)
+  D.scanPool = function () { return D.SPECIES.filter(function (s) { return s.scan; }); };
+  D.eggPool = function () { return D.SPECIES.filter(function (s) { return s.scan && s.prev == null; }); };
+  // can this form exist at level L? (each earlier evolution's level must be reached)
+  D.allowedAt = function (spId, L) {
+    var s = D.SPECIES[spId];
+    while (s.prev != null) { var p = D.SPECIES[s.prev]; if (s.isMega) { if (L < D.MEGA_LEVEL) return false; } else if (p.evolve && L < p.evolve.at) return false; s = p; }
+    return true;
+  };
+  // the form a wild/trainer beast of this line would have at level L (walks back to younger forms)
+  D.formAt = function (spId, L) {
+    var s = D.SPECIES[spId];
+    while (s.prev != null && !D.allowedAt(s.id, L)) s = D.SPECIES[s.prev];
+    return s.id;
+  };
   D.item = function (id) { return D.ITEMS[id] || null; };
 })(typeof window !== 'undefined' ? window : globalThis);

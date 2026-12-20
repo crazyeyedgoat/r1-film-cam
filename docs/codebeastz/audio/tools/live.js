@@ -12,8 +12,16 @@ const { chromium } = require('playwright'); const path = require('path');
     log.push('ctx ' + CB._audio.peek().ctx.state);
     for (const n of CB.sfx.names) { CB.sfx.play(n, { p: 0.5, n: 2 }); await sleep(15); }
     for (const v of ['normal', 'special', 'holo', 0, 1, 2]) { CB.sfx.cry(66, v); CB.sfx.cry(99, v); }
-    let d = []; for (let id = 0; id < 100; id += 11) d.push(CB.sfx.cry(id, 'holo').toFixed(2));
+    let d = []; for (let id = 0; id < 150; id += 11) d.push(CB.sfx.cry(id, 'holo').toFixed(2));
     log.push('cry durations ' + d.join(','));
+    for (const id of [145, 146, 147, 148, 149]) for (const v of ['normal', 'holo']) CB.sfx.cry(id, v);
+    log.push('mega ' + CB.sfx.play('mega') + ' megaShard ' + CB.sfx.play('megaShard'));
+    // data path: fake CB.data with the DESIGN §7 fields
+    const had = window.CB.data; window.CB.data = { SPECIES: [] };
+    CB.data.SPECIES[120] = { tribe: 1, line: 30, stage: 1, stages: 2 }; CB.data.SPECIES[130] = { tribe: 0, stage: 0, stages: 1, rarity: 5 };
+    CB.data.SPECIES[147] = { tribe: 1, stage: 0, stages: 1, megaOf: 53 };
+    const dd = [120, 130, 147].map(i => JSON.stringify(CB.sfx._describe(i))); dd.forEach(x => log.push('describe ' + x));
+    CB.sfx.cry(120, 'special'); CB.sfx.cry(130, 0); CB.sfx.cry(147, 'holo'); window.CB.data = had;
     CB.music.play('title'); await sleep(400); const t0 = CB._audio.peek().ctx.currentTime;
     CB.music.play('title'); log.push('same track keeps: ' + (CB.music.current() === 'title'));
     for (const t of CB.music.tracks) { CB.music.play(t, { fade: 0.2 }); await sleep(350); }

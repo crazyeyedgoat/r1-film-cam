@@ -7,7 +7,7 @@ Everything you see and press. One 240x320 logical canvas (`#cv`), plus the camer
 |---|---|
 | `core.js` | canvas + fit (backing store 240·RES × 320·RES, RES=2 on the G1 → 480x640, 1:1 with the panel at DPR 1.25), ~30 fps loop, screen manager (`go` / `push` / `pop`, venetian wipe), effects (`shake`, `flash`, `toast`, `after`), text + panel/list/bar helpers, scanline overlay, **input router** |
 | `adapters.js` | `CB.ui.gfx` (ART: monster/egg/icon/backdrop/fx/silhouette) and `CB.ui.snd` (SOUND: sfx/cry/music/loop). Placeholder drawing / beeps if a module or function is missing. |
-| `game.js` | `CB.ui.G`: the only place screens touch the engine (CB.data/mon/scan/game/battle/breed/train/items/dex/save), every call guarded |
+| `game.js` | `CB.ui.G`: roster helpers (`chain`, `isMega`, `isSingle`, `evoStatus`, `canMega`/`doMega`) read `CB.data.SPECIES`, never the id; the only place screens touch the engine (CB.data/mon/scan/game/battle/breed/train/items/dex/save), every call guarded |
 | `main.js` | boot: fonts, saved options, load save, first screen (`?screen=name` for testing) |
 | `screens/boot.js` | title, intro, options, confirm (modal), msg (modal) |
 | `screens/hatch.js` | hatch (wheel warms, press taps, 4 taps → burst → reveal), name (wheel letter picker), firstKeep |
@@ -16,7 +16,8 @@ Everything you see and press. One 240x320 logical canvas (`#cv`), plus the camer
 | `screens/battle.js` | battle: menus over `CB.battle`, event-queue animator (lunges, class fx, crit shake/flash, damage pops, hurt flash, faint, switch slide, capture shackle + shakes), after-battle messages → evolve → keep |
 | `screens/manage.js` | keep/dissolve, team, mon detail + actions, moves (equip), box (60 grid), bag (eggs + items, use on a beast), pick (modal monster picker) |
 | `screens/train.js` | train menu, trainGame (renders `CB.train` specs: timing / hold / mash / track), breed (parents, catalyst, odds, splice animation) |
-| `screens/evolve.js` | evolve cutscene (hold to stop it), dex (100-cell grid, detail with variant ticks + holo shimmer) |
+| `screens/evolve.js` | evolve cutscene (hold to stop it), dex (`DEX_SIZE` = 150 grid; megas `???` until owned; detail with variant ticks, holo shimmer and the line's evolution chain) |
+| `screens/mega.js` | secret MEGA cutscene (charge → screen tear → burst on the `mega` sfx detonation, `boss` music), started from a MEGA SHARD in the bag |
 | `fonts/` | VT323, Share Tech Mono (copied from goat_os) |
 
 ## Controls (G1)

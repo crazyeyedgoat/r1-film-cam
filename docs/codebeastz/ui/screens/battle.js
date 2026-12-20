@@ -226,7 +226,7 @@
     draw: function (g, t) {
       var a = this.a, b = this.b;
       var em = this.d[1].m;
-      var bd = a.kind === 'arena' ? 'arena' : ['battle_rust', 'battle_rot', 'battle_void'][em ? G().sp(em.sp).tribe : 0];
+      var bd = a.kind === 'arena' ? 'arena' : (['battle_rust', 'battle_rot', 'battle_void'][em ? G().sp(em.sp).tribe : 0] || 'battle_void');
       U.gfx.backdrop(g, bd, t);
       if (a.kind === 'grudge' || a.kind === 'boss') { g.fillStyle = 'rgba(209,26,42,' + (0.08 + 0.05 * Math.sin(t / 300)).toFixed(3) + ')'; g.fillRect(0, 0, 240, 320); }
       this.drawMon(g, 1, t);

@@ -11,9 +11,9 @@ const { chromium } = require('playwright'); const path = require('path');
     document.body.style.cssText = 'margin:0;background:#000;color:#7dffa0;font:11px monospace';
     for (const it of items) {
       const [k, a, c] = it.split(':'); let buf;
-      if (k === 'cry') buf = await CB.sfx._render({ cry: +a, variant: +c }, 2.2);
+      if (k === 'cry') buf = await CB.sfx._render({ cry: +a, variant: +c }, 3.2);
       else if (k === 'music') buf = await CB.music._render(a, +c);
-      else buf = await CB.sfx._render(k, it === 'evolve' ? 3.6 : 2.2);
+      else buf = await CB.sfx._render(k, it === 'evolve' || it === 'mega' ? 4.6 : 2.2);
       const d = buf.getChannelData(0), W = 1000, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H + 12;
       const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H + 12); const N = 512, hop = Math.max(1, Math.floor((d.length - N) / W));
       for (let x = 0; x < W; x++) {

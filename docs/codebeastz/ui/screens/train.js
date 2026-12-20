@@ -293,7 +293,7 @@
         return function (m) {
           if (other && m.uid === other.uid) return { ok: false, why: 'already picked' };
           if (m.lvl < 10) return { ok: false, why: 'needs lv10' };
-          if (m.sp === 99) return { ok: false, why: 'one of a kind' };
+          if (G().isSecret(m.sp)) return { ok: false, why: 'one of a kind' };
           return { ok: true };
         };
       };

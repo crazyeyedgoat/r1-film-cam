@@ -95,13 +95,6 @@
   ];
   var SCRAP_NAME = 'SCRAPWIRE';
 
-  art.lineInfo = function (id) {
-    id = id | 0;
-    if (id === 99) return { id: 99, tribe: -1, line: -1, stage: 0, name: SCRAP_NAME, plan: 'floating', cls: 'magic' };
-    var tribe = Math.floor(id / 33), line = Math.floor((id % 33) / 3), stage = id % 3;
-    var L = LINES[tribe * 11 + line] || LINES[0];
-    return { id: id, tribe: tribe, line: line, stage: stage, name: L[0][stage], plan: L[1], cls: L[2] };
-  };
 
   // ------------------------------------------------------------------------------------------
   // the indexed pixel grid that monster recipes draw into
@@ -1485,26 +1478,906 @@
   // special: all-chrome face (organic greens -> steel), green eye stays
   var SCRAP_ALT = { i: '#5a646a', j: '#7c888e', k: '#8a969c', m: '#6a767c', F: '#646e74', a: '#c8d2d6', g: '#8a9498', u: '#3a464c', D: '#7c888e', s: '#3a4246' };
 
+
+  // ==========================================================================================
+  // ROSTER 150 — ids 100-149 (see CONCEPTS.md). Recipes for the new species.
+  function pick2(s) { return function (a, b) { return s ? b : a; }; }
+  var R2 = [], RS = [];
+
+  // ---- 100/101 SCUTTLEBOLT / CRABSCRAPPER — hubcap crab (front view)
+  R2[0] = function (g, s, f) {
+    var P = pick2(s), cx = 16, by = P(23, 21), rx = P(6, 9), ry = P(3.5, 5);
+    for (var i = 0; i < 3; i++) [-1, 1].forEach(function (sd) {
+      var kx = cx + sd * (rx + 1 + i * 1.5), ky = by - 1 + i;
+      g.line(cx + sd * (rx - 3 - i), by + 1, kx, ky, i % 2 ? 2 : 3); g.line(kx, ky, kx + sd * 2, 29, i % 2 ? 2 : 3);
+    });
+    g.oy = f;
+    // arms + claws (left claw is the big vice for stage 2)
+    var lcx = cx - rx - P(2, 3), lcy = by - P(6, 9), lr = P(2.6, 4.6);
+    var rcx = cx + rx + P(2, 2), rcy = by - P(6, 6) + f, rr = P(2.6, 3);
+    g.limb(cx - rx + 2, by - 1, lcx + 1, lcy + 1, 1, 'A');
+    g.limb(cx + rx - 2, by - 1, rcx - 1, rcy + 1, 1, 'A');
+    [[lcx, lcy, lr, -1], [rcx, rcy, rr, 1]].forEach(function (c) {
+      g.ell(c[0], c[1], c[2], c[2], 'B', { line: true });
+      g.tri(c[0], c[1], c[0] - c[2] - 1, c[1] - c[2] * 0.6 - (f ? 1 : 0), c[0] + c[2] + 1, c[1] - c[2] * 0.6 - (f ? 1 : 0), 0); // pincer gap
+      g.px(c[0] - 1, c[1] - 1, 7);
+    });
+    if (s) { g.rect(lcx - 2, lcy + 2, 5, 2, 5); g.px(lcx, lcy + 3, 10); } // vice screw
+    g.ell(cx, by, rx, ry, 'A');
+    if (!s) { // hubcap shell
+      g.ell(cx, by - 0.5, rx * 0.6, ry * 0.7, 'A', { light: true, line: 'all' });
+      g.px(cx - 0.5, by - 0.5, 11); g.px(cx - 3, by - 1, 10); g.px(cx + 2, by - 1, 10);
+    } else { // car-door shell
+      g.rect(cx - rx + 1, by - ry - 2, rx * 2 - 2, 6, 'B');
+      g.rect(cx - rx + 3, by - ry - 1, rx - 1, 3, 11); g.px(cx - rx + 4, by - ry - 1, 9);
+      g.rect(cx + 2, by - ry + 1, 3, 1, 10);
+      g.line(cx - rx + 2, by - ry + 4, cx + rx - 3, by - ry + 4, 5);
+    }
+    // eye stalks
+    g.line(cx - 2, by - ry - P(0, 2), cx - 3, by - ry - P(3, 5), 2); g.line(cx + 1, by - ry - P(0, 2), cx + 2, by - ry - P(3, 5), 2);
+    g.px(cx - 3, by - ry - P(4, 6), 9); g.px(cx + 2, by - ry - P(4, 6), 9);
+    g.line(cx - 2, by + ry - 1, cx + 1, by + ry - 1, 11);
+    if (f) g.px(cx + 3, by + ry - 3, 10); // bubble
+    g.oy = 0;
+  };
+
+  // ---- 102/103 RUSTLUG / SHELLTANK — oil-drum snail (side, faces left)
+  R2[1] = function (g, s, f) {
+    var P = pick2(s), x0 = P(7, 3);
+    // slug foot
+    g.ell(16 + P(0, 1), 27, P(9, 13), P(2.5, 3), 'B');
+    g.ell(16 + P(0, 1), 28, P(8, 12), 1.2, 'B', { dark: true });
+    // head + eye stalks
+    g.limb(x0 + 4, 26, x0 + 1, P(22, 20) + f, P(2, 2.6), 'B');
+    g.line(x0, P(21, 19) + f, x0 - 2, P(16, 13) + f, 6); g.line(x0 + 2, P(21, 19) + f, x0 + 2, P(16, 13) + f, 6);
+    g.px(x0 - 2, P(15, 12) + f, 9); g.px(x0 + 2, P(15, 12) + f, 9); g.px(x0 - 2, P(16, 13) + f, 11); g.px(x0 + 2, P(16, 13) + f, 11);
+    g.line(x0 - 1, P(23, 21) + f, x0, P(23, 21) + f, 11);
+    if (!s) { // upright oil drum
+      g.rect(14, 13, 10, 13, 'A');
+      g.rect(14, 16, 10, 1, 2); g.rect(14, 22, 10, 1, 2);
+      g.rect(17, 18, 4, 3, 9); g.px(18, 19, 11);
+      g.rect(15, 12, 8, 1, 'A', { light: true });
+      g.px(23, 26 + f, 11); // oil drip
+    } else { // tank shell
+      g.rect(10, 13, 18, 11, 'A');
+      g.rect(10, 16, 18, 1, 2); g.rect(10, 21, 18, 1, 2);
+      g.rect(14, 8, 9, 6, 'A', { line: true }); // turret
+      g.limb(14, 10, 6 - f, 8, 1.1, 'A', { line: true }); // cannon
+      g.rect(5 - f, 7, 2, 3, 11);
+      g.rect(18, 17, 5, 3, 9); g.px(19, 18, 11); g.px(21, 18, 11);
+      for (var x = 11; x < 27; x += 3) g.px(x, 23, 10); // rivets
+      g.px(26, 26 + f, 11); g.px(24, 28, 11);
+      if (f) { g.px(3, 6, 10); g.px(2, 7, 10); } // muzzle smoke
+    }
+  };
+
+  // ---- 104/105 HEXSTING / CURSEPION — glyph scorpion (side, faces left)
+  R2[2] = function (g, s, f) {
+    var P = pick2(s), by = P(25, 23), cx = P(17, 17);
+    // legs
+    for (var i = 0; i < 4; i++) { var lx = cx - 3 + i * P(2, 3); g.line(lx, by, lx - 1 + (i % 2), 29, i % 2 ? 2 : 3); g.line(lx - 1 + (i % 2), 29, lx - 2 + (i % 2) * 2, 29, 2); }
+    g.oy = f;
+    // tail arc up and over
+    var n = P(6, 8), pts = [];
+    for (i = 0; i <= n; i++) { var a = Math.PI * (1 - i / n * 1.15); pts.push([cx + P(6, 8) + Math.cos(a) * -P(4, 6), by - 1 - Math.sin(a) * P(9, 14)]); }
+    pts.forEach(function (p, j) { var r = P(2, 2.8) * (1 - j / (n + 3)); g.ell(p[0], p[1], r + 0.4, r + 0.4, j % 2 ? 'A' : 'B'); });
+    var tip = pts[n];
+    g.tri(tip[0] - 1, tip[1] - 1, tip[0] + 2, tip[1], tip[0] - 2, tip[1] + 4, 'B', { line: true });
+    g.px(tip[0] - 1, tip[1] + 3, 9); g.px(tip[0], tip[1], 8);
+    // body segments
+    g.ell(cx, by, P(6, 8), P(3, 4), 'A');
+    for (i = 0; i < 3; i++) g.line(cx - 3 + i * 3, by - P(3, 4) + 1, cx - 3 + i * 3, by + 1, 2);
+    if (s) { g.rect(cx - 4, by - 5, 3, 2, 'B', { line: 'all' }); g.rect(cx + 1, by - 5, 3, 2, 'B', { line: 'all' }); g.px(cx - 3, by - 5, 9); g.px(cx + 2, by - 5, 9); }
+    // head + claws
+    var hx = cx - P(6, 8);
+    g.ell(hx, by, P(3, 4), P(2.5, 3), 'A', { line: true });
+    g.px(hx - 1, by - 1, 9); g.px(hx + 1, by - 1, 9);
+    g.limb(hx - 1, by + 1, hx - P(4, 6), by - P(2, 3), 1, 'A');
+    g.ell(hx - P(5, 7), by - P(3, 4), P(2, 3), P(1.6, 2.2), 'B', { line: true });
+    g.px(hx - P(7, 10), by - P(3, 4), 0); g.px(hx - P(7, 10) + 1, by - P(3, 4), 0);
+    g.oy = 0;
+  };
+
+  // ---- 106/107 ROOMBUG / ROOMBEAST — possessed robot vacuum
+  R2[3] = function (g, s, f) {
+    var P = pick2(s), cx = 16, by = P(24, 22), rx = P(9, 12), ry = P(4, 5);
+    if (s) { // saw wheels
+      [-1, 1].forEach(function (sd) {
+        var wx = cx + sd * (rx - 3), wy = by + ry + 1;
+        g.ell(wx, wy, 3, 3, 'B'); g.px(wx - 0.5, wy - 0.5, 11);
+        for (var i = 0; i < 8; i++) { var a = i * Math.PI / 4 + f * 0.4; g.px(Math.round(wx + Math.cos(a) * 3.6 - 0.5), Math.round(wy + Math.sin(a) * 3.6 - 0.5), 6); }
+      });
+    }
+    // side brushes spinning
+    var ba = f ? 0.6 : 0;
+    g.line(cx - rx + 1, by + 2, cx - rx - 3, by + 2 + Math.round(Math.sin(ba) * 3), 11);
+    g.oy = f && !s ? 0 : 0;
+    g.ell(cx, by + 2, rx, ry, 'B'); // dark skirt
+    g.ell(cx, by, rx, ry, 'A');
+    g.ell(cx, by - 0.5, rx * 0.5, ry * 0.45, 'A', { light: true, line: 'all' });
+    if (!s) {
+      g.eye(cx - 3, by + 1, 'big'); g.eye(cx + 1, by + 1, 'big');
+      g.px(cx + 5, by - 2, 9); // power LED
+      g.px(cx - rx - 2, by + 4 - f, 10); // dust bunny
+    } else {
+      g.rect(cx - 5, by + 1, 10, 2, 11); g.rect(cx - 4, by + 1, 3, 1, 9); g.rect(cx + 1, by + 1, 3, 1, 9); // mean visor
+      for (var i = 0; i < 5; i++) g.tri(cx - rx + 3 + i * 4.5, by - ry + 2, cx - rx + 4.5 + i * 4.5, by - ry - 2 - (i % 2) * 2, cx - rx + 6 + i * 4.5, by - ry + 2, 'B');
+      g.px(cx + 6, by - 2, 9); g.px(cx - 7, by - 2, 8);
+      g.line(cx - 5, by + 4, cx + 4, by + 4, 10); // teeth bumper
+    }
+  };
+
+  // ---- 108/109 SNOTLING / BOOGRE
+  R2[4] = function (g, s, f) {
+    var P = pick2(s);
+    if (!s) {
+      g.oy = f;
+      g.ell(16, 23, 7, 6, 'A');
+      g.tri(12, 20, 20, 20, 17, 11, 'A');
+      g.rect(9, 28, 14, 1, 'A', { light: true });
+      g.line(11, 21, 13, 22, 11); g.line(17, 22, 19, 21, 11); // sleepy eyes
+      g.px(12, 22, 9); g.px(18, 22, 9);
+      g.ell(15.5, 24, 1.6, 1.3, 'B'); // red nose
+      g.rect(15, 25, 1, 2 + f * 2, 'A', { light: true }); // drip
+      g.line(14, 27, 17, 27, 11);
+      g.oy = 0;
+    } else {
+      // legs
+      g.rect(10, 25, 4, 5, 'A', { dark: true }); g.rect(18, 25, 4, 5, 'A', { dark: true });
+      g.oy = f;
+      g.ell(16, 19, 10, 9, 'A'); // big body
+      g.ell(16, 22, 6, 5, 'B', { light: true }); // belly
+      g.px(16, 22, 5);
+      // arms dragging
+      g.limb(7, 14, 4, 26, 2, 'A', { line: true }); g.limb(25, 14, 27, 26, 2, 'A', { line: true });
+      g.ell(4, 27, 2.5, 2, 'A', { light: true, line: true }); g.ell(27, 27, 2.5, 2, 'A', { light: true, line: true });
+      // head sunk in shoulders
+      g.ell(16, 9, 6, 5, 'A', { line: true });
+      g.tri(11, 6, 12, 1, 14, 5, 'B'); g.tri(18, 5, 20, 1, 21, 6, 'B'); // horns
+      g.px(13, 8, 9); g.px(18, 8, 9); g.line(12, 7, 14, 8, 11); g.line(17, 8, 19, 7, 11);
+      g.ell(15.5, 11, 2.2, 1.6, 'B'); // nose
+      g.rect(15, 12, 1, 3 + f * 2, 'A', { light: true }); g.px(16, 12, 4);
+      g.line(13, 13, 14, 13, 11); g.px(13, 14, 10); g.px(18, 14, 10); g.line(17, 13, 19, 13, 11);
+      g.oy = 0;
+    }
+  };
+
+  // ---- 110/111 MANTOID / SCYTHEMANTIS (side, faces left)
+  R2[5] = function (g, s, f) {
+    var P = pick2(s), by = P(23, 21);
+    // legs
+    g.line(16, by + 1, 14, 29, 2); g.line(19, by + 1, 21, 29, 2); g.line(22, by, 26, 29, 2);
+    g.oy = f;
+    if (s) g.poly([[17, by - 4], [30, by - 6 + f], [28, by + 1]], 'B', { light: true }); // folded wing
+    g.ell(P(22, 23), by + 1, P(6, 8), P(2.5, 3), 'A'); // abdomen
+    for (var i = 0; i < 3; i++) g.line(P(20, 21) + i * 3, by - 1, P(20, 21) + i * 3, by + 3, 2);
+    g.limb(16, by, P(13, 12), P(16, 11), P(1.6, 2), 'A'); // thorax
+    var hx = P(11, 10), hy = P(14, 9);
+    if (!s) { g.tri(hx - 4, hy, hx + 3, hy - 2, hx + 1, hy + 3, 'A', { line: true }); g.px(hx - 1, hy - 1, 9); g.px(hx + 1, hy - 1, 9); }
+    else { g.ell(hx, hy, 3.5, 3, 10, { line: true }); g.tri(hx - 4, hy, hx, hy + 2, hx - 1, hy + 4, 10); g.rect(hx - 2, hy - 1, 2, 2, 11); g.rect(hx + 1, hy - 1, 2, 2, 11); g.px(hx - 1, hy, 9); g.px(hx + 2, hy, 9); }
+    g.line(hx, hy - 2, hx + 3, hy - P(6, 7), 2); g.line(hx - 1, hy - 2, hx - 4, hy - P(6, 7), 2); // antennae
+    // scythe arms (raised, folded)
+    var sx = P(13, 12), sy = P(18, 14);
+    g.limb(sx, sy, sx - P(4, 5), sy - P(2, 3) - f, 1, 'A', { line: true });
+    g.poly([[sx - P(4, 5), sy - P(3, 4) - f], [sx - P(8, 11), sy - P(4, 6) - f], [sx - P(9, 12), sy + P(1, 2) - f], [sx - P(6, 8), sy - P(1, 2) - f]], 'B', { line: true });
+    if (s) { g.limb(sx + 2, sy + 1, sx - 2, sy + 1, 1, 'A', { line: true }); g.poly([[sx - 2, sy], [sx - 7, sy + 1], [sx - 7, sy + 6], [sx - 4, sy + 2]], 'B', { line: true }); }
+    g.oy = 0;
+  };
+
+  // ---- 112/113 GULPOD / HYDRATRAP — carnivorous plant
+  R2[6] = function (g, s, f) {
+    var P = pick2(s), i;
+    // leaves at the base
+    g.poly([[16, 28], [P(6, 3), P(24, 22)], [P(9, 6), 29]], 'A', { dark: true });
+    g.poly([[16, 28], [P(26, 29), P(24, 22)], [P(23, 26), 29]], 'A', { dark: true });
+    g.rect(8, 28, 16, 2, 'A');
+    if (!s) {
+      g.oy = f;
+      g.ell(16, 20, 5, 8, 'A'); // pitcher tube
+      for (i = 0; i < 3; i++) g.line(13 + i * 3, 15, 13 + i * 3, 26, 2);
+      g.ell(16, 13, 4.5, 2.5, 'B'); g.ell(16, 13, 3, 1.4, 11); // red mouth rim
+      g.px(14, 12, 10); g.px(16, 12, 10); g.px(18, 12, 10); // teeth
+      g.poly([[12, 12], [17, 6 - f], [21, 9 - f], [20, 12]], 'A', { line: true }); // lid
+      g.eye(16, 8 - f, 'bigc');
+      g.px(17, 26, 6); g.px(14, 23, 6);
+      g.oy = 0;
+    } else {
+      // three stems + heads
+      var heads = [[8, 10, -1], [16, 5, 0], [24, 11, 1]];
+      heads.forEach(function (h, j) {
+        g.limb(16, 27, h[0], h[1] + 4, 1, 'A', { dark: true });
+      });
+      heads.forEach(function (h, j) {
+        var hx = h[0], hy = h[1] + ((j + f) % 2 ? 1 : 0), open = (j + f) % 2 ? 2 : 1;
+        g.ell(hx, hy - open, 4, 2.4, 'A', { line: true });
+        g.ell(hx, hy + open, 4, 2.4, 'A', { line: true });
+        g.rect(hx - 3, hy - open + 1, 7, open * 2 - 1, 'B', { dark: true });
+        for (var x = hx - 3; x <= hx + 3; x += 2) { g.px(x, hy - open + 1, 10); g.px(x + 1, hy + open - 1, 10); }
+        g.px(hx - 1, hy - open - 2, 9);
+      });
+    }
+  };
+
+  // ---- 114/115 GILLBERT / AXOLOTLORD (side, faces left)
+  R2[7] = function (g, s, f) {
+    var P = pick2(s), by = P(24, 22);
+    // tail fin
+    g.poly([[P(20, 22), by - 1], [31, by - P(3, 5) + f], [31, by + 1 + f], [P(20, 22), by + 2]], 'A', { light: true });
+    g.rect(P(17, 18), by + 2, 2, 30 - by - 2, 'A', { dark: true });
+    g.oy = f;
+    g.ell(P(17, 18), by, P(7, 9), P(3, 4), 'A');
+    // spots
+    g.px(P(18, 19), by - 2, 5); g.px(P(21, 23), by - 1, 5); if (s) g.px(17, by + 1, 5);
+    g.oy = 0;
+    g.rect(P(12, 11), by + 2, 2, 30 - by - 2, 'A', { line: true }); g.rect(P(20, 22), by + 2, 2, 30 - by - 2, 'A', { line: true });
+    g.oy = f;
+    var hx = P(9, 8), hy = by - P(2, 3), hr = P(4.5, 6);
+    // gill frills behind head
+    var nf = P(3, 6);
+    for (var i = 0; i < nf; i++) {
+      var a = -Math.PI * 0.75 + i * (Math.PI * 0.9 / (nf - 1)), L = hr + 2 + (i % 2);
+      var x1 = hx + 2 + Math.cos(a) * L, y1 = hy + Math.sin(a) * L * 0.9 - (f && i % 2 ? 1 : 0);
+      g.limb(hx + 2, hy, x1, y1, 0.8, 'B'); g.px(x1, y1, 7); g.px(x1 - 1, y1 + 1, 6);
+    }
+    g.ell(hx, hy, hr, hr - 1, 'A', { line: true });
+    g.px(hx - 2, hy - 1, 11); g.px(hx + 1, hy - 1, 11); if (s) { g.px(hx - 2, hy - 2, 11); g.px(hx + 1, hy - 2, 11); }
+    g.line(hx - hr + 1, hy + 1, hx + 1, hy + 2, 11); // grin
+    g.px(hx - hr + 1, hy, 11);
+    if (s) { g.px(hx - 0.5, hy - hr + 1, 9); g.px(hx - 0.5, hy - hr + 2, 8); } // third eye
+    g.oy = 0;
+  };
+
+  // ---- 116/117 CURSORLING / CLICKREEP — living mouse pointer → crawling glove hand
+  R2[8] = function (g, s, f) {
+    if (!s) {
+      g.oy = f;
+      g.poly([[10, 5], [10, 25], [15, 20.5], [19, 28], [22.5, 26.5], [18.5, 19], [25, 19]], 'A');
+      g.line(11, 7, 11, 22, 4);
+      g.px(12, 13, 11); g.px(15, 14, 11); g.px(12, 12, 9); // eyes
+      g.line(12, 17, 14, 17, 11);
+      g.oy = 0;
+      if (f) { g.ell(23, 27, 4, 1.5, 8, { flat: true }); g.ell(23, 27, 2.6, 0.6, 0); } // click ripple
+    } else {
+      // fingers as legs
+      var tips = [[5, 29], [10, 29], [22, 29], [27, 29]];
+      g.oy = f;
+      g.ell(16, 16, 9, 7, 'A'); // palm (back of glove)
+      g.oy = 0;
+      tips.forEach(function (t, i) { var k = (i + f) % 2; g.limb(9 + i * 4.5, 18 + f, t[0], t[1] - 1 - k, 2, 'A', { line: true }); g.px(t[0], t[1] - 2 - k, 10); });
+      g.oy = f;
+      g.limb(24, 13, 29, 8, 2, 'A', { line: true }); // thumb
+      // eye in the palm
+      g.ell(16, 15, 4, 3, 10, { flat: true }); g.ell(15.5, 15, 2, 2, 'C'); g.px(15, 15, 11); g.px(14, 14, 13);
+      g.line(12, 12, 20, 12, 2);
+      // cuff
+      g.rect(5, 9, 6, 8, 'B', { line: true }); g.px(7, 11, 9); g.px(7, 14, 9);
+      // three seams
+      g.line(11, 20, 21, 20, 2);
+      g.oy = 0;
+    }
+  };
+
+  // ---- 118/119 MASKLET / NOHFACE — floating theatre mask
+  R2[9] = function (g, s, f) {
+    var P = pick2(s);
+    g.oy = f;
+    var cx = 16, cy = P(15, 12), rx = P(7, 9), ry = P(8, 10);
+    if (s) { // shadow tendrils + second crying mask behind
+      for (var i = 0; i < 4; i++) { var x0 = cx - 6 + i * 4; g.limb(x0, cy + 6, x0 + ((i + f) % 2 ? 2 : -2), 29, 1.2 - i * 0.05, 'B'); }
+      g.ell(cx + 7, cy - 3, 6, 7, 'A', { dark: true });
+      g.rect(cx + 4, cy - 5, 2, 2, 11); g.rect(cx + 9, cy - 5, 2, 2, 11);
+      g.line(cx + 5, cy + 1, cx + 9, cy + 1, 11); g.px(cx + 4, cy + 2, 11); g.px(cx + 10, cy + 2, 11); // frown
+    }
+    g.ell(cx, cy, rx, ry, 'A', { line: true });
+    g.tri(cx - 3, cy + ry - 2, cx + 3, cy + ry - 2, cx, cy + ry + 2, 'A');
+    // eye holes (angled)
+    g.poly([[cx - 6, cy - 3], [cx - 2, cy - 2], [cx - 2, cy], [cx - 6, cy - 1]], 11);
+    g.poly([[cx + 6, cy - 3], [cx + 2, cy - 2], [cx + 2, cy], [cx + 6, cy - 1]], 11);
+    g.px(cx - 4, cy - 2, 9); g.px(cx + 3, cy - 2, 9);
+    // grin
+    g.poly([[cx - 5, cy + 3], [cx + 5, cy + 3], [cx + 3, cy + 6], [cx - 3, cy + 6]], 11);
+    g.line(cx - 4, cy + 3, cx + 4, cy + 3, 10);
+    // crack + tear
+    g.line(cx + 1, cy - ry + 1, cx - 1, cy - 4, 2); g.line(cx - 1, cy - 4, cx + 1, cy - 2, 2);
+    g.px(cx - 4, cy + 1 + f, 8); if (s) g.px(cx - 4, cy + 2 + f * 2, 9);
+    // static flecks
+    g.px(cx - rx - 2, cy - 2 + f, 6); g.px(cx + rx + 1, cy + 3 - f, 6);
+    g.oy = 0;
+  };
+
+  // ---- 120/121 INKLING / KRAKENCODE — void octopus
+  R2[10] = function (g, s, f) {
+    var P = pick2(s), cx = 16, cy = P(15, 11), rx = P(6, 9), ry = P(6, 8);
+    var n = P(4, 8);
+    for (var i = 0; i < n; i++) {
+      var x0 = cx - rx + 2 + i * (rx * 2 - 4) / (n - 1), dir = x0 < cx ? -1 : 1, w = (i + f) % 2 ? 1 : -1;
+      var mx = x0 + dir * 2 + w, my = cy + ry + P(3, 5), ex = x0 + dir * P(4, 6), ey = P(28, 28) - (i % 2) * 2;
+      g.limb(x0, cy + ry - 2, mx, my, P(1.4, 1.6), 'A', { dark: i % 2 === 1 });
+      g.limb(mx, my, ex, ey, P(1, 1.2), 'A', { dark: i % 2 === 1 });
+      g.px(mx, my + 1, 6); g.px(ex - dir, ey - 1, 6);
+      if (s && i % 2 === 0) g.rect(ex - 1, ey, 2, 2, 10); // plug tips
+      if (s && i % 2 === 1) g.px(ex, ey + 1, 7);
+    }
+    g.oy = f;
+    g.ell(cx, cy, rx, ry, 'A');
+    g.ell(cx - 2, cy - ry * 0.45, rx * 0.35, ry * 0.25, 'A', { light: true });
+    var ey2 = cy + P(2, 3);
+    g.ell(cx - P(3, 4), ey2, P(1.8, 2.5), P(1.8, 2.5), 10, { flat: true }); g.ell(cx + P(3, 4), ey2, P(1.8, 2.5), P(1.8, 2.5), 10, { flat: true });
+    g.rect(cx - P(4, 5), ey2 - 0.5, 2, P(1, 2), 11); g.rect(cx + P(2, 3), ey2 - 0.5, 2, P(1, 2), 11);
+    if (s) { g.line(cx - 7, ey2 - 3, cx - 3, ey2 - 2, 11); g.line(cx + 7, ey2 - 3, cx + 3, ey2 - 2, 11); }
+    g.px(cx + rx - 2, cy - 2, 6); g.px(cx - rx + 2, cy + 1, 6);
+    g.oy = 0;
+    if (f) { g.px(4, 26, 11); g.px(27, 24, 11); } // ink pixels
+  };
+
+  // ---- 122/123 HOPBIT / HARECORE — r1-orange glitch rabbit (side, faces left)
+  R2[11] = function (g, s, f) {
+    var P = pick2(s), by = P(24, 22), bx = P(18, 19);
+    if (f) { // jump-cut ghost
+      g.ell(bx + 4, by - 2, P(5, 7), P(4, 5), 8, { flat: true });
+    }
+    g.ell(bx + P(4, 6), by + 3, P(4, 5), 2.5, 'A', { dark: true }); // big hind foot
+    g.ell(bx + P(5, 7), by - 1, P(2, 2.5), P(2, 2.5), 10); // cotton tail
+    g.ell(bx, by, P(6, 8), P(4.5, 5.5), 'A');
+    if (s) { g.rect(bx - 3, by - 5, 8, 3, 'B', { line: true }); g.rect(bx + 3, by + 1, 5, 3, 'B', { line: true }); g.px(bx, by - 4, 9); }
+    g.rect(bx - P(4, 6), by + 3, 3, 30 - by - 3, 'A', { line: true });
+    g.rect(bx + P(3, 4), 28, P(6, 7), 2, 'A');
+    var hx = bx - P(6, 8), hy = by - P(4, 5);
+    // ears
+    g.limb(hx + 1, hy - 2, hx + P(3, 4), hy - P(10, 12), P(1.3, 1.6), 'A', { line: true });
+    g.line(hx + 2, hy - 4, hx + P(3, 4), hy - P(9, 11), 4);
+    if (!s) g.limb(hx - 1, hy - 2, hx - 2, hy - 9, 1.2, 'A', { dark: true });
+    else { // scroll-wheel ear
+      g.ell(hx - 3, hy - 7, 2.6, 3.6, 'B', { line: true });
+      for (var y = hy - 10; y <= hy - 4; y += 2) g.line(hx - 4, y + f, hx - 2, y + f, 7);
+    }
+    g.ell(hx, hy, P(4, 5), P(3.5, 4), 'A', { line: true });
+    g.px(hx - 1, hy - 1, 9); g.px(hx, hy - 1, 8); if (s) g.rect(hx - 3, hy - 2, 5, 1, 11);
+    g.px(hx - P(4, 5), hy + 1, 12);
+    g.px(hx - P(3, 4), hy + 2, 10);
+  };
+
+  // ======================= SINGLES =======================
+  // 124 TOASTRON
+  RS[0] = function (g, f) {
+    // toast popping
+    g.rect(10, 9 - f * 3, 5, 9, 'B', { line: 'all' }); g.rect(17, 10 - f * 2, 5, 8, 'B', { line: 'all' });
+    g.rect(11, 9 - f * 3, 3, 1, 'B', { light: true }); g.px(12, 11 - f * 3, 5); g.px(19, 13 - f * 2, 5);
+    g.rect(7, 15, 18, 12, 'A');
+    g.rect(7, 15, 18, 1, 'A', { light: true });
+    g.rect(9, 15, 7, 1, 8); g.rect(16, 15, 7, 1, 8); // glowing slots
+    g.rect(7, 23, 18, 1, 2);
+    // face
+    g.line(10, 18, 12, 19, 11); g.line(16, 19, 18, 18, 11);
+    g.px(11, 20, 9); g.px(17, 20, 9);
+    g.rect(12, 21, 4, 1, 11); g.px(13, 21, 9);
+    g.rect(25, 17, 2, 5, 'A', { line: true }); g.rect(26, 19 - f, 3, 2, 12); // lever
+    g.rect(8, 27, 3, 2, 11); g.rect(21, 27, 3, 2, 11); // feet
+    if (f) { g.px(6, 13, 8); g.px(26, 12, 8); }
+  };
+  // 125 COINGOBBLER — piggy bank (side, faces left)
+  RS[1] = function (g, f) {
+    legs4(g, [20, 14], 24, 3, 'A', { dark: true });
+    g.line(25, 19, 28, 17 - f, 2); g.px(28, 16 - f, 2); // curly tail
+    g.oy = f;
+    g.ell(17, 20, 9, 6, 'A');
+    g.ell(20, 22, 3, 2, 'B'); g.px(13, 23, 6); // rust patches
+    g.rect(16, 13, 5, 1, 11); g.rect(17, 11 + f, 3, 2, 9); g.px(18, 11 + f, 13); // coin slot + coin
+    g.oy = 0;
+    g.rect(11, 24, 3, 6, 'A', { line: true }); g.rect(18, 24, 3, 6, 'A', { line: true });
+    g.oy = f;
+    g.rect(4, 18, 5, 4, 'A', { line: true, light: true }); g.px(5, 19, 11); g.px(7, 19, 11); // snout
+    g.tri(11, 14, 12, 10, 15, 14, 'A'); // ear
+    g.eye(9, 16, 'angry');
+    g.line(6, 23, 9, 23, 11); g.px(7, 24, 9); // spat coin
+    g.oy = 0;
+  };
+  // 126 SKULLDOZER (side, faces left)
+  RS[2] = function (g, f) {
+    // treads
+    g.rect(8, 23, 22, 7, 'B'); for (var x = 10; x < 29; x += 5) g.ell(x + 0.5, 26.5, 2, 2, 'A', { dark: true, line: 'all' });
+    for (x = 8 + f; x < 30; x += 2) g.px(x, 23, 7);
+    // cab + body
+    g.rect(13, 12, 16, 11, 'A');
+    g.rect(18, 4, 10, 9, 'A', { line: true }); g.rect(20, 6, 6, 5, 11); g.px(22, 8, 9); g.px(24, 8, 9);
+    g.rect(13, 17, 16, 2, 'B');
+    // exhaust + smoke
+    g.rect(15, 6, 2, 6, 'B', { line: true }); g.px(15 + f, 4, 6); g.px(16 - f, 2, 5);
+    // blade with teeth
+    g.poly([[1, 9], [7, 8], [8, 29], [1, 29], [3, 19]], 'A', { dark: true });
+    for (var y = 11; y < 29; y += 3) g.px(1, y, 10);
+    g.limb(7, 20, 13, 18, 1, 'B');
+    // skull grille
+    g.ell(10.5, 16, 3.5, 3.5, 10); g.rect(9, 18, 4, 3, 10);
+    g.px(9, 15, 11); g.px(12, 15, 11); g.px(9, 16, 9); g.px(12, 16, 9);
+    g.px(10, 20, 11); g.px(11, 19, 11);
+  };
+  // 127 TICKTOCK — cuckoo clock gremlin
+  RS[3] = function (g, f) {
+    // pendulum tail
+    var sw = f ? 3 : -3;
+    g.line(16, 24, 16 + sw, 29, 6); g.ell(16 + sw, 29, 1.6, 1.6, 'B');
+    g.rect(11, 25, 2, 4, 'A', { dark: true }); g.rect(19, 25, 2, 4, 'A', { dark: true });
+    g.oy = f;
+    g.rect(8, 10, 16, 16, 'A');
+    g.tri(5, 11, 16, 2, 27, 11, 'A', { dark: true }); // roof
+    g.line(6, 11, 26, 11, 2);
+    // door + cuckoo tongue
+    g.rect(14, 6, 4, 4, 11);
+    if (f) { g.rect(10, 7, 5, 2, 12); g.px(10, 7, 9); }
+    // eyes under roof
+    g.px(11, 13, 9); g.px(20, 13, 9); g.line(10, 12, 12, 13, 11); g.line(19, 13, 21, 12, 11);
+    // clock face
+    g.ell(16, 19, 5, 5, 10, { flat: true }); g.ell(16, 19, 5, 5, 'B', { line: 'all' }); g.ell(16, 19, 4, 4, 10, { flat: true });
+    g.line(16, 19, 16, 16, 11); g.line(16, 19, f ? 13 : 19, 19, 11);
+    g.px(16, 15, 6); g.px(12, 19, 6); g.px(20, 19, 6); g.px(16, 23, 6);
+    // arms
+    g.limb(8, 17, 4, 21, 1, 'A', { line: true }); g.limb(24, 17, 28, 20, 1, 'A', { line: true });
+    g.oy = 0;
+  };
+  // 128 ANCHORHEAD — empty diver suit
+  RS[4] = function (g, f) {
+    g.rect(9, 26, 6, 4, 11); g.rect(17, 26, 6, 4, 11); // boots
+    g.rect(10, 21, 4, 5, 'A', { dark: true }); g.rect(18, 21, 4, 5, 'A', { dark: true });
+    // anchor + chain
+    g.line(25, 13, 26, 27, 2); g.line(23, 27, 29, 27, 2); g.px(22, 26, 2); g.px(30, 26, 2); g.line(24, 16, 28, 16, 2);
+    g.oy = f;
+    g.rect(8, 13, 16, 9, 'A', { dark: true }); // suit
+    g.rect(8, 19, 16, 2, 'B', { dark: true });
+    g.limb(8, 14, 5, 22, 2, 'A', { dark: true, line: true }); g.ell(5, 23, 2, 2, 'A', { line: true });
+    g.limb(23, 14, 25, 13, 2, 'A', { dark: true, line: true });
+    // helmet
+    g.ell(16, 8, 7, 6.5, 'A', { line: true });
+    g.ell(15, 8, 3.5, 3.5, 'B', { line: 'all' });
+    g.px(14, 7, 9); g.px(16, 7, 9); g.px(15, 9, 8);
+    g.px(10, 6, 10); g.px(21, 6, 10); g.px(10, 11, 10); g.px(21, 11, 10); // bolts
+    g.rect(13, 14, 6, 1, 10);
+    g.oy = 0;
+    if (f) g.px(17, 0, 7); // bubble
+  };
+  // 129 BOINGBOT — spring with a tin head
+  RS[5] = function (g, f) {
+    g.ell(16, 28.5, 6, 1.5, 'A', { dark: true });
+    var top = f ? 15 : 19, n = 5;
+    for (var i = 0; i < n; i++) { var y = 28 - i * (28 - top) / n; g.ell(16 + (i % 2 ? 1 : -1), y, 5, 1.4, 'A', { line: 'all' }); }
+    var hy = top - 6;
+    g.rect(9, hy, 14, 9, 'B'); g.rect(9, hy, 14, 1, 'B', { light: true });
+    g.ell(12.5, hy + 4, 2.4, 2.4, 10, { flat: true }); g.ell(19.5, hy + 4, 2.4, 2.4, 10, { flat: true });
+    g.px(f ? 12 : 13, hy + (f ? 3 : 5), 11); g.px(f ? 20 : 19, hy + (f ? 5 : 3), 11); // googly
+    g.line(13, hy + 7, 19, hy + 7, 11);
+    g.line(16, hy, 17, hy - 3, 2); g.ell(17.5, hy - 4, 1.5, 1.5, 'C');
+  };
+  // 130 SENTRYX — tripod turret
+  RS[6] = function (g, f) {
+    g.line(16, 18, 7, 29, 2); g.line(16, 18, 25, 29, 2); g.line(17, 18, 17, 29, 3);
+    g.oy = 0;
+    // radar dish
+    g.line(19, 8, 21, 4, 2);
+    g.ell(f ? 20 : 22, 3, f ? 1.5 : 3.5, 2.5, 'A', { light: true });
+    g.ell(17, 13, 9, 6, 'A');
+    for (var i = 0; i < 4; i++) g.line(19 + i * 2, 8, 17 + i * 2, 18, 6); // hazard stripes
+    g.limb(9, 13, 2, 13, 1.4, 'A', { line: true }); // barrel
+    g.rect(1, 12, 2, 3, 11);
+    g.ell(12, 13, 3.5, 3.5, 11); g.ell(12, 13, 2, 2, 'C'); g.px(11, 12, 13);
+    if (f) { g.line(0, 13, 0, 13, 9); g.px(0, 14, 8); }
+    g.rect(13, 18, 8, 2, 'B');
+  };
+  // 131 TRASHPANDA — raccoon with a bin-lid shield (faces left)
+  RS[7] = function (g, f) {
+    // ringed tail
+    for (var i = 0; i < 4; i++) g.ell(25 + i * 1.3, 19 - i * 2 - f * (i > 1 ? 1 : 0), 2.4, 2, i % 2 ? 'B' : 'A');
+    legs4(g, [21, 16], 24, 3, 'A', { dark: true });
+    g.oy = f;
+    g.ell(19, 21, 7, 5, 'A');
+    g.oy = 0;
+    g.rect(14, 25, 3, 5, 'A', { line: true }); g.rect(22, 25, 3, 5, 'A', { line: true });
+    g.oy = f;
+    g.tri(9, 11, 9, 7, 12, 10, 'A'); g.tri(14, 10, 16, 6, 17, 11, 'A');
+    g.ell(12, 14, 5, 4.5, 'A', { line: true });
+    g.rect(7, 13, 10, 2, 'B'); g.px(9, 13, 9); g.px(13, 13, 9); // bandit mask
+    g.tri(7, 15, 11, 15, 4, 17, 'A', { light: true }); g.px(4, 17, 11);
+    g.oy = 0;
+    // bin lid
+    g.ell(8, 22, 4, 6, 'A', { light: true, line: 'all' }); g.ell(8, 22, 2, 3.5, 'A', { line: 'all' });
+    g.rect(7, 21, 2, 2, 'A', { dark: true });
+    g.px(6, 26 + f, 9); g.px(10, 18, 8);
+  };
+  // 132 CORPSEBLOOM — fanged corpse flower (front)
+  RS[8] = function (g, f) {
+    g.poly([[16, 29], [5, 25], [9, 29]], 'B', { dark: true }); g.poly([[16, 29], [27, 25], [23, 29]], 'B', { dark: true });
+    var cx = 16, cy = 16;
+    for (var i = 0; i < 5; i++) {
+      var a = -Math.PI / 2 + i * Math.PI * 2 / 5 + (f ? 0.06 : 0);
+      g.ell(cx + Math.cos(a) * 8, cy + Math.sin(a) * 7.5, 5, 4.5, 'A');
+      g.px(cx + Math.cos(a) * 9, cy + Math.sin(a) * 8.5, 10); g.px(cx + Math.cos(a) * 7 + 1, cy + Math.sin(a) * 6.5, 10);
+    }
+    g.ell(cx, cy, 6, 5.5, 'B');
+    g.ell(cx, cy, 4, 3.5 + f * 0.5, 11);
+    for (i = 0; i < 8; i++) { var b = i * Math.PI / 4; g.px(Math.round(cx + Math.cos(b) * 3.4 - 0.5), Math.round(cy + Math.sin(b) * 3 - 0.5), 10); }
+    g.px(cx - 0.5, cy - 0.5, 9);
+    // flies
+    [[3, 4], [28, 7], [26, 2]].forEach(function (p, j) { g.px(p[0] + ((j + f) % 2), p[1] + ((j + f) % 2 ? 0 : 1), 11); });
+  };
+  // 133 WORMSOUP — can of worms
+  RS[9] = function (g, f) {
+    var w = [[11, 15, 8, 6], [16, 15, 17, 4], [20, 15, 24, 8]];
+    w.forEach(function (q, j) {
+      var sway = (j + f) % 2 ? 1 : -1;
+      g.limb(q[0], q[1] + 2, q[0] + sway, (q[1] + q[3]) / 2, 1.4, 'B');
+      g.limb(q[0] + sway, (q[1] + q[3]) / 2, q[2], q[3], 1.4, 'B');
+      g.px(q[2] - 1, q[3] - 1, 11); g.px(q[2] + 1, q[3] - 1, 11);
+      if (j === 1) g.px(q[2], q[3] + 1, 12);
+    });
+    g.ell(16, 16, 7, 2, 11); // open top
+    g.rect(9, 16, 14, 13, 'A');
+    g.rect(9, 20, 14, 5, 'C', { flat: true }); g.px(12, 22, 11); g.px(15, 22, 11); g.px(19, 21, 11); g.px(19, 23, 11);
+    g.ell(16, 16, 7, 1.5, 'A', { light: true, line: 'all' }); g.ell(16, 16, 5, 0.8, 11);
+    g.poly([[22, 15], [28, 9], [29, 11], [23, 16]], 'A', { light: true }); // lid hinged open
+    g.px(10, 26, 2); g.px(11, 27, 2); // dent
+  };
+  // 134 CENTIPUKE
+  RS[10] = function (g, f) {
+    var n = 9, pts = [];
+    for (var i = 0; i < n; i++) pts.push([27 - i * 2.4, 25 - Math.sin(i * 0.8 + f * 0.5) * 2 - (i > n - 3 ? (i - n + 3) * 3 : 0)]);
+    pts.forEach(function (p, j) { if (j < n - 1) { g.line(p[0], p[1], p[0] - 1, 29, 2); g.line(p[0] + 1, p[1], p[0] + 2, 29, 2); } });
+    pts.forEach(function (p, j) { g.ell(p[0], p[1], 2.4, 2.4, j % 2 ? 'B' : 'A'); });
+    pts.forEach(function (p, j) { if (j % 3 === 1 && j < n - 2) g.px(p[0], 29 - (j + f) % 2, 9); });
+    var h = pts[n - 1];
+    g.ell(h[0] - 1, h[1], 3.4, 3, 'A', { line: true });
+    g.px(h[0] - 3, h[1] - 1, 12); g.px(h[0] - 1, h[1] - 1, 12);
+    g.line(h[0] - 4, h[1] + 2, h[0] - 6, h[1] + 3, 10); g.line(h[0] - 2, h[1] + 3, h[0] - 3, h[1] + 5, 10);
+    g.line(h[0], h[1] - 3, h[0] + 1, h[1] - 7, 2); g.line(h[0] - 2, h[1] - 3, h[0] - 4, h[1] - 7, 2);
+    g.px(h[0] - 4, h[1] + 4 + f, 9);
+  };
+  // 135 PLAGUEDOC (faces left)
+  RS[11] = function (g, f) {
+    // coat
+    g.poly([[12, 12], [21, 12], [25, 30], [8, 30]], 'A');
+    g.line(16, 14, 16, 29, 2);
+    // cane syringe (right hand)
+    g.line(25, 13, 25, 29, 10); g.rect(24, 15, 3, 5, 'C', { line: 'all' }); g.px(25, 12, 6);
+    g.limb(20, 14, 24, 18, 1.3, 'A', { line: true });
+    g.oy = f;
+    // lantern (left hand)
+    g.limb(12, 14, 7, 18, 1.3, 'A', { line: true });
+    g.line(6, 18, 6, 20, 6); g.rect(4, 20, 4, 5, 'C'); g.px(5, 21, 13); g.rect(4, 20, 4, 1, 6);
+    // head: hat + beak mask
+    g.ell(16, 9, 4, 4, 10, { line: true });
+    g.poly([[13, 9], [3, 13], [4, 14], [14, 12]], 10, { line: true });
+    g.ell(14, 8, 1.6, 1.6, 'C'); g.ell(18, 8, 1.4, 1.4, 'C');
+    g.rect(9, 4, 15, 2, 'B'); g.rect(12, 0, 9, 5, 'B', { line: true }); g.rect(12, 3, 9, 1, 'A', { light: true });
+    g.oy = 0;
+    if (f) g.px(3, 18, 8);
+  };
+  // 136 BILEBELLY — floating pufferfish
+  RS[12] = function (g, f) {
+    g.oy = f;
+    var cx = 15, cy = 15, r = 8 + f * 0.6;
+    g.poly([[cx + r - 1, cy], [29, cy - 4], [29, cy + 4]], 'A', { dark: true });
+    for (var i = 0; i < 14; i++) { var a = i * Math.PI / 7; g.tri(cx + Math.cos(a - 0.15) * r, cy + Math.sin(a - 0.15) * r, cx + Math.cos(a + 0.15) * r, cy + Math.sin(a + 0.15) * r, cx + Math.cos(a) * (r + 3), cy + Math.sin(a) * (r + 3), 'B'); }
+    g.ell(cx, cy, r, r, 'A');
+    g.ell(cx, cy + 4, r * 0.7, r * 0.35, 'A', { light: true });
+    g.ell(cx - 3, cy - 2, 2.2, 2.2, 10, { flat: true }); g.ell(cx - 3, cy - 2, 1.2, 1.2, 'C'); g.px(cx - 4, cy - 3, 11);
+    g.ell(cx - 7, cy + 2, 1.6, 1.6, 11); g.px(cx - 7, cy + 2, 12);
+    g.tri(cx + 1, cy + 1, cx + 6, cy + 3, cx + 2, cy + 5, 'A', { line: true }); // fin
+    g.oy = 0;
+    if (f) g.px(4, 24, 9);
+  };
+  // 137 HIVEHEAD
+  RS[13] = function (g, f) {
+    g.rect(11, 27, 3, 3, 'A', { dark: true }); g.rect(18, 27, 3, 3, 'A', { dark: true });
+    var rows = [[16, 7, 4], [16, 11, 6.5], [16, 16, 8], [16, 21, 8.5], [16, 25, 7]];
+    rows.forEach(function (r) { g.ell(r[0], r[1], r[2], 2.6, 'A'); });
+    rows.forEach(function (r) { g.line(r[0] - r[2] + 2, r[1] + 2, r[0] + r[2] - 2, r[1] + 2, 2); });
+    g.line(16, 3, 16, 5, 2);
+    g.px(12, 15, 9); g.px(13, 15, 9); g.px(19, 15, 9); g.px(20, 15, 9); g.line(11, 14, 13, 14, 11); g.line(19, 14, 21, 14, 11);
+    g.ell(16, 20, 2.5, 2, 11);
+    g.rect(21, 18, 1, 3 + f * 2, 'A', { light: true }); g.rect(10, 22, 1, 2 + (1 - f) * 2, 'A', { light: true });
+    // bees
+    for (var i = 0; i < 4; i++) { var a = i * Math.PI / 2 + f * 0.8, bx = 16 + Math.cos(a) * 13, by = 15 + Math.sin(a) * 11; g.px(bx, by, 9); g.px(bx + 1, by, 11); g.px(bx, by - 1, 10); }
+  };
+  // 138 ERR404 — dead pixel
+  RS[14] = function (g, f) {
+    g.oy = f;
+    g.rect(9, 11, 14, 14, 'A');
+    g.rect(11, 15, 2, 2, 10); g.rect(19, 15, 2, 2, 10); g.px(11, 16, 11); g.px(19, 16, 11);
+    g.line(14, 19, 17, 19, 10); g.px(13, 20, 10); g.px(18, 20, 10); // frown
+    var D = { '4': ['1.1', '111', '..1'], '0': ['111', '1.1', '111'] };
+    ['4', '0', '4'].forEach(function (d, j) { D[d].forEach(function (row, y) { for (var x = 0; x < 3; x++) if (row[x] === '1') g.px(11 + j * 4 + x, 21 + y, 12); }); });
+    g.px(16, 10, 8);
+    g.oy = 0;
+    g.rect(11, 25, 2, 4, 'A', { dark: true }); g.rect(19, 25, 2, 4, 'A', { dark: true });
+    // stray dead pixels
+    g.px(5, 8 + f, 3); g.px(26, 14 - f, 3); g.px(24, 6, 2);
+  };
+  // 139 POPUPSY — biting pop-up window
+  RS[15] = function (g, f) {
+    g.rect(11, 26, 2, 4, 'A', { dark: true }); g.rect(19, 26, 2, 4, 'A', { dark: true });
+    g.oy = f;
+    g.rect(5, 8, 22, 18, 'A');
+    g.rect(5, 8, 22, 4, 'B');
+    g.rect(7, 9, 9, 1, 7);
+    // X button = mouth
+    g.rect(21, 7 - f, 5, 5 + f * 2, 12); g.line(22, 8 - f, 24, 10 + f, 10); g.line(24, 8 - f, 22, 10 + f, 10);
+    g.px(21, 12 + f, 10); g.px(25, 12 + f, 10);
+    // the "ad": googly eyes and fake text
+    g.ell(11, 17, 2.6, 2.6, 10, { flat: true }); g.ell(19, 17, 2.6, 2.6, 10, { flat: true });
+    g.px(11, 17 + f, 11); g.px(19, 18 - f, 11);
+    g.line(8, 22, 23, 22, 2); g.line(8, 24, 17, 24, 2);
+    g.rect(19, 23, 5, 2, 9);
+    g.oy = 0;
+  };
+  // 140 TVHEAD
+  RS[16] = function (g, f) {
+    g.rect(13, 22, 2, 8, 'A', { dark: true }); g.rect(17, 22, 2, 8, 'A', { dark: true });
+    g.rect(12, 28, 3, 2, 11); g.rect(17, 28, 3, 2, 11);
+    g.oy = f;
+    g.rect(11, 13, 10, 10, 'A');
+    g.tri(14, 13, 18, 13, 16, 16, 10); g.line(16, 15, 16, 20, 12); // collar + tie
+    g.limb(11, 14, 8, 22, 1.2, 'A', { line: true }); g.limb(21, 14, 23, 21, 1.2, 'A', { line: true });
+    g.px(8, 23, 10); g.px(23, 22, 10);
+    // CRT head
+    g.rect(8, 3, 16, 11, 'B');
+    g.rect(10, 5, 10, 7, 11);
+    g.ell(15, 8.5, 2.6, 2, 'C'); g.px(14, 8, 11); g.px(15, 8, 11); g.px(13, 7, 13);
+    if (f) g.line(10, 6 + 3, 19, 6 + 3, 8); // scan line
+    g.px(22, 6, 9); g.px(22, 9, 6);
+    g.line(13, 3, 10, 0, 2); g.line(18, 3, 21, 0, 2);
+    g.oy = 0;
+  };
+  // 141 CHRONOWL — clock-eyed owl (front)
+  RS[17] = function (g, f) {
+    g.rect(6, 28, 20, 2, 'B', { dark: true }); // perch
+    g.oy = f;
+    g.poly([[5, 14], [9, 11], [10, 26], [6, 24]], 'A', { dark: true }); g.poly([[27, 14], [23, 11], [22, 26], [26, 24]], 'A', { dark: true });
+    g.ell(16, 18, 8, 10, 'A');
+    g.tri(8, 9, 9, 3, 12, 8, 'A'); g.tri(24, 9, 23, 3, 20, 8, 'A'); // ear tufts
+    for (var y = 21; y < 27; y += 2) for (var x = 13; x < 20; x += 3) g.px(x + (y % 4 ? 1 : 0), y, 4);
+    [[12, 12], [20, 12]].forEach(function (e, j) {
+      g.ell(e[0], e[1], 3.5, 3.5, 'B'); g.ell(e[0], e[1], 2.5, 2.5, 10, { flat: true });
+      var a = (f ? 1 : 0) + j * 2;
+      g.line(e[0], e[1], e[0], e[1] - 2, 11); g.line(e[0], e[1], e[0] + [2, 0, -2, 0][a % 4], e[1] + [0, 2, 0, -2][a % 4], 11);
+      g.px(e[0] - 0.5, e[1] - 0.5, 12);
+    });
+    g.tri(15, 15, 17, 15, 16, 18, 'B');
+    g.oy = 0;
+    g.px(13, 29, 6); g.px(18, 29, 6);
+  };
+  // 142 MIRRORMIMIC
+  RS[18] = function (g, f) {
+    g.line(10, 25, 8, 30, 2); g.line(22, 25, 24, 30, 2); // clawed stand
+    g.px(7, 29, 10); g.px(25, 29, 10);
+    g.ell(16, 15, 10, 12, 'A');
+    g.tri(12, 4, 16, 0, 20, 4, 'A', { line: true }); g.px(16, 2, 9);
+    g.ell(16, 15, 7.5, 9.5, 'B');
+    g.ell(13, 10, 2, 3, 'B', { light: true });
+    // reflection monster
+    g.ell(17, 17, 4.5, 6, 8, { flat: true });
+    g.px(15, 14, 13); g.px(18, 14, 13); g.line(15, 18, 18, 18, 13);
+    // arm reaching out of the glass
+    g.limb(14, 19, 3 - f, 22 - f, 1.4, 8, { flat: true }); g.limb(14, 19, 3 - f, 22 - f, 0.5, 9, { flat: true });
+    g.px(1 - f, 21 - f, 9); g.px(2 - f, 24 - f, 9); g.px(1 - f, 23 - f, 9);
+  };
+  // 143 ANTENNANT (side, faces left)
+  RS[19] = function (g, f) {
+    var by = 22;
+    for (var i = 0; i < 3; i++) { var lx = 13 + i * 3; g.line(lx, by, lx - 3 + i, by + 3, 2); g.line(lx - 3 + i, by + 3, lx - 4 + i * 2, 29, 2); }
+    g.oy = f;
+    g.ell(24, by - 1, 5, 4, 'A');
+    g.px(23, by - 3, 4);
+    g.ell(16, by, 3, 2.5, 'A');
+    g.ell(9, by - 2, 4, 3.5, 'A', { line: true });
+    g.px(8, by - 3, 9); g.px(7, by - 3, 8);
+    g.line(6, by + 1, 3, by + 2, 10); g.line(7, by + 2, 5, by + 4, 10); // mandibles
+    // radio-mast antennae
+    g.line(10, by - 5, 12, by - 13, 2); g.line(8, by - 5, 6, by - 12, 2);
+    g.line(11, by - 9, 13, by - 9, 2); g.line(6, by - 9, 8, by - 9, 2);
+    g.px(12, by - 14, f ? 9 : 8); g.px(6, by - 13, f ? 8 : 9);
+    if (f) { g.line(14, by - 16, 15, by - 15, 9); g.line(3, by - 15, 4, by - 16, 9); }
+    g.oy = 0;
+  };
+  // 144 STARVORE — black hole with teeth
+  RS[20] = function (g, f) {
+    g.oy = f;
+    var cx = 16, cy = 15;
+    g.ell(cx, cy + 1, 15, 4, 'B', { dark: true }); // back half of the ring
+    g.ell(cx, cy, 9, 9, 'A');
+    g.ell(cx, cy, 9, 9, 'C', { line: 'all' });
+    g.ell(cx, cy, 8, 8, 'A');
+    g.ell(cx, cy + 1, 4.5, 4.5, 11);
+    for (var i = 0; i < 12; i++) { var a = i * Math.PI / 6; g.px(Math.round(cx + Math.cos(a) * 5 - 0.5), Math.round(cy + 1 + Math.sin(a) * 5 - 0.5), 10); }
+    g.px(cx - 4, cy - 5, 9); g.px(cx + 3, cy - 5, 9); g.px(cx - 4, cy - 6, 13); g.px(cx + 3, cy - 6, 13);
+    // front half of the ring
+    for (var x = 1; x < 31; x++) { var yy = cy + 1 + Math.round(Math.sqrt(Math.max(0, 1 - Math.pow((x + 0.5 - cx) / 15, 2))) * 4); g.px(x, yy, ((x + f * 3) % 6 < 3) ? 7 : 6); g.px(x, yy - 1, 6); }
+    g.oy = 0;
+  };
+  // 145 NULLKING — mythic
+  var R_NULLKING = function (g, f) {
+    g.oy = f;
+    // glyph halo
+    for (var i = 0; i < 12; i++) { var a = i * Math.PI / 6 + f * 0.26; g.px(Math.round(16 + Math.cos(a) * 9 - 0.5), Math.round(8 + Math.sin(a) * 7 - 0.5), i % 2 ? 9 : 8); }
+    // cape of static
+    g.poly([[10, 12], [22, 12], [29, 29], [3, 29]], 'A');
+    for (var y = 14; y < 29; y++) for (var x = 4; x < 29; x++) { var h = ((x * 73 + y * 151 + f * 37) * 2654435761) >>> 28; if (h < 2 && art._gridGet(g, x, y) >= 2 && art._gridGet(g, x, y) <= 4) g.px(x, y, h ? 5 : 6); }
+    g.line(16, 14, 16, 28, 2);
+    // shoulders + arms
+    g.ell(16, 13, 7, 3, 'A', { light: true });
+    g.limb(10, 14, 6, 20, 1.5, 'A', { line: true });
+    g.line(5, 8, 5, 26, 10); // cursor sceptre
+    g.poly([[4, 2], [4, 9], [6, 7.5], [8, 10], [9, 9.5], [7.5, 7], [10, 7]], 10, { line: 'all' });
+    // head: barcode face
+    g.rect(12, 4, 8, 9, 10);
+    for (x = 12; x < 20; x++) if ([1, 0, 1, 1, 0, 1, 0, 1][x - 12]) g.line(x, 5, x, 11, 11);
+    g.px(14, 8, 9); g.px(17, 8, 9);
+    // crown
+    g.rect(11, 2, 10, 2, 'C', { flat: true });
+    g.tri(11, 2, 12, -2, 13, 2, 'C'); g.tri(15, 2, 16, -3, 17, 2, 'C'); g.tri(19, 2, 20, -2, 21, 2, 'C');
+    g.px(16, 2, 12);
+    g.oy = 0;
+  };
+
+  // ======================= MEGAS =======================
+  var R_MEGA = {
+    146: function (g, f) { // MEGA IRONMAW: base IRONMAW rebuilt in war armour
+      R[0](g, 2, f);
+      g.oy = f;
+      var hx = 10, hy = 12;
+      g.rect(hx - 4, hy - 3, 6, 2, 9); g.px(hx - 4, hy - 3, 13); // molten visor
+      for (var x = hx - 10; x < hx; x++) { g.px(x, hy + 4, (x % 2) ? 10 : 11); g.px(x, hy + 5, (x + f) % 2 ? 6 : 5); } // chainsaw jaw
+      spikes(g, hx + 3, hx + 9, hy + 2, 3, 3, 10); // spiked collar
+      g.rect(24, 4, 3, 9, 'B', { line: true }); g.rect(28, 6, 2, 7, 'B', { line: true }); // exhaust stacks
+      g.px(25, 3 - f, 9); g.px(25, 2, 12); g.px(28, 5 - (1 - f), 9); g.px(29, 4, 12);
+      g.rect(15, 15, 10, 2, 'B'); for (x = 15; x < 25; x += 3) g.px(x, 15, 13);
+      g.oy = 0;
+    },
+    147: function (g, f) { // MEGA FRANKENKONG: tesla coils + serum veins
+      R[17](g, 2, f);
+      g.oy = f;
+      [[5, 9], [26, 9]].forEach(function (c) { g.rect(c[0] - 1, c[1], 3, 5, 10, { line: 'all' }); g.px(c[0], c[1] + 2, 11); g.ell(c[0] + 0.5, c[1] - 1, 1.6, 1.6, 'C'); });
+      for (var x = 6; x < 26; x++) g.px(x, 4 + ((x + f) % 4 < 2 ? 0 : 1) + (x % 3 === 0 ? 1 : 0), x % 2 ? 9 : 8); // arc between coils
+      g.line(10, 15, 13, 21, 9); g.line(22, 15, 19, 21, 9); g.line(7, 18, 5, 24, 8);
+      g.ell(5, 28, 3, 2, 10, { line: true });
+      g.oy = 0;
+    },
+    148: function (g, f) { // MEGA CATASTROFE — Kuro: regal sitting tuxedo cat with the nub tail
+      // body: sitting haunch (black)
+      g.ell(19, 22, 8, 7.5, 'A');
+      g.ell(26, 26, 1.8, 1.8, 'A', { line: true }); // the nub tail
+      g.ell(23, 28.5, 3, 1.4, 'B', { flat: true, line: true }); // back paw (white)
+      // white tuxedo bib
+      g.poly([[10, 15], [17, 15], [17.5, 24], [13.5, 28], [9.5, 24]], 'B', { flat: true });
+      // front legs + white paws
+      g.rect(10, 22, 3, 7, 'B', { flat: true, line: true }); g.rect(14, 22, 3, 7, 'B', { flat: true, line: true });
+      g.rect(9, 28, 4, 2, 'B', { flat: true }); g.rect(14, 28, 4, 2, 'B', { flat: true });
+      g.line(12, 29, 12, 29, 5); g.line(16, 29, 16, 29, 5);
+      g.oy = f;
+      // head
+      g.tri(6.5, 11, 8, 2, 12.5, 7, 'A'); g.tri(13.5, 7, 18, 2, 19.5, 11, 'A'); // ears
+      g.px(9, 6, 12); g.px(8, 7, 12); g.px(16, 6, 12); g.px(17, 7, 12); // inner ears
+      g.ell(13, 11, 6.5, 5.5, 'A', { line: true });
+      g.ell(13, 14.5, 3.6, 2.2, 'B', { flat: true }); // white muzzle
+      g.tri(12, 8, 14, 8, 13, 13, 'B', { flat: true }); // white blaze
+      // glowing eyes with slit pupils
+      g.rect(9, 10, 3, 2, 9); g.px(10, 10, 11); g.px(10, 11, 11); g.px(9, 11, 8);
+      g.rect(15, 10, 3, 2, 9); g.px(16, 10, 11); g.px(16, 11, 11); g.px(17, 11, 8);
+      g.px(13, 14, 12); g.px(12, 15, 11); g.px(14, 15, 11);
+      g.line(4, 13, 8, 14, 10); g.line(4, 16, 8, 15, 10); g.line(18, 14, 22, 13, 10); g.line(18, 15, 22, 16, 10);
+      // floating crown
+      g.rect(9, 1, 8, 1, 13); g.px(9, 0, 13); g.px(13, 0, 13); g.px(16, 0, 13); g.px(12, 0, 9);
+      g.oy = 0;
+      // glitch slices (cyan / magenta jump-cuts at the edges)
+      g.rect(26, 18 + f * 3, 4, 1, 9); g.rect(1, 21 - f * 2, 3, 1, 12); g.rect(20, 3 + f, 3, 1, 12); g.px(3, 8 + f, 9);
+    }
+  };
+  // 149 MEGA SCRAPWIRE: the SCRAP pixel map with edits (third eye, longer drips, extra sparks)
+  var MEGA_SCRAP_EDITS = [[15, 7, 'v'], [16, 7, 'v'], [15, 8, 'z'], [16, 8, 'z'], [21, 19, 'B'], [21, 20, 'B'], [21, 21, 'E'], [20, 22, 'B'],
+    [2, 4, 'f'], [28, 4, 'f'], [1, 7, 'f'], [30, 7, 'f'], [8, 0, 'a'], [8, 1, 'a'], [25, 0, 'b'], [25, 1, 'c'], [11, 6, 'C'], [20, 6, 'C']];
+
+  // ==========================================================================================
+  // SPECIES TABLE — keyed by id (0-149). Everything that draws reads from here; no id arithmetic.
+  var SP = art.SPECIES_ART = [];
+  (function () {
+    var id, t, l, s;
+    for (t = 0; t < 3; t++) for (l = 0; l < 11; l++) for (s = 0; s < 3; s++) {
+      id = t * 33 + l * 3 + s;
+      var L = LINES[t * 11 + l];
+      SP[id] = { id: id, name: L[0][s], tribe: t, line: l, stage: s, stages: 3, plan: L[1], cls: L[2], pal: L[3], alt: L[4],
+        draw: (function (li, st) { return function (g, f) { R[li](g, st, f); }; })(t * 11 + l, s) };
+    }
+    SP[99] = { id: 99, name: 'SCRAPWIRE', tribe: -1, line: -1, stage: 0, stages: 1, plan: 'floating', cls: 'magic', pix: true };
+    var N2 = [
+      [['SCUTTLEBOLT', 'CRABSCRAPPER'], 0, 'crab', 'power', { A: '#a8b0b8', B: '#d0662a', C: '#ff3344' }, { A: '#e0b020', B: '#2a2a34', C: '#ff3344' }],
+      [['RUSTLUG', 'SHELLTANK'], 0, 'snail', 'tech', { A: '#3a6aa8', B: '#8a9a70', C: '#ffe04a' }, { A: '#c02a2a', B: '#d8d0b8', C: '#7dffa0' }],
+      [['HEXSTING', 'CURSEPION'], 0, 'scorpion', 'magic', { A: '#c8783a', B: '#2e3038', C: '#ff3fb4' }, { A: '#b8c0cc', B: '#2a3a2a', C: '#5aff6a' }],
+      [['ROOMBUG', 'ROOMBEAST'], 0, 'disc', 'tech', { A: '#d8d4c8', B: '#4a4a52', C: '#ff2a2a' }, { A: '#2a2a30', B: '#d0a030', C: '#ff2a2a' }],
+      [['SNOTLING', 'BOOGRE'], 1, 'blob', 'power', { A: '#8ac840', B: '#f0909a', C: '#ffe04a' }, { A: '#7a9ab0', B: '#f0a050', C: '#ffffff' }],
+      [['MANTOID', 'SCYTHEMANTIS'], 1, 'mantis', 'tech', { A: '#8aa860', B: '#e0d8b8', C: '#ff2a2a' }, { A: '#2a2830', B: '#b08ad8', C: '#ff2a2a' }],
+      [['GULPOD', 'HYDRATRAP'], 1, 'plant', 'magic', { A: '#4a9a3a', B: '#c02a3a', C: '#ffe04a' }, { A: '#6a3a8a', B: '#e0c040', C: '#7dffa0' }],
+      [['GILLBERT', 'AXOLOTLORD'], 1, 'axolotl', 'tech', { A: '#f090b0', B: '#8a3aa8', C: '#ffffff' }, { A: '#f0ece0', B: '#d02a3a', C: '#ff4a57' }],
+      [['CURSORLING', 'CLICKREEP'], 2, 'hand', 'tech', { A: '#f0f0f0', B: '#3a3a48', C: '#3ff0ff' }, { A: '#5a5a66', B: '#ff3fb4', C: '#ff3fb4' }],
+      [['MASKLET', 'NOHFACE'], 2, 'mask', 'magic', { A: '#e8e2d0', B: '#1a1428', C: '#ff3fb4' }, { A: '#e0b440', B: '#3a0a10', C: '#ff2a3a' }],
+      [['INKLING', 'KRAKENCODE'], 2, 'octopus', 'power', { A: '#5a2a8a', B: '#3ff0ff', C: '#ffffff' }, { A: '#2c2a34', B: '#5aff8a', C: '#ffffff' }],
+      [['HOPBIT', 'HARECORE'], 2, 'rabbit', 'tech', { A: '#ff6a1a', B: '#4a4a54', C: '#3ff0ff' }, { A: '#e8e8f0', B: '#c02a8a', C: '#ff3fb4' }]
+    ];
+    N2.forEach(function (d, k) {
+      for (var st = 0; st < 2; st++) {
+        id = 100 + k * 2 + st;
+        SP[id] = { id: id, name: d[0][st], tribe: d[1], line: 11 + (k % 4), stage: st, stages: 2, plan: d[2], cls: d[3], pal: d[4], alt: d[5],
+          draw: (function (kk, ss) { return function (g, f) { R2[kk](g, ss, f); }; })(k, st) };
+      }
+    });
+    var NS = [
+      ['TOASTRON', 0, 'object', 'magic', { A: '#b8c0c8', B: '#8a4a20', C: '#ff8a20' }, { A: '#d03a3a', B: '#e0c890', C: '#ffd23f' }],
+      ['COINGOBBLER', 0, 'quadruped', 'power', { A: '#d88a78', B: '#b05a2a', C: '#ffd23f' }, { A: '#b8c0c8', B: '#5a6a70', C: '#7dffa0' }],
+      ['SKULLDOZER', 0, 'vehicle', 'power', { A: '#e0b020', B: '#2a2a30', C: '#ff2a2a' }, { A: '#6e7e40', B: '#3a3a2a', C: '#ffd23f' }],
+      ['TICKTOCK', 0, 'object', 'magic', { A: '#8a5a30', B: '#d0a040', C: '#7dffa0' }, { A: '#3a3640', B: '#b8c0cc', C: '#ff4a57' }],
+      ['ANCHORHEAD', 0, 'biped', 'power', { A: '#c8963a', B: '#3a8a90', C: '#7dffa0' }, { A: '#a0502a', B: '#5a2a2a', C: '#ff3a3a' }],
+      ['BOINGBOT', 0, 'spring', 'magic', { A: '#a0aab4', B: '#d03030', C: '#ffd23f' }, { A: '#d8b040', B: '#3a5ab0', C: '#3ff0ff' }],
+      ['SENTRYX', 0, 'turret', 'tech', { A: '#5a6470', B: '#e0b020', C: '#ff2a2a' }, { A: '#e0e4e8', B: '#3a8aa0', C: '#3ff0ff' }],
+      ['TRASHPANDA', 1, 'quadruped', 'power', { A: '#8a8a94', B: '#1e1c24', C: '#8aff4a' }, { A: '#8a6040', B: '#2a1a10', C: '#ff8a20' }],
+      ['CORPSEBLOOM', 1, 'plant', 'magic', { A: '#b02030', B: '#a8b040', C: '#ffe04a' }, { A: '#3a2a40', B: '#7a4aa8', C: '#ff3fb4' }],
+      ['WORMSOUP', 1, 'object', 'magic', { A: '#a8b0b8', B: '#f08aa0', C: '#5aa040' }, { A: '#d8b040', B: '#6a9ae0', C: '#c02a3a' }],
+      ['CENTIPUKE', 1, 'centipede', 'power', { A: '#c8b040', B: '#4a3020', C: '#9aff4a' }, { A: '#7a4aa8', B: '#1a3040', C: '#3ff0ff' }],
+      ['PLAGUEDOC', 1, 'biped', 'tech', { A: '#2a2832', B: '#5a3a2a', C: '#7dff5a' }, { A: '#7a1a20', B: '#c8a040', C: '#ffd23f' }],
+      ['BILEBELLY', 1, 'fish', 'power', { A: '#b0c840', B: '#6a4a20', C: '#ff8a20' }, { A: '#f0a0b8', B: '#7a3a9a', C: '#3ff0ff' }],
+      ['HIVEHEAD', 1, 'hive', 'magic', { A: '#d8a030', B: '#5a3a10', C: '#ffe04a' }, { A: '#8a8a90', B: '#3a3a40', C: '#8aff4a' }],
+      ['ERR404', 2, 'pixel', 'power', { A: '#2a2a32', B: '#ffffff', C: '#ff2a2a' }, { A: '#2a40c0', B: '#ffffff', C: '#ffffff' }],
+      ['POPUPSY', 2, 'window', 'magic', { A: '#c8c8d0', B: '#2a50c0', C: '#ffd23f' }, { A: '#c8e0c8', B: '#2a8a40', C: '#ff3fb4' }],
+      ['TVHEAD', 2, 'biped', 'tech', { A: '#2a2832', B: '#8a8a94', C: '#3ff0ff' }, { A: '#e8e6e0', B: '#5a5a64', C: '#ff3a3a' }],
+      ['CHRONOWL', 2, 'avian', 'magic', { A: '#2a3a7a', B: '#c8a040', C: '#ffffff' }, { A: '#d8d0b8', B: '#8a2a2a', C: '#ff3a3a' }],
+      ['MIRRORMIMIC', 2, 'mirror', 'magic', { A: '#d8b040', B: '#3ac8d8', C: '#ff3fb4' }, { A: '#b8c0cc', B: '#2a6a4a', C: '#5aff6a' }],
+      ['ANTENNANT', 2, 'insect', 'power', { A: '#4a2a6a', B: '#3ff0ff', C: '#3ff0ff' }, { A: '#a02a2a', B: '#ffd23f', C: '#ffd23f' }],
+      ['STARVORE', 2, 'void', 'power', { A: '#2a2036', B: '#ff6a3a', C: '#ff3fb4' }, { A: '#2a2036', B: '#3ff0ff', C: '#ffffff' }]
+    ];
+    NS.forEach(function (d, k) {
+      id = 124 + k;
+      SP[id] = { id: id, name: d[0], tribe: d[1], line: null, stage: 0, stages: 1, plan: d[2], cls: d[3], pal: d[4], alt: d[5],
+        draw: (function (kk) { return function (g, f) { RS[kk](g, f); }; })(k) };
+    });
+    SP[145] = { id: 145, name: 'NULLKING', tribe: 2, line: null, stage: 0, stages: 1, plan: 'floating', cls: 'power', mythic: true,
+      pal: { A: '#221c30', B: '#6a6a8a', C: '#ffd23f' }, alt: { A: '#e0dcd0', B: '#8a8aa0', C: '#ff2a3a' }, draw: R_NULLKING, aura: ['#ff3fb4', '#3ff0ff'] };
+    var MEGA = [
+      [146, 'MEGA IRONMAW', 2, { A: '#3a3e48', B: '#ff5a1a', C: '#fff0a0' }, { A: '#d8a820', B: '#2a2a34', C: '#ff3344' }, ['#ff5a1a', '#ffd23f']],
+      [147, 'MEGA FRANKENKONG', 53, { A: '#5e4a72', B: '#e8a898', C: '#7dff3a' }, { A: '#e0dcd0', B: '#e05a5a', C: '#3ff0ff' }, ['#7dff3a', '#3ff0ff']],
+      [148, 'MEGA CATASTROFE', 68, { A: '#1c1a22', B: '#f0eee4', C: '#3ff0ff', over: { 12: '#ff3fb4', 13: '#ffd23f' } },
+        { A: '#1c1a22', B: '#f0eee4', C: '#ffd23f', over: { 12: '#ff3a3a', 13: '#ffd23f' } }, ['#3ff0ff', '#ff3fb4']],
+      [149, 'MEGA SCRAPWIRE', 99, null, null, ['#7dffa0', '#ff3344']]
+    ];
+    MEGA.forEach(function (d) {
+      var b = SP[d[2]];
+      SP[d[0]] = { id: d[0], name: d[1], tribe: b.tribe, line: b.line, stage: b.stage + 1, stages: b.stages + 1, plan: b.plan, cls: b.cls,
+        mega: true, base: d[2], pal: d[3], alt: d[4], aura: d[5], draw: R_MEGA[d[0]], pix: d[0] === 149 };
+    });
+  })();
+  art.COUNT = SP.length;
+
+  art.lineInfo = function (id) {
+    var sp = SP[id | 0] || SP[0];
+    return { id: sp.id, tribe: sp.tribe, line: sp.line, stage: sp.stage, stages: sp.stages, name: sp.name, plan: sp.plan, cls: sp.cls,
+      mega: !!sp.mega, base: sp.base == null ? null : sp.base, mythic: !!sp.mythic };
+  };
+
   // ------------------------------------------------------------------------------------------
   // rendering + caching
   var cache = {};
   var TRIBE_OUT = ['#140c08', '#0e0912', '#04030a'];
 
   function paletteFor(id, variant) {
-    var tribe = Math.floor(id / 33), L = LINES[Math.floor(id / 3)];
-    var base = variant === 'special' ? L[4] : L[3];
+    var sp = SP[id], tribe = sp.tribe;
+    var base = variant === 'special' ? sp.alt : sp.pal;
     var A = ramp(base.A), B = ramp(base.B), C = base.C;
     if (variant === 'holo') {
       // pearl/iridescent base; the shimmer is added at draw time
       A = ['#3a3a6a', '#9aa4c8', '#eef2ff']; B = ['#6a3a8a', '#c890e8', '#fff0ff'];
     }
-    return [null, TRIBE_OUT[tribe], A[0], A[1], A[2], B[0], B[1], B[2], mix(C, '#000000', 0.25), C, '#ece6d4', '#100c14', '#c8182a', '#ffffff'];
+    var pal = [null, TRIBE_OUT[tribe] || '#050605', A[0], A[1], A[2], B[0], B[1], B[2], mix(C, '#000000', 0.25), C, '#ece6d4', '#100c14', '#c8182a', '#ffffff'];
+    if (base.over) for (var k in base.over) pal[k] = base.over[k];
+    return pal;
   }
 
   function renderGrid(id, frame) {
     var g = new Grid();
-    var fn = R[Math.floor(id / 3)];
-    try { fn.call(null, g, id % 3, frame); } catch (e) { if (window.console) console.warn('CB.art recipe error', id, e); }
+    try { SP[id].draw(g, frame); } catch (e) { if (window.console) console.warn('CB.art recipe error', id, e); }
     g.ox = 0; g.oy = 0;
     // auto outline: empty pixels touching any filled pixel (8-neighbour) become outline
     var p = g.p, out = new Uint8Array(p);
@@ -1522,9 +2395,11 @@
     if (cache[key]) return cache[key];
     var c = makeCanvas(S, S), x = c.getContext('2d');
     var img = x.createImageData(S, S), d = img.data, i, v, col;
-    if (id === 99) {
+    if (SP[id].pix) {
+      var edits = id === 149 ? MEGA_SCRAP_EDITS : null;
       for (var yy = 0; yy < S; yy++) for (var xx = 0; xx < S; xx++) {
         var ch = SCRAP[(yy + (frame ? 1 : 0)) % S] && SCRAP[yy - (frame ? 1 : 0)] ? SCRAP[yy - (frame ? 1 : 0)][xx] : '.';
+        if (edits) for (var ei = 0; ei < edits.length; ei++) if (edits[ei][0] === xx && edits[ei][1] === yy - (frame ? 1 : 0)) ch = edits[ei][2];
         if (!ch || ch === '.') continue;
         col = (variant === 'special' && SCRAP_ALT[ch]) || SCRAP_COL[ch];
         if (variant === 'holo' && /[ijkmFsDu]/.test(ch)) col = mix(col, '#c8c0ff', 0.45);
@@ -1593,7 +2468,8 @@
   art.drawMonster = function (ctx, speciesId, variant, o) {
     o = o || {};
     variant = variant === 'special' || variant === 'holo' ? variant : 'normal';
-    speciesId = Math.max(0, Math.min(99, speciesId | 0));
+    speciesId = Math.max(0, Math.min(SP.length - 1, speciesId | 0));
+    var spd = SP[speciesId];
     var scale = o.scale || 1, t = o.t != null ? o.t : (window.performance ? performance.now() : Date.now());
     var frame = o.frame != null ? (o.frame & 1) : (Math.floor(t / 500) & 1);
     var src = spriteCanvas(speciesId, variant, frame, !!o.hurt);
@@ -1602,6 +2478,11 @@
     crisp(ctx);
     if (o.fade != null) ctx.globalAlpha *= Math.max(0, Math.min(1, o.fade));
     var x = Math.round(o.x || 0), y = Math.round(o.y || 0), w = S * scale;
+    if (spd.aura && !o.hurt) { // megas + mythic: pulsing aura that spills outside the cell
+      var au = auraCanvas(speciesId, variant, frame, Math.floor(t / 180) % 4), AP = AURA_PAD * scale;
+      if (o.flip) { ctx.save(); ctx.translate(x + w + AP, y - AP); ctx.scale(-1, 1); ctx.drawImage(au, 0, 0, au.width, au.height, 0, 0, au.width * scale, au.height * scale); ctx.restore(); }
+      else ctx.drawImage(au, 0, 0, au.width, au.height, x - AP, y - AP, au.width * scale, au.height * scale);
+    }
     if (o.flip) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(src, 0, 0, S, S, 0, 0, w, w); }
     else ctx.drawImage(src, 0, 0, S, S, x, y, w, w);
     ctx.restore();
@@ -1627,9 +2508,41 @@
       ctx.fillRect(x, y - k * p, p, p); ctx.fillRect(x, y + k * p, p, p);
     }
   }
+  var AURA_PAD = 5, auraCache = {};
+  art.AURA_PAD = AURA_PAD;
+  function auraCanvas(id, variant, frame, phase) {
+    var key = id + '|' + variant + '|' + frame + '|' + phase;
+    if (auraCache[key]) return auraCache[key];
+    var src = spriteCanvas(id, variant, frame, false), W = S + AURA_PAD * 2;
+    var sd = src.getContext('2d').getImageData(0, 0, S, S).data;
+    var c = makeCanvas(W, W), x = c.getContext('2d'), img = x.createImageData(W, W), d = img.data;
+    var cols = SP[id].aura.map(hex2rgb), R0 = 1.3 + (phase % 2) * 0.7 + (phase === 2 ? 0.5 : 0);
+    for (var yy = 0; yy < W; yy++) for (var xx = 0; xx < W; xx++) {
+      var sx = xx - AURA_PAD, sy = yy - AURA_PAD;
+      if (sx >= 0 && sy >= 0 && sx < S && sy < S && sd[(sy * S + sx) * 4 + 3]) continue;
+      var best = 99;
+      for (var dy = -4; dy <= 4; dy++) for (var dx = -4; dx <= 4; dx++) {
+        var X = sx + dx, Y = sy + dy;
+        if (X < 0 || Y < 0 || X >= S || Y >= S || !sd[(Y * S + X) * 4 + 3]) continue;
+        var dd = Math.sqrt(dx * dx + dy * dy); if (dd < best) best = dd;
+      }
+      if (best > R0 + 1.4) continue;
+      var outer = best > R0, k = (yy * W + xx) * 4, col = outer ? cols[1] : cols[0];
+      if (outer && ((xx + yy + phase) % 2)) continue; // dithered outer glow
+      d[k] = col[0]; d[k + 1] = col[1]; d[k + 2] = col[2]; d[k + 3] = outer ? 90 : (best < 1.5 ? 200 : 130);
+    }
+    // a few rising sparks
+    for (var i = 0; i < 5; i++) {
+      var px0 = 3 + Math.floor(hash2(i, phase, id) * (W - 6)), py0 = W - 2 - Math.floor(((phase * 9 + i * 13) % W));
+      var kk = (py0 * W + px0) * 4; if (py0 >= 0) { d[kk] = cols[1][0]; d[kk + 1] = cols[1][1]; d[kk + 2] = cols[1][2]; d[kk + 3] = 255; }
+    }
+    x.putImageData(img, 0, 0);
+    auraCache[key] = c; return c;
+  }
+
   // returns the cached 32x32 canvas (for GUI thumbnails / dex). Not holo-shimmered.
-  art.getSprite = function (speciesId, variant, frame) { return spriteCanvas(speciesId | 0, variant || 'normal', frame & 1, false); };
-  art.clearCache = function () { cache = {}; };
+  art.getSprite = function (speciesId, variant, frame) { return spriteCanvas(Math.max(0, Math.min(SP.length - 1, speciesId | 0)), variant || 'normal', frame & 1, false); };
+  art.clearCache = function () { cache = {}; auraCache = {}; };
 
   // ==========================================================================================
   // EGGS  — 24x32 box. eggStyle = {tribe 0..2, pattern 0..7, hue 0..1}

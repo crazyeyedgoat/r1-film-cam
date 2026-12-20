@@ -1,5 +1,6 @@
 /* CODEBEASTZ — src/breed.js (owner: CODE)
- * Breeding: two monsters (Lv 10+) + scrap data → an egg.
+ * Breeding: two monsters (Lv 10+) + scrap data → an egg. The child is the BASE form of one parent's line
+ * (CB.data.SPECIES[sp].baseForm): singles breed true, megas give their line's first form. SCRAPWIRE/#145 refuse.
  *   CB.breed.canBreed(a, b, catalystId?) → {ok, why, cost}
  *   CB.breed.cost(a, b, catalystId?)     → scrap
  *   CB.breed.make(a, b, {catalyst, seed}) → Egg {uid, style:{tribe,pattern,hue,holo}, sp, variant, genes, steps, stepsTotal,
@@ -24,7 +25,8 @@
   breed.canBreed = function (a, b, catalyst) {
     if (!a || !b) return { ok: false, why: 'pick two beasts' };
     if (a === b || a.uid === b.uid) return { ok: false, why: 'it needs a partner' };
-    if (a.sp === 99 || b.sp === 99) return { ok: false, why: 'scrapwire refuses. it is one of a kind' };
+    var SA = D().SPECIES[a.sp], SB = D().SPECIES[b.sp];
+    if (SA.secret || SB.secret || SA.mythic || SB.mythic) return { ok: false, why: (SA.secret || SA.mythic ? SA : SB).name.toLowerCase() + ' refuses. it is one of a kind' };
     if (a.lvl < breed.MIN_LEVEL || b.lvl < breed.MIN_LEVEL) return { ok: false, why: 'both need lv ' + breed.MIN_LEVEL + '+' };
     if (a.hp <= 0 || b.hp <= 0) return { ok: false, why: 'one of them is offline' };
     var today = day(Date.now());
@@ -50,11 +52,11 @@
     var baseA = d.lineBase(a.sp), baseB = d.lineBase(b.sp);
     if (catalyst === 'mutagen') {
       var tribes = [d.SPECIES[a.sp].tribe, d.SPECIES[b.sp].tribe];
-      var pool = d.speciesByStage(0).filter(function (s) { return tribes.indexOf(s.tribe) >= 0; });
+      var pool = d.eggPool().filter(function (s) { return tribes.indexOf(s.tribe) >= 0; });
       pool.forEach(function (s) { add(s.id, 1 / pool.length); });
     } else {
       add(baseA, (1 - breed.MUTATION) / 2); add(baseB, (1 - breed.MUTATION) / 2);
-      var all = d.speciesByStage(0);
+      var all = d.eggPool();
       all.forEach(function (s) { add(s.id, breed.MUTATION / all.length); });
     }
     return Object.keys(out).map(function (k) { return { sp: +k, p: out[k] }; }).sort(function (x, y) { return y.p - x.p; });

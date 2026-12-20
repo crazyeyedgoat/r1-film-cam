@@ -46,36 +46,70 @@ test('module load: every src file loads standalone (no other modules present)', 
   });
 });
 
-test('data: 100 species, ids/tribes/lines/stages, names from CONCEPTS, stats by stage', function () {
-  eq(D.SPECIES.length, 100);
+test('data: 150 species with explicit tribe/line/stage/stages/evolve/mega; frozen 0-99; stats grow along lines', function () {
+  eq(D.SPECIES.length, 150); eq(D.DEX_SIZE, 150);
   var names = {};
   D.SPECIES.forEach(function (s, id) {
     eq(s.id, id, 'id');
-    assert(s.name && /^[A-Z_.]+$/.test(s.name), 'name ' + s.name);
+    assert(s.name && /^[A-Z0-9_. ]+$/.test(s.name), 'name ' + s.name);
     assert(!names[s.name], 'duplicate name ' + s.name); names[s.name] = 1;
+    ['tribe', 'line', 'lineId', 'stage', 'stages', 'baseForm', 'evolve', 'mega'].forEach(function (k) { assert(k in s, id + ' has ' + k); });
+    assert(s.tribe >= 0 && s.tribe <= 2 && s.stage >= 0 && s.stage < s.stages && s.stages >= 1 && s.stages <= 3, 'ranges ' + id);
     assert(['magic', 'tech', 'power'].indexOf(s.cls) >= 0, 'cls');
     assert(s.rarity >= 1 && s.rarity <= 5, 'rarity');
     assert(s.blurb && s.blurb.length > 10, 'blurb ' + id);
     assert(s.abilities.length === 2 && D.ABILITIES[s.abilities[0]] && D.ABILITIES[s.abilities[1]], 'abilities ' + id);
-    assert(s.learn.length >= 4 && s.learn.length <= 10, 'learn count ' + id);
+    assert(s.learn.length >= 4 && s.learn.length <= 11, 'learn count ' + id);
     s.learn.forEach(function (l) { assert(D.MOVES[l[1]], 'move ' + l[1]); });
     assert(D.MOVES[s.learn[0][1]].cool === 0 && D.MOVES[s.learn[0][1]].power > 0, 'first move is a 0-cooldown attack: ' + s.name);
-    if (id < 99) {
-      eq(id, s.tribe * 33 + s.line * 3 + s.stage, 'id formula');
-      if (s.stage < 2) { eq(s.evolve.to, id + 1); eq(s.evolve.at, [16, 34][s.stage]); } else eq(s.evolve, null);
-    }
+    if (s.evolve) {
+      var to = D.SPECIES[s.evolve.to];
+      assert(to, 'evolve target exists ' + id); eq(to.prev, id, 'prev link ' + to.id); eq(to.stage, s.stage + 1); eq(to.baseForm, s.baseForm); eq(to.tribe, s.tribe);
+      assert(!s.evolve.item || D.ITEMS[s.evolve.item], 'evolve item exists');
+    } else if (!s.isMega) eq(s.stage, s.stages - 1, 'only final forms have no evolve ' + id);
+    if (s.mega != null) { var mg = D.SPECIES[s.mega]; assert(mg && mg.isMega && mg.megaOf === id, 'mega link ' + id); }
+    if (s.isMega) assert(typeof s.megaOf === 'number', 'mega carries megaOf');
+    eq(D.lineOf(id).indexOf(id) >= 0, true, 'lineOf contains self');
+    eq(D.SPECIES[s.baseForm].prev, null, 'baseForm is a first form');
   });
-  eq(D.SPECIES[0].name, 'BOLTPUP'); eq(D.SPECIES[66].name, 'GLITCHKIT'); eq(D.SPECIES[99].name, 'SCRAPWIRE');
-  var tot = function (s) { return s.base.hp + s.base.atk + s.base.def + s.base.spd; };
-  for (var t = 0; t < 99; t += 3) assert(tot(D.SPECIES[t]) < tot(D.SPECIES[t + 1]) && tot(D.SPECIES[t + 1]) < tot(D.SPECIES[t + 2]), 'stage totals rise ' + t);
+  eq(D.SPECIES[0].name, 'BOLTPUP'); eq(D.SPECIES[66].name, 'GLITCHKIT'); eq(D.SPECIES[99].name, 'SCRAPWIRE'); eq(D.SPECIES[98].name, 'DAEMONROOT');
+  for (var i = 0; i < 99; i++) { eq(D.SPECIES[i].stages, 3); eq(D.SPECIES[i].stage, i % 3, 'frozen stage ' + i); eq(D.SPECIES[i].tribe, Math.floor(i / 33), 'frozen tribe ' + i); }
+  for (var k = 100; k <= 123; k++) eq(D.SPECIES[k].stages, 2, 'two-stage ' + k);
+  for (k = 100; k <= 123; k += 2) { eq(D.SPECIES[k].evolve.to, k + 1); eq(D.SPECIES[k].evolve.at, 22); }
+  assert(D.SPECIES.filter(function (x) { return x.evolve && x.stages === 2 && x.evolve.item; }).length >= 2, 'a couple of two-stage lines need an item');
+  for (k = 124; k <= 145; k++) { eq(D.SPECIES[k].stages, 1, 'single ' + k); eq(D.SPECIES[k].evolve, null); }
+  eq(D.SPECIES[145].mythic, true); eq(D.SPECIES[145].rarity, 5);
+  [[146, 2], [147, 53], [148, 68], [149, 99]].forEach(function (p) {
+    var m = D.SPECIES[p[0]], f = D.SPECIES[p[1]];
+    eq(m.isMega, true); eq(m.megaOf, p[1]); eq(f.mega, p[0]); eq(m.tribe, f.tribe); eq(m.cls, f.cls);
+    D.STATS.forEach(function (st) { near(m.base[st] / f.base[st], 1.25, 0.02, 'mega +25% ' + st); });
+    assert(m.signature != null && D.MOVES[m.signature].signature, 'signature move');
+    assert(['bear_trap', 'reanimate', 'nine_lives', 'root_access'].indexOf(D.ABILITIES[m.abilities[0]].key) >= 0, 'mega ability');
+  });
+  eq(JSON.stringify(D.lineOf(0)), '[0,1,2,146]'); eq(JSON.stringify(D.lineOf(101)), '[100,101]'); eq(JSON.stringify(D.lineOf(130)), '[130]');
+  var tot = function (x) { return x.base.hp + x.base.atk + x.base.def + x.base.spd; };
+  D.SPECIES.forEach(function (x) { if (x.evolve) assert(tot(D.SPECIES[x.evolve.to]) > tot(x), 'stats rise ' + x.id); });
+  for (k = 124; k <= 144; k++) { var sg = D.SPECIES[k]; assert(tot(sg) > tot(D.SPECIES[0]), 'single > stage1 ' + sg.name); if (sg.rarity >= 4) assert(tot(sg) >= 430, 'rare single ' + sg.name); }
   var cls = { magic: 0, tech: 0, power: 0 };
-  D.SPECIES.forEach(function (s) { if (s.stage === 0 && !s.secret) cls[s.cls]++; });
-  eq(cls.magic + cls.tech + cls.power, 33);
-  assert(D.MOVES.length >= 60 && D.ABILITIES.length >= 30, 'move/ability counts');
-  ['food', 'potion', 'chip', 'shackle', 'catalyst', 'key'].forEach(function (k) {
-    assert(Object.keys(D.ITEMS).some(function (id) { return D.ITEMS[id].kind === k; }), 'item kind ' + k);
+  D.SPECIES.forEach(function (x) { cls[x.cls]++; });
+  ['magic', 'tech', 'power'].forEach(function (c) { assert(cls[c] >= 42 && cls[c] <= 58, 'class balance ' + JSON.stringify(cls)); });
+  [0, 1, 2].forEach(function (t) { ['magic', 'tech', 'power'].forEach(function (c) { assert(D.SPECIES.some(function (x) { return x.tribe === t && x.cls === c; }), 'tribe ' + t + ' has ' + c); }); });
+  assert(D.MOVES.length >= 70 && D.ABILITIES.length >= 35, 'move/ability counts');
+  ['food', 'potion', 'chip', 'shackle', 'catalyst', 'key'].forEach(function (k2) {
+    assert(Object.keys(D.ITEMS).some(function (id) { return D.ITEMS[id].kind === k2; }), 'item kind ' + k2);
   });
+  eq(D.ITEMS.mega_shard.price, 0, 'shard never sold'); eq(D.ITEMS.mega_shard.drop, 0, 'shard never a normal drop');
   D.MOVES.forEach(function (m) { assert(m.cool >= 0 && m.cool <= 2 && m.acc > 0 && m.acc <= 100, 'move ' + m.name); });
+});
+
+test('no id arithmetic left in src/ (tribe/stage/line come from species fields)', function () {
+  var bad = /\b(sp|id|spId|gsp|s\.id|m\.sp|a\.sp|b\.sp)\s*(\/|%)\s*(3|33|11)\b|\b(sp|id|gsp|s\.id|m\.sp)\s*[-+]\s*1\b|\bgsp--|\*\s*33\b|tribe\s*\*\s*33/;
+  fs.readdirSync(path.join(ROOT, 'src')).filter(function (f) { return /\.js$/.test(f) && f !== 'blurean.js' && f !== 'reader.js' && f !== 'reader.worker.js'; }).forEach(function (f) {
+    fs.readFileSync(path.join(ROOT, 'src', f), 'utf8').split('\n').forEach(function (line, i) {
+      if (/^\s*(\/\/|\*)/.test(line)) return;
+      assert(!bad.test(line), f + ':' + (i + 1) + ' id arithmetic: ' + line.trim());
+    });
+  });
 });
 
 test('rng: deterministic, uniform-ish, hash stable', function () {
@@ -153,9 +187,10 @@ test('scan: level scaling + stage clamped to level', function () {
     var lo = CB.scan.decode(c, { teamLevel: 5 }), hi = CB.scan.decode(c, { teamLevel: 45 });
     if (lo.kind !== 'encounter') continue;
     assert(lo.mon.lvl <= 7 && lo.mon.lvl >= 3, 'low lvl ' + lo.mon.lvl);
-    eq(D.SPECIES[lo.mon.sp].stage, 0, 'young codes give stage 1 forms');
+    eq(D.SPECIES[lo.mon.sp].stage, 0, 'young codes give first forms');
     assert(hi.mon.lvl >= 43 && hi.mon.lvl <= 47, 'high lvl ' + hi.mon.lvl);
-    eq(D.SPECIES[lo.mon.sp].line, D.SPECIES[hi.mon.sp].line, 'same line regardless of level');
+    eq(D.SPECIES[lo.mon.sp].lineId, D.SPECIES[hi.mon.sp].lineId, 'same line regardless of level');
+    assert(D.allowedAt(lo.mon.sp, lo.mon.lvl) && D.allowedAt(hi.mon.sp, hi.mon.lvl), 'form fits its level');
   }
 });
 
@@ -175,7 +210,7 @@ test('scan: DEMO_CODES are valid and cover every outcome incl. holo', function (
   });
   ['encounter', 'egg', 'item', 'heal', 'glitch'].forEach(function (k) { assert(kinds[k], 'covers ' + k); });
   assert(holoEnc && holoEgg, 'holo encounter + holo egg');
-  ['holo', 'grudge', 'storm', 'cache'].forEach(function (g) { assert(glitch[g], 'glitch ' + g); });
+  ['holo', 'grudge', 'storm', 'cache', 'mythic', 'shard'].forEach(function (g) { assert(glitch[g], 'glitch ' + g); });
 });
 
 test('scan: apply mutates state, once-per-day cooldown, secret code locked until champion', function () {
@@ -281,7 +316,7 @@ test('battle: class triangle MAGIC>POWER>TECH>MAGIC (×1.5 / ×0.67) and damage 
 function randomTeam(r, n, lvl) {
   var t = [];
   for (var i = 0; i < n; i++) {
-    var sp = r.int(100), v = r() < 0.1 ? 'holo' : r() < 0.2 ? 'special' : 'normal';
+    var sp = r.int(150), v = r() < 0.1 ? 'holo' : r() < 0.2 ? 'special' : 'normal';
     t.push(CB.mon.create(sp, { level: Math.max(1, Math.min(50, lvl + r.range(-3, 3))), variant: v }));
   }
   return t;
@@ -595,6 +630,136 @@ test('save: versioned round trip, migration from unversioned, corrupt save → n
   CB.save._store().setItem(CB.save.KEY, '{not json');
   eq(CB.save.load(), null, 'corrupt');
   CB.save.reset(); eq(CB.save.exists(), false);
+});
+
+// =============================================================================================
+test('roster150: megas, SCRAPWIRE and #145 never come from scans/eggs (only #145 via the mythic glitch); new commons ≈ old', function () {
+  fresh();
+  var seen = {}, oldC = 0, newC = 0, mythicGlitch = 0, N = 30000, eggNew = 0;
+  for (var i = 0; i < N; i++) {
+    var r = CB.scan.decode(randomEAN13(R), { teamLevel: 50 });
+    (r.enemy || []).forEach(function (m) {
+      var S = D.SPECIES[m.sp];
+      assert(!S.isMega, 'mega from scan ' + m.sp); assert(!S.secret, 'secret from scan');
+      if (S.mythic) { eq(r.glitch, 'mythic', '#145 only via the mythic glitch'); mythicGlitch++; }
+      if (r.kind === 'encounter') { var b = D.SPECIES[S.baseForm]; if (b.rarity === 1) { if (b.id < 100) oldC++; else newC++; } }
+      seen[m.sp] = 1;
+    });
+    if (r.egg) { var E = D.SPECIES[r.egg.sp]; assert(E.scan && E.prev == null && !E.isMega && !E.mythic && !E.secret, 'egg species'); if (r.egg.sp >= 100) eggNew++; }
+    if (r.item) assert(r.item.id !== 'mega_shard' || r.glitch === 'shard', 'shard only from the shard glitch');
+  }
+  var oldCommons = D.SPECIES.filter(function (x) { return x.id < 100 && x.prev == null && x.rarity === 1 && x.scan; }).length;
+  var newCommons = D.SPECIES.filter(function (x) { return x.id >= 100 && x.prev == null && x.rarity === 1 && x.scan; }).length;
+  var perOld = oldC / oldCommons, perNew = newC / newCommons;
+  console.log('       per-species common encounter rate old ' + perOld.toFixed(1) + ' new ' + perNew.toFixed(1) + ', mythic glitches ' + mythicGlitch + ', new-species eggs ' + eggNew);
+  assert(perNew / perOld > 0.6 && perNew / perOld < 1.6, 'new commons about as common as old');
+  assert(Object.keys(seen).some(function (k) { return +k >= 100; }), 'new species appear');
+  assert(mythicGlitch > 0, 'mythic glitch happens');
+});
+
+test('roster150: two-stage lines evolve at Lv22 (some need a SIGNAL KEY), singles never evolve, forms follow level', function () {
+  var m = CB.mon.create(100, { level: 1 });
+  var ev = CB.mon.gainXp(m, CB.mon.xpFor(22));
+  assert(ev.some(function (e) { return e.t === 'canEvolve' && e.to === 101; }), 'canEvolve at 22');
+  eq(CB.mon.evolve(m).ok, true); eq(m.sp, 101); eq(CB.mon.evolveInfo(m), null, 'final');
+  var keyed = D.SPECIES.filter(function (x) { return x.stages === 2 && x.evolve && x.evolve.item; })[0];
+  var k = CB.mon.create(keyed.id, { level: 30 });
+  eq(CB.mon.evolve(k).ok, false); eq(CB.mon.evolve(k, keyed.evolve.item).ok, true);
+  var s = CB.mon.create(128, { level: 50 }); eq(CB.mon.evolve(s).ok, false); eq(CB.mon.gainXp(s, 1).filter(function (e) { return e.t === 'canEvolve'; }).length, 0);
+  eq(D.formAt(101, 10), 100); eq(D.formAt(101, 22), 101); eq(D.formAt(2, 20), 1); eq(D.formAt(146, 40), 2); eq(D.formAt(146, 45), 146);
+  eq(D.allowedAt(130, 1), true);
+  // arena teams: no megas / secret / mythic, forms fit levels
+  for (var rank = 0; rank < CB.battle.ARENA.length; rank++) CB.battle.arenaTeam(rank).forEach(function (x) {
+    var S = D.SPECIES[x.sp]; assert(!S.isMega && !S.secret && !S.mythic, 'arena species'); assert(D.allowedAt(x.sp, x.lvl), 'arena form fits ' + S.name + ' lv' + x.lvl);
+  });
+});
+
+test('roster150: MEGA flow — Lv45, mood, MEGA SHARD from the bag, +25% stats, keeps variant, signature move, permanent, dex hidden until owned', function () {
+  var st = fresh();
+  var m = CB.mon.create(68, { level: 44, variant: 'holo' }); CB.game.keep(m); m.mood = 90;
+  eq(CB.dex.isHidden(148), true, 'hidden before'); eq(CB.dex.count().total, 150);
+  eq(CB.mon.canMega(m).ok, false); assert(/lv 45/.test(CB.mon.canMega(m).why));
+  CB.mon.gainXp(m, CB.mon.xpFor(45) - m.xp);
+  eq(m.lvl, 45);
+  assert(/shard/.test(CB.mon.canMega(m).why), 'needs shard');
+  CB.game.addItem('mega_shard', 1);
+  m.mood = 40; assert(/trust/.test(CB.mon.canMega(m).why), 'needs mood'); m.mood = 90;
+  eq(CB.mon.canMega(m).ok, true); eq(CB.mon.canMega(m).to, 148);
+  eq(CB.mon.canMega(CB.mon.create(5, { level: 50 })).ok, false, 'no mega form');
+  var before = JSON.parse(JSON.stringify(m.stats));
+  var r = CB.items.use('mega_shard', m);
+  eq(r.ok, true); eq(m.sp, 148); eq(m.variant, 'holo', 'keeps variant');
+  eq(CB.game.hasItem('mega_shard'), false, 'shard consumed');
+  D.STATS.forEach(function (s) { near(m.stats[s] / before[s], 1.25, 0.08, 'stat ' + s); });
+  assert(m.known.indexOf(D.SPECIES[148].signature) >= 0 && m.moves.indexOf(D.SPECIES[148].signature) >= 0, 'signature equipped');
+  eq(D.ABILITIES[m.abilities[0]].key, 'nine_lives'); assert(m.abilities.length === 3, 'holo mega keeps both base abilities too');
+  eq(CB.dex.isHidden(148), false, 'revealed'); eq(CB.mon.canMega(m).ok, false, 'already mega');
+  eq(CB.mon.evolveInfo(m), null, 'mega is final');
+  // permanence through save/load
+  CB.save.save(); var back = CB.save.load(); eq(back.team[0].sp, 148);
+  // SCRAPWIRE mega via CB.mon.mega directly
+  CB.game.addItem('mega_shard', 1);
+  var sw = CB.mon.create(99, { level: 50 }); sw.mood = 100;
+  eq(CB.mon.mega(sw).ok, true); eq(sw.sp, 149);
+});
+
+test('roster150: new abilities work in battle (bear trap never misses, reanimate, root access leech, kernel panic, nine lives)', function () {
+  fresh();
+  var omega = CB.mon.create(146, { level: 50 }), dummy = CB.mon.create(130, { level: 50 });
+  dummy.stats.hp = dummy.hp = 99999; dummy.abilities = []; dummy.ability = null;
+  var b = CB.battle.start([omega], [dummy], { wild: true, seed: 11 }), misses = 0;
+  for (var i = 0; i < 40 && b.state === 'choose'; i++) {
+    var o = b.options(), ready = o.moves.filter(function (m) { return m.ready && m.power > 0; });
+    b.choose({ move: ready.length ? ready[0].i : 0 }).forEach(function (e) { if (e.t === 'move' && e.side === 0 && e.miss) misses++; });
+    CB.mon.heal(omega);
+  }
+  eq(misses, 0, 'bear trap never misses');
+  var kong = CB.mon.create(147, { level: 50 }), brute = CB.mon.create(146, { level: 50 });
+  var b2 = CB.battle.start([kong], [brute], { wild: true, seed: 3 }), rean = 0;
+  for (var j = 0; j < 30 && b2.state === 'choose'; j++) b2.choose({ move: 0 }).forEach(function (e) { if (e.t === 'ability' && /REANIMATES/.test(e.text)) rean++; });
+  assert(rean <= 1, 'reanimate at most once');
+  var god = CB.mon.create(149, { level: 50 }), foe = CB.mon.create(36, { level: 50 });
+  var b3 = CB.battle.start([god], [foe], { wild: true, seed: 2 });
+  assert(b3.intro.some(function (e) { return /ROOT ACCESS/.test(e.text); }), 'root access on entry');
+  var ev3 = b3.choose({ move: 0 });
+  assert(ev3.some(function (e) { return e.status === 'leech'; }) || b3.state === 'over', 'leech each turn');
+  var kern = CB.mon.create(145, { level: 50 });
+  var b4 = CB.battle.start([CB.mon.create(0, { level: 50 })], [kern], { wild: true, seed: 2 });
+  assert(b4.intro.some(function (e) { return /KERNEL PANIC/.test(e.text); }), 'kernel panic on entry');
+  eq(b4.v(b4.active(0)).stg.def, -1);
+});
+
+test('roster150: breeding takes the base form of a parent line; singles breed true; megas give their line base; mythic/secret refuse', function () {
+  var st = fresh(); st.player.scrap = 1e6;
+  var single = CB.mon.create(126, { level: 20 }), twoEvo = CB.mon.create(109, { level: 30 });
+  var lines = {};
+  for (var i = 0; i < 500; i++) lines[CB.breed.make(single, twoEvo, { seed: i }).sp] = (lines[CB.breed.make(single, twoEvo, { seed: i }).sp] || 0) + 1;
+  assert((lines[126] || 0) + (lines[108] || 0) > 470, 'child is a parent line base: ' + JSON.stringify(lines));
+  var mega = CB.mon.create(146, { level: 50 }), plain = CB.mon.create(126, { level: 20 });
+  var got = {}; for (var j = 0; j < 300; j++) got[CB.breed.make(mega, plain, { seed: j }).sp] = 1;
+  assert(got[0] && !got[146] && !got[2], 'mega parent → BOLTPUP, never the mega itself');
+  eq(CB.breed.canBreed(CB.mon.create(145, { level: 50 }), plain).ok, false, 'mythic refuses');
+  eq(CB.breed.canBreed(CB.mon.create(149, { level: 50 }), plain).ok, false, 'scrapwire mega refuses');
+  for (var k = 0; k < 300; k++) { var e = CB.breed.make(plain, twoEvo, { seed: k, catalyst: 'mutagen' }); var E = D.SPECIES[e.sp]; assert(E.prev == null && E.scan, 'mutagen eggs are base forms'); }
+});
+
+test('save: an old v1 save with a 100-species dex migrates to v2 and keeps working', function () {
+  CB.save.reset();
+  var old = {
+    v: 1, savedAt: 1, state: {
+      v: 1, player: { name: 'OLDIE', scrap: 42, bag: { patch_kit: 1 }, scannedToday: {}, arenaRank: 3, scans: 9, created: 1 },
+      team: [{ uid: 'u1', sp: 67, variant: 'special', nick: '', lvl: 20, xp: CB.mon.xpFor(20), hp: 50, stats: { hp: 60, atk: 40, def: 30, spd: 50 }, genes: { hp: 5, atk: 5, def: 5, spd: 5 }, moves: [21], known: [21], ability: 0, mood: 80, hunger: 10, train: { hp: 0, atk: 0, def: 0, spd: 0 }, born: 1, from: 'x' }],
+      box: [], eggs: [], flags: { started: true, champion: false, graveyard: [] }, stats: { wins: 1, losses: 0, captures: 0, hatched: 1, dissolved: 0, bred: 0 },
+      dex: { 0: { seen: [1, 0, 0], caught: [1, 0, 0] }, 67: { seen: [0, 1], caught: [0, 1] }, 99: { seen: [1, 0, 0], caught: [0, 0, 0] }, 777: { seen: [1] } }
+    }
+  };
+  CB.save._store().setItem(CB.save.KEY, JSON.stringify(old));
+  var s = CB.save.load();
+  eq(s.v, 2); eq(s.player.name, 'OLDIE'); eq(s.team[0].sp, 67);
+  eq(JSON.stringify(s.dex[67].seen), '[0,1,0]', 'dex arrays normalised to 3 variants'); eq(s.dex[777], undefined, 'bad entry dropped');
+  CB.game.load(); eq(CB.dex.count().total, 150); eq(CB.dex.isCaught(67), true);
+  eq(CB.mon.evolve(CB.state.team[0]).ok, false, 'still a normal GLITCHCAT (needs lv34)');
+  CB.save.reset();
 });
 
 // =============================================================================================

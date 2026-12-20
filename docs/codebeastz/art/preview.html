@@ -9,7 +9,7 @@
 </style></head>
 <body>
 <h1 style="color:#ff4a57;font-size:16px;margin:0">CODEBEASTZ // art contact sheet</h1>
-<div class="note">all 100 species × normal / special / holo · eggs · icons · backdrops · fx. ?static=1&amp;t=600 freezes the clock (for screenshots). ?only=monsters|eggs|icons|backdrops|fx|battle</div>
+<div class="note">all 150 species × normal / special / holo · eggs · icons · backdrops · fx. ?static=1&amp;t=600 freezes the clock (for screenshots). ?only=monsters|eggs|icons|backdrops|fx|battle</div>
 <div id="out"></div>
 <script src="sprites.js"></script>
 <script>
@@ -27,23 +27,28 @@
   function text(ctx, s, x, y, col) { ctx.fillStyle = col || '#7dffa0'; ctx.font = '8px monospace'; ctx.fillText(s, x, y); }
   var TRIBES = ['RUST', 'ROT', 'VOID'], VARS = ['normal', 'special', 'holo'];
 
-  // MONSTERS: one row per line: name | [s1 s2 s3] normal | special | holo
-  var CW = 38, CH = 46, LW = 3 * CW, NAMEW = 74;
-  section('MONSTERS — 33 lines × 3 stages × (normal | special | holo)  + #99 SCRAPWIRE', NAMEW + 3 * (LW + 6) + 6, 34 * CH + 18, 2, function (ctx, t) {
-    ['normal', 'special', 'holo'].forEach(function (v, i) { text(ctx, v, NAMEW + 6 + i * (LW + 6) + 40, 10, ['#7dffa0', '#ffd23f', '#ff8af0'][i]); });
-    for (var L = 0; L < 34; L++) {
-      var y = 16 + L * CH, first = L < 33 ? L * 3 : 99, info = A.lineInfo(first);
-      ctx.fillStyle = L % 2 ? '#0f1712' : '#0c130f'; ctx.fillRect(0, y - 2, NAMEW + 3 * (LW + 6) + 6, CH);
-      text(ctx, L < 33 ? TRIBES[info.tribe] + ' ' + info.line : 'SECRET', 4, y + 14, ['#e07a2a', '#8fd14f', '#3ff0ff', '#ff4a57'][L < 33 ? info.tribe : 3]);
-      text(ctx, info.name, 4, y + 24, '#e8e2d0');
-      text(ctx, info.cls, 4, y + 34, A.palette.cls[info.cls]);
-      for (var v = 0; v < 3; v++) for (var s = 0; s < 3; s++) {
-        var id = L < 33 ? L * 3 + s : 99; if (L === 33 && s > 0) continue;
-        var x = NAMEW + 6 + v * (LW + 6) + s * CW;
-        A.drawMonster(ctx, id, VARS[v], { x: x + 3, y: y, t: t + id * 97 });
-        text(ctx, '#' + id, x + 10, y + 41, ['#3fa868', '#b8900a', '#c86bc0'][v]);
-      }
-    }
+  // MONSTERS: one row per line / group: label | up to 3 sprites x (normal | special | holo)
+  var ROWS = [];
+  for (var L0 = 0; L0 < 33; L0++) ROWS.push({ ids: [L0 * 3, L0 * 3 + 1, L0 * 3 + 2], label: function (i) { return ['RUST', 'ROT', 'VOID'][i.tribe] + ' line ' + i.line; } });
+  ROWS.push({ ids: [99], label: function () { return 'SECRET'; } });
+  for (var k0 = 0; k0 < 12; k0++) ROWS.push({ ids: [100 + k0 * 2, 101 + k0 * 2], label: function (i) { return ['RUST', 'ROT', 'VOID'][i.tribe] + ' 2-stage'; } });
+  for (var s0 = 0; s0 < 7; s0++) ROWS.push({ ids: [124 + s0 * 3, 125 + s0 * 3, 126 + s0 * 3], label: function (i) { return 'singles'; } });
+  ROWS.push({ ids: [145], label: function () { return 'MYTHIC'; } });
+  [[2, 146], [53, 147], [68, 148], [99, 149]].forEach(function (p) { ROWS.push({ ids: p, label: function () { return 'MEGA (base → mega)'; } }); });
+  var CW = 40, CH = 48, LW = 3 * CW, NAMEW = 84;
+  section('MONSTERS — all 150 × (normal | special | holo)', NAMEW + 3 * (LW + 8) + 6, ROWS.length * CH + 18, 2, function (ctx, t) {
+    ['normal', 'special', 'holo'].forEach(function (v, i) { text(ctx, v, NAMEW + 6 + i * (LW + 8) + 44, 10, ['#7dffa0', '#ffd23f', '#ff8af0'][i]); });
+    ROWS.forEach(function (row, r) {
+      var y = 16 + r * CH, info = A.lineInfo(row.ids[0]);
+      ctx.fillStyle = r % 2 ? '#0f1712' : '#0c130f'; ctx.fillRect(0, y - 4, NAMEW + 3 * (LW + 8) + 6, CH);
+      text(ctx, row.label(info), 4, y + 10, ['#e07a2a', '#8fd14f', '#3ff0ff'][info.tribe] || '#ff4a57');
+      row.ids.forEach(function (id, j) { var ii = A.lineInfo(id); text(ctx, ii.name.slice(0, 13), 4, y + 19 + j * 8, A.palette.cls[ii.cls]); });
+      for (var v = 0; v < 3; v++) row.ids.forEach(function (id, s) {
+        var x = NAMEW + 6 + v * (LW + 8) + s * CW;
+        A.drawMonster(ctx, id, VARS[v], { x: x + 4, y: y, t: t + id * 97 });
+        text(ctx, '#' + id, x + 10, y + 42, ['#3fa868', '#b8900a', '#c86bc0'][v]);
+      });
+    });
   }, 'monsters');
 
   // big view of one row per tribe at 3x for detail

@@ -1,5 +1,6 @@
 /* CODEBEASTZ — src/scan.js (owner: CODE)
- * Barcode → game result. Deterministic per barcode (same code → same result, always).
+ * Barcode → game result. Deterministic per barcode (same code → same result, always). Roster 150: species come from
+ * CB.data.scanPool() (never megas / SCRAPWIRE / NULLKING) shown in their form for the level (CB.data.formAt).
  * Validates EAN-13 / UPC-A / EAN-8 / UPC-E check digits; accepts any other Code-128-ish text.
  * Needs CB.rng, CB.data, CB.mon. Reads (never requires) CB.state for team level / cooldown / flags.
  *
@@ -10,7 +11,7 @@
  *
  * Result = {kind:'encounter'|'egg'|'item'|'heal'|'glitch'|'invalid', code (normalised key), format, raw, text,
  *           cooldown:bool, nextAt?, first?, enemy?:[Monster], mon?:Monster, wild?:true, level?,
- *           egg?:Egg, item?:{id,n}, scrap?:n, glitch?:'holo'|'grudge'|'storm'|'cache'|'scrapwire'|'locked', why?}
+ *           egg?:Egg, item?:{id,n}, scrap?:n, glitch?:'holo'|'grudge'|'storm'|'cache'|'mythic'|'shard'|'scrapwire'|'locked', why?}
  */
 (function (root) {
   var CB = root.CB = root.CB || {};
@@ -104,16 +105,15 @@
     return 'normal';
   }
   scan.rollVariant = rollVariant;
-  function maxStageFor(lvl) { return lvl >= 34 ? 2 : lvl >= 16 ? 1 : 0; }
+  // wild species: any scan-able species weighted by rarity (megas, #145 and SCRAPWIRE never), then shown in the form
+  // its line would have at that level (CB.data.formAt walks back through `prev`)
   function pickWildSpecies(r, lvl) {
-    var D = CB.data, all = D.SPECIES.filter(function (s) { return !s.secret; });
-    var s = r.weighted(all, function (x) { return RARITY_W[x.rarity]; });
-    var ms = maxStageFor(lvl);
-    while (s.stage > ms) s = D.SPECIES[s.id - 1];   // too young for its level → its earlier form
-    return s.id;
+    var D = CB.data;
+    var s = r.weighted(D.scanPool(), function (x) { return RARITY_W[x.rarity]; });
+    return D.formAt(s.id, lvl);
   }
   function pickEggSpecies(r) {
-    var pool = CB.data.speciesByStage(0);
+    var pool = CB.data.eggPool();
     return r.weighted(pool, function (x) { return EGG_W[x.rarity] || 0.5; }).id;
   }
   function genesFrom(r) { return { hp: r.int(16), atk: r.int(16), def: r.int(16), spd: r.int(16) }; }
@@ -217,14 +217,23 @@
         res.enemy = [makeWild(hsp, 'holo', Math.min(D.MAX_LEVEL, lvl + 1), genesFrom(gr), key)];
         res.level = lvl + 1;
         res.text = 'GLITCH: reality tears. a HOLO ' + name(hsp) + ' shimmers through';
+      } else if (g >= 0.47 && g < 0.50) {
+        res.glitch = 'mythic';
+        var ml = Math.max(30, Math.min(D.MAX_LEVEL, lvl + 5));
+        res.enemy = [makeWild(145, rollVariant(gr), ml, genesFrom(gr), key)];
+        res.level = ml;
+        res.text = 'GLITCH: every screen in the district goes blue. NULLKING is looking at you.';
+      } else if (g >= 0.94) {
+        res.glitch = 'shard';
+        res.item = { id: 'mega_shard', n: 1 };
+        res.text = 'GLITCH: the code splinters. you pocket a pulsing MEGA SHARD';
       } else if (g < 0.50) {
         res.glitch = 'grudge';
         var grave = st && st.flags && st.flags.graveyard || [];
         var gl = Math.min(D.MAX_LEVEL, lvl + 3), gsp, gv;
         if (grave.length) { var gg = grave[gr.int(grave.length)]; gsp = gg.sp; gv = gg.variant || 'normal'; }
         else { gsp = pickWildSpecies(gr, gl); gv = rollVariant(gr, 2); }
-        var gmax = maxStageFor(gl);
-        while (D.SPECIES[gsp].stage > gmax) gsp--;
+        gsp = D.formAt(gsp, gl);
         res.enemy = [makeWild(gsp, gv, gl, genesFrom(gr), key)];
         res.enemy[0].grudge = true;
         res.level = gl;
@@ -316,9 +325,11 @@
     { code: '9312927158193', kind: 'item', label: 'item: evolution key' },
     { code: '9300669094916', kind: 'heal', label: 'heal code' },
     { code: '9310683731834', kind: 'glitch', label: 'glitch: HOLO encounter' },
-    { code: '9300633001568', kind: 'glitch', label: 'glitch: grudge match' },
+    { code: '9300633983420', kind: 'glitch', label: 'glitch: grudge match' },
     { code: '9300633138868', kind: 'glitch', label: 'glitch: data storm' },
-    { code: '9300675810906', kind: 'glitch', label: 'glitch: hidden cache' },
+    { code: '9300675473507', kind: 'glitch', label: 'glitch: hidden cache' },
+    { code: '9300633001568', kind: 'glitch', label: 'glitch: MYTHIC NULLKING' },
+    { code: '9300675810906', kind: 'glitch', label: 'glitch: MEGA SHARD' },
     { code: '036000291452', kind: 'encounter', label: 'UPC-A: wild encounter' },
     { code: '96385074', kind: 'encounter', label: 'EAN-8: wild encounter' },
     { code: '04252614', kind: 'glitch', label: 'UPC-E: glitch data storm' },

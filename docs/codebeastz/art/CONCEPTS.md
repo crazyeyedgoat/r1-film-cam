@@ -76,3 +76,83 @@ Special = all-chrome face; holo = shimmer like the others.
   names/classes are available even before `CB.data` exists. CODE's data wins where both exist.
 * Body plans may help SOUND: insect = chitter, avian = screech, blob = gurgle, floating = hum/whine,
   serpent = hiss, quadruped = growl/bark, biped = roar.
+
+---------------------------------------------------------------------------------------------------
+# ROSTER 150 — ids 100-149 (added 2026-12-20, DESIGN.md §7)
+
+Ids 0-99 are unchanged. Every new species is listed explicitly by id, so nothing here can be derived from id arithmetic.
+Class balance over all 150 species is **50 magic / 50 tech / 50 power**:
+- originals: 34 / 33 / 33 (with SCRAPWIRE)
+- megas: +1 / +2 / +1 (each keeps its base form's class)
+- the 46 new species below: 15 / 15 / 16. Each tribe gets 5 of each class, and the mythic is power.
+
+New body plans, so the roster doesn't repeat itself: crab, snail, scorpion, robot disc, household object, vehicle, diver,
+spring, turret, snot-ogre, mantis, carnivorous plant, axolotl, raccoon, flower, can of worms, centipede, plague doctor,
+pufferfish, hive, cursor/hand, mask, octopus, rabbit, dead pixel, pop-up window, TV-head, owl, mirror, ant, black hole.
+
+## 2-stage lines (evolve once, Lv22). base id = 100+2k, evolved = 101+2k
+
+| k | ids | tribe | names | concept | body plan | size | class | palette (alt) |
+|---|---|---|---|---|---|---|---|---|
+| 0 | 100-101 | RUST | SCUTTLEBOLT / CRABSCRAPPER | hubcap crab with spanner claws; grows a car-door shell and one giant vice claw | crab | 12→26 | power | chrome / rust orange / red eyes (alt: hazard yellow / black) |
+| 1 | 102-103 | RUST | RUSTLUG / SHELLTANK | slug in an oil-drum shell that drips oil; evolves into a tank shell with a cannon | snail | 12→26 | tech | oil-drum blue / slug grey-green / yellow eye stalks (alt: red drum / bone) |
+| 2 | 104-105 | RUST | HEXSTING / CURSEPION | copper scorpion whose stinger is a glowing glyph plug; the big one carries rune plates | scorpion | 12→26 | magic | copper / black steel / magenta glyph (alt: silver / green glyph) |
+| 3 | 106-107 | RUST | ROOMBUG / ROOMBEAST | a robot vacuum that ate something alive; grows saw wheels, spikes and a mean red eye. Funny common | robot disc | 10→24 | tech | off-white plastic / dark grey / red LED (alt: black / gold) |
+
+| k | ids | tribe | names | concept | body plan | size | class | palette (alt) |
+|---|---|---|---|---|---|---|---|---|
+| 4 | 108-109 | ROT | SNOTLING / BOOGRE | a dripping snot blob with a cold; becomes a hulking ogre with a permanently runny nose. Gross funny common | blob → biped | 10→28 | power | snot green / flesh pink / yellow (alt: blue-grey / orange) |
+| 5 | 110-111 | ROT | MANTOID / SCYTHEMANTIS | rotting mantis with bone scythe arms and a skull-like head | mantis | 14→28 | tech | pale moss / bone scythes / red eyes (alt: black / purple) |
+| 6 | 112-113 | ROT | GULPOD / HYDRATRAP | pitcher-plant pod that gulps bugs; grows into a 3-headed flytrap | carnivorous plant | 12→28 | magic | leaf green / blood-red mouths / bone teeth (alt: purple / yellow) |
+| 7 | 114-115 | ROT | GILLBERT / AXOLOTLORD | grinning mutant axolotl with too many frilly gills; the big one has six gill-frills and a third eye | axolotl | 12→26 | tech | toxic pink / purple gills / black eyes (alt: albino white / red) |
+
+| k | ids | tribe | names | concept | body plan | size | class | palette (alt) |
+|---|---|---|---|---|---|---|---|---|
+| 8 | 116-117 | VOID | CURSORLING / CLICKREEP | a mouse-pointer arrow that came alive; evolves into a giant crawling white glove-hand with an eye in the palm | cursor → hand | 12→26 | tech | white / black outline / cyan (alt: black / magenta) |
+| 9 | 118-119 | VOID | MASKLET / NOHFACE | a cracked theatre mask floating in static; grows shadow tendrils and a second, crying face | mask | 12→28 | magic | bone white / black void / magenta tears (alt: gold / red) |
+| 10 | 120-121 | VOID | INKLING / KRAKENCODE | void octopus that inks corrupted pixels; the kraken's tentacles end in plugs | octopus | 12→28 | power | deep violet / cyan suckers / white eyes (alt: black / green) |
+| 11 | 122-123 | VOID | HOPBIT / HARECORE | orange glitch rabbit that teleports in jump-cuts (a little nod to the r1); grows into a sprinting armoured hare with a scroll-wheel ear | rabbit | 12→26 | tech | r1 orange / dark grey / cyan eye (alt: white / magenta) |
+
+## Singles (never evolve). 124-130 RUST, 131-137 ROT, 138-144 VOID
+
+| id | tribe | name | concept | body plan | size | class | rarity feel | palette (alt) |
+|---|---|---|---|---|---|---|---|---|
+| 124 | RUST | TOASTRON | haunted toaster that fires burnt toast. Funny common | object | 18 | magic | common | chrome / burnt brown toast / orange heat (alt: red retro / cream) |
+| 125 | RUST | COINGOBBLER | rusty piggy bank that eats coins and spits bolts. Funny common | quadruped pig | 18 | power | common | copper-pink / rust / gold coin (alt: chrome / green) |
+| 126 | RUST | SKULLDOZER | a bulldozer with a skull grille, treads and a blade of teeth | vehicle | 26 | power | rare | hazard yellow / black / red eyes (alt: army green / bone) |
+| 127 | RUST | TICKTOCK | cuckoo-clock gremlin; the cuckoo is its tongue and the pendulum is its tail | object biped | 22 | magic | uncommon | wood brown / brass / white clock face (alt: black / silver) |
+| 128 | RUST | ANCHORHEAD | old brass deep-diver suit, empty inside, dragging an anchor | biped diver | 26 | power | uncommon | brass / teal porthole / green glow (alt: rust / red glow) |
+| 129 | RUST | BOINGBOT | a spring with a googly-eyed tin head that never stops bouncing. Funny common | spring | 20 | magic | common | steel / red head / yellow (alt: gold / blue) |
+| 130 | RUST | SENTRYX | one-eyed tripod turret with a laser eye and a radar dish | turret | 26 | tech | rare | gunmetal / hazard stripes / red laser (alt: white / cyan) |
+| 131 | ROT | TRASHPANDA | raccoon wearing a bin lid as a shield. Funny common | quadruped raccoon | 18 | power | common | grey fur / black mask / green slime (alt: brown / orange) |
+| 132 | ROT | CORPSEBLOOM | giant corpse flower with a fanged mouth in its centre, swarmed by flies | flower | 26 | magic | rare | blood red petals / bone spots / bile centre (alt: black / purple) |
+| 133 | ROT | WORMSOUP | a dented can of worms with the worms poking out and arguing. Funny common | object | 16 | magic | common | tin / pink worms / green label (alt: gold can / blue worms) |
+| 134 | ROT | CENTIPUKE | long segmented centipede that drips bile from every leg | centipede | 22 | power | uncommon | bile yellow / dark brown / red eyes (alt: purple / cyan) |
+| 135 | ROT | PLAGUEDOC | beaked plague doctor with a glowing lantern and a syringe cane | biped | 28 | tech | rare | black coat / bone mask / green lantern (alt: red coat / gold) |
+| 136 | ROT | BILEBELLY | floating pufferfish swollen with bile, spines everywhere | pufferfish | 20 | power | uncommon | bile yellow-green / brown spines / orange eye (alt: pink / purple) |
+| 137 | ROT | HIVEHEAD | a dripping beehive with a face and a swarm orbiting it | hive | 22 | magic | uncommon | honey amber / dark comb / yellow bees (alt: grey / green bees) |
+| 138 | VOID | ERR404 | a dead pixel that wandered off. A black square with a sad face and "404". Funny common | dead pixel | 14 | power | common | black / white / red (alt: blue screen / white) |
+| 139 | VOID | POPUPSY | a pop-up ad window with a fanged "X" button that bites. Funny common | window | 18 | magic | common | window grey / blue title bar / red X (alt: green / magenta) |
+| 140 | VOID | TVHEAD | a thin figure in a suit with a CRT for a head that shows a single eye | biped | 28 | tech | uncommon | black suit / grey CRT / cyan screen (alt: white suit / red screen) |
+| 141 | VOID | CHRONOWL | owl whose eyes are two clock faces running backwards | owl | 22 | magic | uncommon | midnight blue / brass clocks / white (alt: bone / red) |
+| 142 | VOID | MIRRORMIMIC | an ornate mirror; the reflection inside is a monster reaching out | mirror | 28 | magic | rare | gold frame / cyan glass / magenta reflection (alt: silver / green) |
+| 143 | VOID | ANTENNANT | soldier ant with radio-mast antennae and signal-pulse jaws | ant | 20 | power | common | dark violet / cyan mast tips / white (alt: red / yellow) |
+| 144 | VOID | STARVORE | a little black hole with a ring of teeth around its event horizon, eating light | black hole | 26 | power | rare | black / magenta-orange accretion ring / white teeth (alt: cyan ring / white) |
+
+## Mythic
+
+| id | name | concept | body plan | size | class | palette |
+|---|---|---|---|---|---|---|
+| 145 | NULLKING | the final boss of the code world. A towering crowned figure in a cape of static, its face a vertical barcode, a cursor sceptre in its hand, floating over a halo of glyphs. Shows up only through a glitch event | floating biped | 30 (aura spills over) | power | void black / bone barcode / gold crown / magenta-cyan aura (alt: white / red) |
+
+## MEGA forms (secret, Lv45+ with a MEGA SHARD; they keep the base's class and variant)
+
+Megas are drawn as their base sprite rebuilt bigger and meaner, plus a pulsing aura behind them that spills a few
+pixels outside the 32x32 cell.
+
+| id | base | name | concept | class | palette |
+|---|---|---|---|---|---|
+| 146 | IRONMAW (#2) | MEGA IRONMAW | IRONMAW in black-chrome war armour: a chainsaw jaw, red-hot eye visor, exhaust stacks breathing fire, a spiked collar. Red heat aura | power | black chrome / molten red-orange / white-hot eye |
+| 147 | FRANKENKONG (#53) | MEGA FRANKENKONG | FRANKENKONG supercharged: tesla coils on its shoulders arcing to each other, glowing green serum veins, iron-plated fists. Green lightning aura | tech | violet fur / neon green veins / steel plates |
+| 148 | CATASTROFE (#68) | MEGA CATASTROFE | **the owner's cat, Kuro.** A regal black-and-white tuxedo cat sitting tall with a white chest and white paws, the little **nub tail**, glowing cyan eyes, a floating crown of glitch pixels and two ghost copies of itself flickering in cyan and magenta behind it. The calm, unbeatable boss of every alley. It must read as a real cat first, glitch second | tech | black / white / cyan-magenta glitch aura / gold crown |
+| 149 | SCRAPWIRE (#99) | MEGA SCRAPWIRE | the goat_os mascot ascended: the same goat head with longer twisted horns (bone and chrome), both eyes blazing (green and red), a wire halo, blood drips and a third glowing eye. Green-red signal aura | magic | goat_os palette + glowing halo |
