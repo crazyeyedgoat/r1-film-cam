@@ -283,8 +283,12 @@
         g.fillRect(c[2] > 0 ? c[0] - 2 : c[0] - L + 2, c[3] > 0 ? c[1] - 2 : c[1], L, 2);
         g.fillRect(c[2] > 0 ? c[0] - 2 : c[0], c[3] > 0 ? c[1] - 2 : c[1] - L + 2, 2, L);
       });
-      var TIPS = ['back off a hand-width', 'fill the box with the bars', 'hold still a sec', 'more light helps', 'try it sideways'];
-      var waited = U.now - (this.t0 || U.now), tip = !this.got && waited > 4000 ? TIPS[Math.floor((waited - 4000) / 2500) % TIPS.length] : null;
+      // the pocket device's lenses are FIXED focus (camera2: AF off only, min focus 0): close-ups are always blurry,
+      // so on the pocket version the advice is to hold it back, and it shows from the start
+      var TIPS = this.pocket ? ['hold it 30-40 cm back', 'fixed lens: no close-ups', 'bars across the box', 'hold still a sec', 'more light helps']
+                             : ['back off a hand-width', 'fill the box with the bars', 'hold still a sec', 'more light helps', 'try it sideways'];
+      var tipAfter = this.pocket ? 0 : 4000;
+      var waited = U.now - (this.t0 || U.now), tip = !this.got && waited > tipAfter ? TIPS[Math.floor((waited - tipAfter) / 2500) % TIPS.length] : null;
       T(g, this.got ? 'got it' : (tip || 'aim at a barcode'), 120, V.y + V.h + 6, { size: 15, align: 'center', color: this.got ? C.g : (tip ? C.amber || C.g2 : C.g2) });
       var ps = this.pocket && !this.got ? pocket.stats() : null;
       if (this.pocket && !this.got) {          // pocket diagnostics from goat_os's scanInfo(), drawn under the tip (the preview covers the box)

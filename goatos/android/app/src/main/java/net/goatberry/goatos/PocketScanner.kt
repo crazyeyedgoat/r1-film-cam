@@ -88,12 +88,17 @@ class PocketScanner(private val a: MainActivity, private val root: FrameLayout) 
                 val prev = Preview.Builder().build().also { it.setSurfaceProvider(pv.surfaceProvider) }
                 val ana = ImageAnalysis.Builder()
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                    .setTargetResolution(android.util.Size(1280, 960))
+                    .setTargetResolution(android.util.Size(1920, 1440))   // the G1's lens is fixed-focus: barcodes must be held back, so use real detail
                     .build()
                 ana.setAnalyzer(exec) { img -> analyse(img) }
                 p.unbindAll()
                 camera = p.bindToLifecycle(this, if (p.hasCamera(sel)) sel else CameraSelector.DEFAULT_BACK_CAMERA, prev, ana)
                 setupFocus()
+                // 8 MP sensor (3264x2448), 1920-wide analysis: ~1.7x zoom gets native detail on the barcode and a bigger target to aim at
+                try {
+                    val maxZ = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 1f
+                    camera?.cameraControl?.setZoomRatio(minOf(1.7f, maxZ))
+                } catch (_: Exception) {}
             } catch (e: Exception) {
                 focus = "camera error: ${e.message?.take(40)}"
                 a.js("window.onPocketScanError && window.onPocketScanError(${a.jsq(e.message ?: "camera error")})")
