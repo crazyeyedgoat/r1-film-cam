@@ -83,7 +83,7 @@
   var VN = ['normal', 'special', 'holo'], VC = function () { return [C.g, C.yellow, C.cyan]; };
   function any(a) { return !!(a[0] || a[1] || a[2]); }
   // megas stay '???' until you own one
-  function hidden(id) { return G().isMega(id) && !any(G().dexEntry(id).caught); }
+  function hidden(id) { return CB.dex && CB.dex.isHidden ? !!CB.dex.isHidden(id) : (G().isMega(id) && !any(G().dexEntry(id).caught)); }
   U.screen('dex', {
     music: 'home',
     enter: function (a) { this.sel = a.sel || 0; this.top = 0; this.detail = false; this.vsel = 0; },
@@ -161,8 +161,11 @@
       }
       var isM = G().isMega(id);
       U.panel(g, 8, 38, 224, 112, { border: isM ? C.red : v === 'holo' ? C.cyan : v === 'special' ? C.yellow : C.g3 });
-      if (e.seen[this.vsel] || e.caught[this.vsel]) U.gfx.monster(g, id, v, { x: 14, y: 44, scale: 3, frame: (t / 450 | 0) % 2, flip: true, t: t });
-      else if (seen) U.gfx.silhouette(g, id, 'normal', { x: 14, y: 44, scale: 3 }, C.g4);
+      // megas + the mythic draw an aura up to AURA_PAD px × scale outside their box: give them room (scale 2, inset)
+      var aura = isM || sp.mythic, AP = (CB.art && CB.art.AURA_PAD) || 5, ds = aura ? 2 : 3;
+      var dx = aura ? 14 + AP * ds : 14, dy = aura ? 44 + AP * ds : 44;
+      if (e.seen[this.vsel] || e.caught[this.vsel]) U.gfx.monster(g, id, v, { x: dx, y: dy, scale: ds, frame: (t / 450 | 0) % 2, flip: true, t: t });
+      else if (seen) U.gfx.silhouette(g, id, 'normal', { x: dx, y: dy, scale: ds }, C.g4);
       else T(g, '?', 62, 70, { size: 48, align: 'center', color: C.g4 });
       if (v === 'holo' && e.caught[2]) U.gfx.fx(g, 'sparkle', { x: 60 + Math.sin(t / 300) * 30, y: 90, t: t % 600, p: (t % 600) / 600 });
       T(g, '#' + U.pad(id + 1, 3), 226, 42, { size: 14, align: 'right', color: isM ? C.red2 : C.g3 });

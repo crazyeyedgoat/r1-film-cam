@@ -13,6 +13,7 @@ const { chromium } = require('playwright'); const path = require('path');
       const [k, a, c] = it.split(':'); let buf;
       if (k === 'cry') buf = await CB.sfx._render({ cry: +a, variant: +c }, 3.2);
       else if (k === 'music') buf = await CB.music._render(a, +c);
+      else if (k === 'boot') buf = await CB.sfx._render({ boot: a, from: +(c || 0) }, a === 'short' ? 3.4 : 7.5);
       else buf = await CB.sfx._render(k, it === 'evolve' || it === 'mega' ? 4.6 : 2.2);
       const d = buf.getChannelData(0), W = 1000, H = 128, cv = document.createElement('canvas'); cv.width = W; cv.height = H + 12;
       const g = cv.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, W, H + 12); const N = 512, hop = Math.max(1, Math.floor((d.length - N) / W));

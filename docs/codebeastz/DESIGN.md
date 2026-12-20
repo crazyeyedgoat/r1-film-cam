@@ -217,3 +217,36 @@ carries explicit fields `{tribe, line, stage, stages, evolve, mega}` and art/sou
 **Art**: the 50 new species need the same quality as the originals (32x32, outline, idle frames, special/holo), each
 2-stage pair recognisably the same creature; singles must be iconic on their own; megas are a big dramatic upgrade of
 the base sprite (more armour, glow, aura, may overflow the cell slightly with an aura effect), clearly the same beast.
+
+---------------------------------------------------------------------------------------------------
+## 8. PHONE EDITION (added 2026-12-20 by the lead)
+
+The owner wants to trial the game with friends: an **Android app** (installed from an APK file) and a free **web
+version for iPhone** (installable to the home screen, no App Store, no paid Apple account). The **G1 version must stay
+exactly as it is** (same files, same boot via goat_os, same controls). One shared game; a platform layer picks the mode.
+
+* **Name:** "CODEBEASTZ" is a placeholder. The title/logo text must come from ONE constant (`CB.TITLE`), so a rename is a
+  one-line change. Don't bake the name into images.
+* **Modes** (`CB.platform.kind`): `'g1'` (goat_os bridge present — unchanged), `'app'` (inside the Capacitor Android app),
+  `'web'` (any other browser: iPhone/Android/desktop — the phone layout).
+* **Phone layout (app + web):** the 240x320 game screen sits at the top, crisp, integer-scaled where possible; below it a
+  **virtual handheld scanner shell** (a nod to Skannerz / V-pets, goat_os grime): a scroll **wheel/dial** you swipe up/down
+  (= wheel), an **A** button (= press), a **B** button (= hold/back; long-press B = hold), plus a big **SCAN** trigger
+  that jumps to the scanner. Direct taps on menu rows keep working. Portrait only, respects notches/safe areas,
+  no page scroll/zoom/bounce, works one-handed.
+* **Boot (NOT the G1's):** must NOT feature Scrapwire. ~1.5 s nod to goat_os (green terminal lines, a few glyphs:
+  e.g. `goat_os // spawning <title>.exe`), then CODEBEASTZ's own identity: a barcode materialises, a red laser sweeps it,
+  the bars tear apart into claw marks / monster silhouettes (from the roster, not Scrapwire) rushing past, an egg cracks
+  into the logo (`CB.TITLE`) + tagline "scan. hatch. fight. breed.". First launch ~7 s; later launches ~3 s; tap skips.
+  Sound + haptics in sync. Then a short goat-styled loading screen while assets warm up.
+* **Android app:** Capacitor wrapper (project in `apps/codebeastz-android/` at the repo root), built by GitHub Actions into
+  an APK release `codebeastz-N`. Native barcode scanning via ML Kit (`@capacitor-mlkit/barcode-scanning`), falling back to
+  the JS reader (`CB.reader` + `src/blurean.js`) if Play Services are missing. Haptics via `@capacitor/haptics`.
+  Immersive full screen, app icon + adaptive icon, Android 12+ system splash = dark background + icon, then our boot.
+  Signing: workflow uses secrets `CB_KEYSTORE_B64 / CB_KEYSTORE_PASS / CB_KEY_ALIAS / CB_KEY_PASS` when present (so
+  friends can update over the top), else a debug build. Never put keys in the repo.
+* **Web/iPhone:** `manifest.webmanifest`, service worker (offline after first load), iOS home-screen meta tags + icons, a
+  one-time hint "Share → Add to Home Screen". Camera scanning uses the JS reader (phone cameras autofocus up close).
+  Vibration where the browser allows (Android web yes, iOS no).
+* **Online play is NOT in this phase** (friend codes / trades / battles come next) — but keep saves and the battle engine
+  ready for it (no DOM in the engine, deterministic RNG).

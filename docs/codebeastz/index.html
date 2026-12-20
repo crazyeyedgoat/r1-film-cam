@@ -4,7 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#030504">
-<title>codebeastz</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DATAVORE">
+<meta name="format-detection" content="telephone=no">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>datavore</title>
 <style>
   @font-face { font-family: VT323; src: url(ui/fonts/vt323.woff2) format("woff2"); font-display: block; }
   @font-face { font-family: "Share Tech Mono"; src: url(ui/fonts/share-tech-mono.woff2) format("woff2"); font-display: block; }
@@ -13,6 +20,17 @@
   #stage { position: absolute; overflow: hidden; background: #030504; }
   #cam { position: absolute; display: none; object-fit: cover; background: #000; }
   #cv { position: absolute; left: 0; top: 0; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; }
+  /* PHONE EDITION (html.phone): handheld shell canvas behind the game screen; G1 never gets these classes */
+  html.phone, html.phone body { position: fixed; inset: 0; overscroll-behavior: none; touch-action: none; background: #000; }
+  html.phone * { touch-action: none; -webkit-touch-callout: none; }
+  #shell { position: absolute; display: block; }
+  html.phone #stage { border-radius: 2px; box-shadow: 0 0 0 1px #000, 0 0 18px rgba(125,255,160,0.08); }
+  #bootcv { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 50; background: #030504; touch-action: none; }
+  #rotate { display: none; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    html.phone #rotate { display: flex; position: fixed; inset: 0; z-index: 60; background: #030504; color: #7dffa0;
+      font: 26px VT323, monospace; align-items: center; justify-content: center; }
+  }
   #boot { position: absolute; inset: 0; color: #3fa868; font: 16px VT323, monospace; display: flex; align-items: center; justify-content: center; }
 </style>
 </head>
@@ -25,10 +43,12 @@
 
 <!-- load order (DESIGN.md §4): vendor → audio → art → src → ui -->
 <!--MODULES-->
+<script src="src/platform.js"></script>
 <script src="vendor/zxing-library-0.21.3.min.js"></script>
 <script src="audio/sfx.js"></script>
 <script src="audio/music.js"></script>
 <script src="art/sprites.js"></script>
+<script src="art/boot.js"></script>
 <script src="src/rng.js"></script>
 <script src="src/data.js"></script>
 <script src="src/mon.js"></script>
@@ -45,6 +65,7 @@
 <script src="ui/core.js"></script>
 <script src="ui/adapters.js"></script>
 <script src="ui/game.js"></script>
+<script src="ui/phone.js"></script>
 <script src="ui/screens/boot.js"></script>
 <script src="ui/screens/hatch.js"></script>
 <script src="ui/screens/home.js"></script>

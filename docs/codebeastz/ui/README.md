@@ -1,4 +1,4 @@
-# ui/ — GUI + integration (owner: GUI)
+# ui/ — GUI + integration (owner: GUI) — DATAVORE
 
 Everything you see and press. One 240x320 logical canvas (`#cv`), plus the camera `<video id="cam">` behind it on the scan screen.
 
@@ -8,6 +8,7 @@ Everything you see and press. One 240x320 logical canvas (`#cv`), plus the camer
 | `core.js` | canvas + fit (backing store 240·RES × 320·RES, RES=2 on the G1 → 480x640, 1:1 with the panel at DPR 1.25), ~30 fps loop, screen manager (`go` / `push` / `pop`, venetian wipe), effects (`shake`, `flash`, `toast`, `after`), text + panel/list/bar helpers, scanline overlay, **input router** |
 | `adapters.js` | `CB.ui.gfx` (ART: monster/egg/icon/backdrop/fx/silhouette) and `CB.ui.snd` (SOUND: sfx/cry/music/loop). Placeholder drawing / beeps if a module or function is missing. |
 | `game.js` | `CB.ui.G`: roster helpers (`chain`, `isMega`, `isSingle`, `evoStatus`, `canMega`/`doMega`) read `CB.data.SPECIES`, never the id; the only place screens touch the engine (CB.data/mon/scan/game/battle/breed/train/items/dex/save), every call guarded |
+| `phone.js` | PHONE EDITION (app/web only, no-op on the G1): handheld shell (ART `shellLayout/drawShell`) on a full-viewport canvas with the game screen in its hole; dial/A/B/long-B/SCAN → the same input router; boot (ART `drawBoot` + SOUND `CB.sfx.boot`, haptic pulses, tap to skip, long first launch / short after) → loading (`drawLoading`, `loading` music) → title; haptics via `CB.sfx.haptic` → `CB.platform.haptic` (after the first touch); iPhone/Android install hint; Android back = B; landscape guard |
 | `main.js` | boot: fonts, saved options, load save, first screen (`?screen=name` for testing) |
 | `screens/boot.js` | title, intro, options, confirm (modal), msg (modal) |
 | `screens/hatch.js` | hatch (wheel warms, press taps, 4 taps → burst → reveal), name (wheel letter picker), firstKeep |

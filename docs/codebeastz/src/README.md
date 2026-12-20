@@ -204,6 +204,38 @@ How each frame is read:
 Measured on a desktop: main-thread cost is 4–7 ms per frame and worker time 11–40 ms. An empty frame never runs a full-image
 TRY_HARDER pass on the main thread.
 
+## platform.js — `CB.TITLE`, `CB.platform` (PHONE EDITION, DESIGN §8)
+`CB.TITLE = 'DATAVORE'` and `CB.TAGLINE` are the only place the name lives. `copy-web.js` also stamps it into the Android app name.
+Load `src/platform.js` early (before `ui/`). It has no dependencies.
+- `kind`: `'g1'` when goat_os's `window.GoatNative` bridge is present (the G1 behaves exactly as before), `'app'` inside Capacitor,
+  `'web'` everywhere else. Override with `?platform=g1|app|web`, which is remembered; `?platform=auto` clears it.
+- Device info: `isPhone`, `isIOS`, `isAndroid`, `standalone`.
+- `vibrateSupported`: true in the app and in Android browsers; false on iOS and on the G1.
+- `haptic('tick'|'select'|'hit'|'crit'|'capture'|'hatch'|'levelUp'|'success'|'error'|'heavy' | ms | [ms…])`. In the app it uses Capacitor
+  Haptics; on the web it uses `navigator.vibrate`; elsewhere it does nothing. Rapid tick/select buzzes are rate-limited.
+- `scanNative(opts)` exists **only when kind is 'app'** (it is null elsewhere). It opens ML Kit's Google code scanner and resolves to
+  `{text, format, native:true}` or null. When it is null, `lastScanError` says why:
+  - `'cancelled'`: the user backed out, so stay in native mode.
+  - `'installing'`: the scanner module is still downloading.
+  - `'unsupported'`, `'permission'` or `'error: …'`: use the camera with `CB.reader`.
+- `share(text)` → Promise<bool>. It uses the native share sheet, then Web Share, then the clipboard.
+- `installHint()` → `{show, ios|android, text, prompt?()}` for a web-only "add to home screen" hint. `dismissInstallHint()` hides it for good.
+- `onBack(fn)`: the Android back button in the app. Return true from `fn` if you handled it.
+- Side effects:
+  - It sets `<html data-platform>`.
+  - In `'web'` only, it adds the manifest, theme colour and iOS home-screen tags, then registers `sw.js`.
+  - It never registers the service worker on the G1 or in the app.
+
+## Packaging (CODE)
+- **PWA:** `manifest.webmanifest`, `sw.js` and `icons/`. The service worker:
+  - Precaches index.html, every script it lists, the decoder worker, fonts and icons.
+  - Same-origin requests in this folder only.
+  - Network-first for pages and scripts (3.5 s timeout), cache-first for the rest. Bump `VERSION` to reset the cache.
+- **Android:** the Capacitor 9 project is in `apps/codebeastz-android` (package `net.goatberry.datavore`).
+  - `scripts/copy-web.js` copies only the game files into `www/`.
+  - `scripts/make-icons.js` builds every icon from ART's `art/icons/` when present, else a placeholder.
+  - CI is `.github/workflows/datavore-android.yml`. It runs the engine tests, builds, and publishes a release `datavore-N`.
+
 ---------------------------------------------------------------------------------------------------
 ## Extensions beyond DESIGN.md §4 (nothing in §4 changed)
 - **Scan:** `decode` also returns kind `'invalid'`, `cooldown`/`nextAt`, `enemy`/`mon`/`egg`/`item`/`scrap`/`glitch`/`text`.

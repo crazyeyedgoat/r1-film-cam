@@ -27,6 +27,7 @@
     tribe: ['#e07a2a', '#9be34a', '#5ff4ff']
   };
   U.FONT = 'VT323, "Share Tech Mono", monospace';
+  U.title = function () { return (CB.TITLE || 'CODEBEASTZ'); };          // the game's name lives in ONE constant (CB.TITLE)
 
   // ---- DOM ----
   var stage, cv, g, video, RES = 2;
@@ -45,11 +46,14 @@
     var vw = window.innerWidth || W, vh = window.innerHeight || H;
     var sc = Math.min(vw / W, vh / H);
     var cw = Math.floor(W * sc), ch = Math.floor(H * sc);
+    var pr = U.phoneRect ? U.phoneRect(vw, vh) : null;          // phone edition: the shell decides where the screen goes
+    if (pr) { cw = Math.round(pr.w); ch = Math.round(pr.h); sc = cw / W; stage.style.left = Math.round(pr.x) + 'px'; stage.style.top = Math.round(pr.y) + 'px'; }
+    else { stage.style.left = Math.floor((vw - cw) / 2) + 'px'; stage.style.top = Math.floor((vh - ch) / 2) + 'px'; }
     stage.style.width = cw + 'px'; stage.style.height = ch + 'px';
-    stage.style.left = Math.floor((vw - cw) / 2) + 'px'; stage.style.top = Math.floor((vh - ch) / 2) + 'px';
     U.scale = sc;
     var dpr = window.devicePixelRatio || 1;
-    var res = Math.max(2, Math.min(4, Math.round(cw * dpr / W)));
+    var res = Math.max(2, Math.min(4, pr ? Math.ceil(cw * dpr / W - 0.05) : Math.round(cw * dpr / W)));
+    if (pr) cv.style.imageRendering = Math.abs(cw * dpr - W * res) < 1 ? 'pixelated' : 'auto';   // exact → pixels; downscale → smooth
     if (res !== RES || cv.width !== W * res) { RES = res; cv.width = W * RES; cv.height = H * RES; overlay = null; }
     U.RES = RES;
   }
@@ -296,7 +300,8 @@
     y = y == null ? H - 13 : y;
     ctx.fillStyle = 'rgba(3,5,4,0.9)'; ctx.fillRect(0, y - 1, W, 14);
     ctx.fillStyle = C.g4; ctx.fillRect(0, y - 1, W, 1);
-    var parts = arr.map(function (a) { return a[0] + ':' + a[1]; }).join('  ');
+    var ph = U.isPhone && U.isPhone();      // phone shell: name the real buttons
+    var parts = arr.map(function (a) { var k = a[0]; if (ph) k = { wheel: 'dial', press: 'A', hold: a[1] === 'charge' ? 'hold B' : 'B', release: 'let go' }[k] || k; return k + ':' + a[1]; }).join('  ');
     text(ctx, parts, W / 2, y + 1, { size: 12, align: 'center', color: C.g3 === C.g3 ? '#4f8f66' : C.g2, shadow: false });
   };
 

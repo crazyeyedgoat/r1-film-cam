@@ -11,7 +11,7 @@ var fs = require('fs'), path = require('path');
 var { chromium } = require('playwright');
 var APP = path.resolve(__dirname, '..'), GAME = path.resolve(APP, '../../docs/codebeastz');
 var RES = path.join(APP, 'android/app/src/main/res'), WEB = path.join(GAME, 'icons');
-var ART_FG = path.join(GAME, 'art/icons/icon-foreground.png'), ART_FULL = path.join(GAME, 'art/icons/icon-full.png');
+var ART_FG = path.join(GAME, 'art/icons/adaptive-fg.png'), ART_FULL = path.join(GAME, 'art/icons/icon-1024.png');   // ART's files
 
 (async function () {
   var b = await chromium.launch(), p = await b.newPage();

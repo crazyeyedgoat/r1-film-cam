@@ -26,8 +26,8 @@
 
   // ---------- logo ----------
   U.drawLogo = function (g, x, y, t, size) {
-    size = size || 40;
-    var s = 'CODEBEASTZ';
+    var s = U.title().toUpperCase();
+    size = Math.min(size || 40, Math.floor(560 / Math.max(1, s.length)));     // fits 224 px whatever the name
     g.save();
     g.font = size + 'px ' + U.FONT; g.textAlign = 'center'; g.textBaseline = 'top';
     var gl = (Math.sin(t / 700) > 0.86) || ((t / 90 | 0) % 37 === 0);
@@ -64,7 +64,7 @@
       U.drawRain(g, t, 0.55);
       g.fillStyle = 'rgba(3,5,4,0.55)'; g.fillRect(0, 60, 240, 90);
       U.drawLogo(g, 120, 72, t, 42);
-      T(g, 'a barcode beast thing for the G1', 120, 116, { size: 13, align: 'center', color: C.g2 });
+      T(g, U.isPhone && U.isPhone() ? (CB.TAGLINE || 'scan. hatch. fight. breed.') : 'a barcode beast thing for the G1', 120, 116, { size: 13, align: 'center', color: C.g2 });
       T(g, 'v0.1 // goat_os', 120, 130, { size: 11, align: 'center', color: C.g3 });
       // monster parade
       var ids = U.G.paradeIds();
@@ -150,7 +150,7 @@
         lines.push('beasts: ' + st.team.length + ' team / ' + (st.box ? st.box.length : 0) + ' box');
       }
       for (var i = 0; i < lines.length; i++) T(g, lines[i], 18, 168 + i * 15, { size: 14, color: C.g2 });
-      T(g, 'double/triple press exits to goat_os', 120, 282, { size: 12, align: 'center', color: C.g3 });
+      if (!(U.isPhone && U.isPhone())) T(g, 'double/triple press exits to goat_os', 120, 282, { size: 12, align: 'center', color: C.g3 });
       U.hints(g, [['wheel', 'move'], ['press', 'change'], ['hold', 'back']]);
     },
     input: function (k, a) {

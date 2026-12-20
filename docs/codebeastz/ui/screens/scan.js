@@ -43,6 +43,7 @@
       } catch (e) { cam.focus = 'n/a'; }
       if (!cam.starting) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // left the screen meanwhile
       cam.stream = s; v.srcObject = s;
+      if (U.isPhone && U.isPhone()) { try { s.getVideoTracks()[0].applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () { }); } catch (e) { } }
       await v.play().catch(function () { });
       await new Promise(function (r) { if (v.readyState >= 2) r(); else v.addEventListener('loadeddata', r, { once: true }); setTimeout(r, 3000); });
       cam.ready = v.readyState >= 2;
@@ -102,12 +103,33 @@
     music: 'scan',
     enter: function (a) {
       this.mode = a.mode || 'normal'; this.sel = 0; this.got = null; this.gotT = 0; this.busy = false; this.lastTry = 0; this.t0 = U.now;
-      cam.start(); placeVideo(true);
+      // phone app: the native (ML Kit) scanner when the platform has it; everything else uses the camera + JS reader
+      this.native = !!(U.isPhone && U.isPhone() && CB.platform && CB.platform.scanNative && !U._nativeScanBroken);
+      if (this.native) { this.sel = 2; placeVideo(false); } else { cam.start(); placeVideo(true); }
       U.snd.sfx('scanStart');
+    },
+    // phone: the shell's SCAN trigger (and A on 'open scanner') lands here
+    onScan: function () {
+      if (this.got) return;
+      if (!this.native) { U.snd.sfx('tick'); U.toast(cam.ready ? 'aim the camera at a barcode' : 'camera offline. type the digits', 1200); return; }
+      if (this.nativeBusy) return;
+      var self = this; this.nativeBusy = true; U.snd.sfx('scanStart');
+      Promise.resolve().then(function () { return CB.platform.scanNative(); }).then(function (r) {
+        self.nativeBusy = false;
+        if (U.curName() !== 'scan') return;
+        if (r && (r.text || typeof r === 'string')) { var raw = String(r.text || r).trim(); self.onCode(/^[0-9 ]+$/.test(raw) ? raw.replace(/\D/g, '') : raw, 'native', r.format); }
+        else U.toast('no code read', 1000);
+      }, function (e) {
+        self.nativeBusy = false;
+        var msg = String(e && (e.message || e.code || e) || '');
+        if (/cancel/i.test(msg)) return;
+        U._nativeScanBroken = true; self.native = false; cam.start(); placeVideo(true);
+        U.toast('native scanner unavailable. using the camera', 1600);
+      });
     },
     exit: function () { cam.stop(); placeVideo(false); },
     items: function () {
-      return [{ label: 'type digits' }, { label: 'demo codes' }, { label: 'flip camera' }, { label: this.mode === 'first' ? 'back' : 'home' }];
+      return [{ label: 'type digits' }, { label: 'demo codes' }, this.native ? { label: 'open scanner', color: C.red2 } : { label: 'flip camera' }, { label: this.mode === 'first' ? 'back' : 'home' }];
     },
     update: function (dt) {
       if (this.got) {
@@ -115,6 +137,7 @@
         if (this.gotT > 1000 && !this.left) { this.left = true; U.go('reveal', { digits: this.got, mode: this.mode, format: this.gotFormat }); }
         return;
       }
+      if (this.native) return;
       placeVideo(true);
       if (cam.ready && !this.busy && U.now - this.lastTry > 250) {
         var self = this; this.busy = true; this.lastTry = U.now;
@@ -144,6 +167,14 @@
         var shown = this.got.split('').map(function (c, i) { return i < p * 14 ? c : String.fromCharCode(48 + ((t / 40 + i * 3) % 10 | 0)); }).join('');
         T(g, shown, 120, V.y + 98, { size: 20, align: 'center', color: C.bone });
         T(g, 'decoding...', 120, V.y + 122, { size: 14, align: 'center', color: C.g2 });
+      } else if (this.native) {
+        // native scanner: a big trigger in the viewfinder
+        U.rect(g, V.x, V.y, V.w, V.h, '#050a07');
+        var pul = 0.5 + 0.5 * Math.sin(t / 260);
+        g.fillStyle = 'rgba(209,26,42,' + (0.25 + 0.2 * pul).toFixed(3) + ')'; g.fillRect(V.x + 30, V.y + 40, V.w - 60, 70);
+        U.frame(g, V.x + 30, V.y + 40, V.w - 60, 70, C.red2);
+        T(g, this.nativeBusy ? 'scanning...' : 'SCAN', 120, V.y + 52, { size: 40, align: 'center', color: C.bone, glow: C.red });
+        T(g, 'tap here or hit the SCAN trigger', 120, V.y + 118, { size: 14, align: 'center', color: C.g2 });
       } else if (cam.ready) {
         g.clearRect(V.x, V.y, V.w, V.h);     // the <video> shows through
         // laser
@@ -181,10 +212,12 @@
     input: function (k, a) {
       if (this.got) return;
       var self = this;
+      if (k === 'tap' && this.native && a.y >= VF.y && a.y <= VF.y + VF.h) { this.onScan(); return; }
       if (k === 'tap') { var i = U.listHit(a, 24, 228, 192, 17, 0, 4, 4); if (i < 0) return; this.sel = i; k = 'press'; }
       U.menuInput(this, k, a, 4, function (i) {
         if (i === 0) U.go('digits', { mode: self.mode });
         else if (i === 1) U.go('demo', { mode: self.mode });
+        else if (i === 2 && self.native) self.onScan();
         else if (i === 2) { cam.facing = cam.facing === 'user' ? 'environment' : 'user'; U.toast(cam.facing === 'user' ? 'eye: turning to you' : 'eye: turning out', 1000); cam.start(); }
         else self.back();
       }, function () { self.back(); });

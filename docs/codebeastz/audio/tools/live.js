@@ -34,5 +34,23 @@ const { chromium } = require('playwright'); const path = require('path');
     log.push('ctx time advanced ' + (CB._audio.peek().ctx.currentTime - t0).toFixed(2) + 's');
     return log;
   });
+  // boot with autoplay BLOCKED: it must wait silently, then join at the visual position on the first tap
+  const b2 = await chromium.launch({ args: ['--autoplay-policy=document-user-activation-required'] });
+  const p2 = await b2.newPage(); p2.on('pageerror', e => errs.push(String(e)));
+  await p2.goto('file://' + path.join(__dirname, '../preview.html'));
+  await p2.evaluate(async () => {   // simulate a phone: the context stays suspended and resume() refuses until a real tap
+    const ch = CB._audio.get(); await ch.ctx.suspend(); const real = ch.ctx.resume.bind(ch.ctx); let tapped = false;
+    addEventListener('pointerdown', () => { tapped = true; }, { capture: true, once: true });
+    ch.ctx.resume = () => tapped ? real() : Promise.reject(new Error('not allowed'));
+    window._boot = CB.sfx.boot({ short: false }); window._t0 = performance.now();
+  });
+  await p2.waitForTimeout(1500);
+  const before = await p2.evaluate(() => ({ started: _boot.started, ctx: CB._audio.peek() ? CB._audio.peek().ctx.state : 'none' }));
+  await p2.mouse.click(200, 300); await p2.waitForTimeout(300);
+  const after = await p2.evaluate(() => ({ started: _boot.started, ctx: CB._audio.peek().ctx.state, joinedAtMs: Math.round(performance.now() - _t0) }));
+  await p2.evaluate(() => _boot.skip()); await p2.waitForTimeout(200);
+  const short = await p2.evaluate(() => { const c = CB.sfx.boot({ short: true }); return { started: c.started, dur: c.duration }; });
+  r.push('boot locked: before tap ' + JSON.stringify(before) + ' / after tap ' + JSON.stringify(after) + ' / short boot (unlocked now) ' + JSON.stringify(short));
+  await b2.close();
   console.log(r.join('\n')); console.log('errors:', errs.length ? errs : 'none'); await b.close();
 })();

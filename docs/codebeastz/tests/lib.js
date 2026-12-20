@@ -21,7 +21,7 @@ function serve() {
 async function open(opts = {}) {
   const { srv, url } = await serve();
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
-  const ctx = await browser.newContext({ viewport: { width: opts.w || 384, height: opts.h || 512 }, deviceScaleFactor: opts.dpr || 1.25, permissions: ['camera'] });
+  const ctx = await browser.newContext(Object.assign({ viewport: { width: opts.w || 384, height: opts.h || 512 }, deviceScaleFactor: opts.dpr || 1.25, permissions: ['camera'] }, opts.ctx || {}));
   const page = await ctx.newPage();
   const errors = [], logs = [];
   page.on('console', (m) => { const t = m.type(); if (t === 'error') errors.push(m.text()); else if (t === 'warning') logs.push('warn: ' + m.text()); });
@@ -29,9 +29,11 @@ async function open(opts = {}) {
   page.on('requestfailed', (r) => errors.push('requestfailed: ' + r.url()));
   page.on('response', (r) => { if (r.status() >= 400) errors.push('http ' + r.status() + ': ' + r.url()); });
   if (opts.clear !== false) await page.addInitScript(() => { if (!sessionStorage.getItem('cbz-test-init')) { localStorage.clear(); sessionStorage.setItem('cbz-test-init', '1'); } });
+  // G1 runs inside goat_os's WebView, which exposes window.GoatNative → platform 'g1'. Phone tests pass {g1:false}.
+  if (opts.g1 !== false) await page.addInitScript(() => { window.GoatNative = { isNative: () => true }; });
   if (opts.init) await page.addInitScript(opts.init);
   await page.goto(url + (opts.query || ''));
-  await page.waitForFunction(() => window.CB && CB.ui && CB.ui.curName && CB.ui.curName() !== '');
+  if (!opts.noWait) await page.waitForFunction(() => window.CB && CB.ui && CB.ui.curName && CB.ui.curName() !== '', null, { timeout: 20000 });
   const T = {
     page, errors, logs, url,
     wait: (ms) => page.waitForTimeout(ms),

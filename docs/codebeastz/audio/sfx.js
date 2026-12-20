@@ -1,4 +1,4 @@
-/* CODEBEASTZ — sound effects. Owner: SOUND. Everything is synthesised live with WebAudio (no files).
+/* DATAVORE — sound effects. Owner: SOUND. Everything is synthesised live with WebAudio (no files).
  *
  *   CB.sfx.play(name, {vol, p, n}?) -> approx duration in seconds (0 if muted / unknown)
  *   CB.sfx.cry(speciesId, variant)  -> duration in seconds. Deterministic per species; tribe-flavoured.
@@ -517,6 +517,10 @@
       tone("pulse25", n(81), 0, t + 0.12, 0.002, 0.07, 0.1);
     },
 
+    bootSkip: function (t) {                   // tap-to-skip the boot: a CRT snap-off zap
+      tone("sine", 3200, 200, t, 0.002, 0.14, 0.1); noise(t, 0.001, 0.08, 0.25, "bandpass", 4000, 500, 3);
+      boom(t + 0.02, 120, 45, 0.15, 0.3);
+    },
     /* ---- extras ---- */
     swap: function (t) {                       // recall / send out: teleport zap down then up
       tone("sine", 2400, 300, t, 0.003, 0.14, 0.12); noise(t, 0.003, 0.14, 0.1, "bandpass", 4000, 600, 3);
@@ -531,7 +535,7 @@
 
   /* per-sound trims (level balancing from audio/CHECK.md) and approx durations (s) for GUI sequencing */
   var TRIM = {"tick":5.48,"textBlip":3.57,"select":2.26,"back":1.96,"error":2.03,"scanStart":2.01,"scanBeep":2.33,"scanFail":0.83,"encounter":1,"eggWarm":1.05,"eggCrack":5.95,"hatch":3,"keep":1.83,"dissolve":2.02,"captureShake":1,"capture":3.32,"captureFail":2.43,"hitMagic":2.29,"hitTech":1.91,"hitPower":0.55,"crit":0.9,"miss":4.01,"faint":0.83,"statUp":2.47,"statDown":4.08,"heal":1.82,"levelUp":2,"evolve":1,"breed":1,"train":2.42,"trainPerfect":1,"victory":1.43,"defeat":0.74,"holoShine":4.18,"mega":1.28,"megaShard":2.94,"specialShine":2.82,"item":1.96,"coin":1.66,"lowHp":3.63,"swap":1.62,"run":4.65};
-  var DUR = {"tick":0.08,"textBlip":0.09,"select":0.15,"back":0.15,"error":0.29,"scanStart":0.46,"scanBeep":0.56,"scanFail":0.38,"encounter":1.11,"eggWarm":0.18,"eggCrack":0.19,"hatch":1.18,"keep":0.38,"dissolve":1.16,"captureShake":0.19,"capture":1.2,"captureFail":0.52,"hitMagic":0.52,"hitTech":0.22,"hitPower":0.25,"crit":0.31,"miss":0.25,"faint":1.16,"statUp":0.26,"statDown":0.34,"heal":0.55,"levelUp":0.94,"evolve":3.17,"mega":4.05,"megaShard":0.95,"breed":1.28,"train":0.12,"trainPerfect":0.51,"victory":1.3,"defeat":1.77,"holoShine":1.04,"specialShine":0.44,"item":0.27,"coin":0.21,"lowHp":0.23,"swap":0.46,"run":0.44};
+  var DUR = {"tick":0.08,"textBlip":0.09,"select":0.15,"back":0.15,"error":0.29,"scanStart":0.46,"scanBeep":0.56,"scanFail":0.38,"encounter":1.11,"eggWarm":0.18,"eggCrack":0.19,"hatch":1.18,"keep":0.38,"dissolve":1.16,"captureShake":0.19,"capture":1.2,"captureFail":0.52,"hitMagic":0.52,"hitTech":0.22,"hitPower":0.25,"crit":0.31,"miss":0.25,"faint":1.16,"statUp":0.26,"statDown":0.34,"heal":0.55,"levelUp":0.94,"evolve":3.17,"mega":4.05,"megaShard":0.95,"breed":1.28,"train":0.12,"trainPerfect":0.51,"victory":1.3,"defeat":1.77,"holoShine":1.04,"specialShine":0.44,"item":0.27,"coin":0.21,"lowHp":0.23,"bootSkip":0.17,"swap":0.46,"run":0.44};
 
   /* ---------- species cries ---------- */
   // contour shapes: [time fraction, pitch multiplier]
@@ -775,6 +779,182 @@
     return (variant === 2 ? 1.9 : 1.4) * K;
   }
 
+  /* ---------- PHONE BOOT (DESIGN §8): soundtrack + haptics synced to the boot's cue times ---------- */
+  // Default cues (ms). CB.art.BOOT_CUES ({long:{...}, short:{...}} or a flat table) overrides any key it has.
+  var BOOT_DEFAULT = {
+    long:  { goat: 0, goatOk: 1250, barcode: 1500, laser: 2000, beep: 2750, tear: 2950, stampede: 3350, egg: 5000, crack: 5650, logo: 6000, tagline: 6450, end: 7000 },
+    short: { goat: 0, goatOk: 420,  barcode: 480,  laser: 620,  beep: 1050, tear: 1180, stampede: 1380, egg: 1950, crack: 2150, logo: 2300, tagline: 2550, end: 3000 }
+  };
+  var STAMPEDE = { long: [[5, 0], [50, 300], [80, 620], [35, 950]], short: [[50, 0], [80, 230]] };   // [species, ms after 'stampede'] — roster beasts, never Scrapwire
+  function bootCues(o) {
+    var short = !!(o && o.short), c = {}, k, base = BOOT_DEFAULT[short ? "short" : "long"];
+    var src = (o && o.cues) || (CB.art && CB.art.BOOT_CUES);
+    if (src && (src.long || src.short)) src = src[short ? "short" : "long"];
+    for (k in base) c[k] = base[k];
+    if (src) for (k in src) if (typeof src[k] === "number" && isFinite(src[k])) c[k] = src[k];
+    return c;
+  }
+  function bootEvents(c, short) {
+    var E = [];
+    function at(ms, fn) { E.push([ms, fn]); }
+    var span = function (a, b) { return Math.max(0.05, (c[b] - c[a]) / 1000); };
+    // 1. goat_os nod: CRT hum, terminal line clicks, matrix-rain glyph blips, "ok" chirp
+    at(c.goat, function (t) { var hm = tone("sawtooth", 60, 61, t, 0.2, span("goat", "barcode"), 0.05, filt("lowpass", 500, 0, t, 1, 1)); vib(hm, 7, 1.5, t, span("goat", "barcode")); });
+    var lineMs = short ? 70 : 115;
+    for (var m = c.goat + 40, i = 0; m < c.goatOk - 30; m += lineMs, i++) (function (m, i) {
+      at(m, function (t) {
+        noise(t, 0.001, 0.012, 0.22, "bandpass", 2800 + (i % 3) * 300, 0, 5);
+        for (var j = 0; j < (short ? 2 : 3); j++) { var f = n(pick([84, 87, 89, 91, 94, 96])); tone("square", f, f * 0.62, t + 0.02 + j * 0.026, 0.001, 0.022, 0.045); }
+      });
+    })(m, i);
+    at(c.goatOk, function (t) { tone("pulse25", n(88), 0, t, 0.002, 0.05, 0.08); tone("pulse25", n(95), 0, t + 0.06, 0.002, 0.08, 0.08); });
+    // 2. barcode materialises: a swelling glitch shimmer
+    at(c.barcode, function (t) {
+      var d = span("barcode", "laser");
+      rtone("pulse12", n(76), n(88), t, d, 0.06); noise(t, d, 0.02, 0.1, "bandpass", 500, 5000, 3);
+      for (var j = 0; j < 6; j++) tone("square", rnd(600, 2400), 0, t + d * (j / 6) * (j / 6), 0.001, 0.015, 0.04 + j * 0.008);
+    });
+    // 3. red laser sweeps the bars, then the scanner beep + decode chatter
+    at(c.laser, function (t) {
+      var d = span("laser", "beep"), bp = filt("bandpass", 300, 4500, t, d, 6);
+      [["sawtooth", 150, 1600, 0.4, bp], ["sine", 900, 3600, 0.06, O]].forEach(function (v) {   // held sweep, cut by the beep
+        var o = osc(v[0]), g = C.createGain(); o.frequency.setValueAtTime(v[1], t); o.frequency.exponentialRampToValueAtTime(v[2], t + d);
+        g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(v[3], t + 0.03); g.gain.setValueAtTime(v[3], t + d - 0.02); g.gain.linearRampToValueAtTime(0, t + d);
+        o.connect(g); g.connect(v[4]); o.start(t); o.stop(t + d + 0.02); if (v[0] === "sine") vib(o, 30, 60, t, d);
+      });
+      var bz = tone("square", 118, 122, t, 0.02, d, 0.05, filt("lowpass", 900, 0, t, 1, 1)); vib(bz, 50, 6, t, d);
+    });
+    at(c.beep, function (t) {
+      tone("square", 1975, 0, t, 0.002, 0.09, 0.12); tone("sine", 1975, 0, t, 0.002, 0.1, 0.18);
+      for (var j = 0; j < (short ? 4 : 7); j++) tone("square", n(pick([84, 87, 89, 91, 94])), 0, t + 0.11 + j * 0.02, 0.001, 0.013, 0.05);
+    });
+    // 4. the bars tear apart: glitchy rip, claw slashes, sub hit
+    at(c.tear, function (t) {
+      var d = dist(4);
+      noise(t, 0.003, 0.36, 0.45, "bandpass", 6500, 220, 2, d);
+      fm("sawtooth", 900, 55, 2.3, 5, t, 0.003, 0.4, 0.14, d);
+      [0, 0.06, 0.12].forEach(function (x, j) { noise(t + x, 0.001, 0.07, 0.3, "highpass", 7000 - j * 1500, 2000, 1); });
+      boom(t + 0.02, 140, 32, 0.4, 0.45, d);
+      stutter(t + 0.12, short ? 5 : 8, 0.07);
+    });
+    // 5. stampede: thunder underfoot, whoosh, roster cries rushing past
+    at(c.stampede, function (t) {
+      var d = span("stampede", "egg"), step = 0.105, k = 0;
+      for (var x = 0; x < d - 0.05; x += step, k++) { var v = Math.sin(Math.PI * Math.min(1, x / d)); boom(t + x, 75, 38, 0.1, 0.12 + 0.3 * v); noise(t + x, 0.001, 0.05, 0.05 + 0.12 * v, "lowpass", 700, 0, 1); }
+      noise(t, d * 0.45, d * 0.55, 0.12, "bandpass", 400, 2600, 1.5);
+    });
+    STAMPEDE[short ? "short" : "long"].forEach(function (sp) {
+      at(c.stampede + sp[1], function (t) {
+        var rush = C.createGain(), lp = C.createBiquadFilter(); lp.type = "lowpass"; lp.Q.value = 0.8;
+        rush.connect(lp); lp.connect(O);
+        rush.gain.setValueAtTime(0.0001, t); rush.gain.exponentialRampToValueAtTime(0.8, t + 0.18); rush.gain.exponentialRampToValueAtTime(0.0001, t + 1.1);
+        lp.frequency.setValueAtTime(900, t); lp.frequency.exponentialRampToValueAtTime(6500, t + 0.2); lp.frequency.exponentialRampToValueAtTime(1100, t + 1.1);
+        cryImpl(sp[0], 0, t, { semi: 0, len: short ? 0.8 : 1, gain: 1, dest: rush });
+      });
+    });
+    // 6. the egg: a couple of wobble knocks (long only), then it cracks wide open
+    if (!short) [0, 260].forEach(function (x) { at(c.egg + x, function (t) { var w = tone("triangle", 260, 300, t, 0.02, 0.14, 0.18); vib(w, 9, 8, t, 0.16); boom(t, 120, 70, 0.06, 0.25); }); });
+    at(c.crack, function (t) {
+      for (var j = 0; j < 4; j++) { var s2 = t + j * 0.035; noise(s2, 0.001, 0.045, 0.4, "highpass", 2600, 0, 1); tone("triangle", rnd(850, 1050), 380, s2, 0.001, 0.035, 0.2); }
+      noise(t + 0.13, 0.001, 0.22, 0.4, "highpass", 2500, 6500, 1);
+    });
+    // 7. logo stinger: reverse suck in, distorted detonation, power chord, glint
+    at(c.logo - 260, function (t) { noise(t, 0.25, 0.01, 0.2, "bandpass", 300, 5000, 2); rtone("sawtooth", 82, 165, t, 0.25, 0.06, filt("lowpass", 500, 3000, t, 0.25, 2)); });
+    at(c.logo, function (t) {
+      var d = dist(3.5), L = short ? 0.8 : 1.3;
+      boom(t, 170, 28, L, 0.6, d);
+      noise(t, 0.001, L * 0.7, 0.3, "highpass", 3000, 9000, 1);
+      var lp = filt("lowpass", 4200, 700, t, L, 1.2);
+      [40, 47, 52, 59].forEach(function (mm) { tone("sawtooth", n(mm), n(mm) * 0.99, t, 0.004, L, 0.08, lp); });
+      [76, 83, 88].forEach(function (mm) { var o = tone("pulse25", n(mm), 0, t, 0.004, L * 0.9, 0.06); vib(o, 5.5, 4, t + 0.2, L); });
+      sparkle(t + 0.1, short ? 6 : 10, L * 0.7, 0.045);
+    });
+    // 8. tagline "scan. hatch. fight. breed." — one blip per word
+    var step = short ? 0.1 : 0.13;
+    [76, 79, 83, 88].forEach(function (mm, j) { at(c.tagline + j * step * 1000, function (t) { tone("pulse25", n(mm), 0, t, 0.002, j === 3 ? 0.22 : 0.06, 0.1); noise(t, 0.001, 0.012, 0.2, "bandpass", 3000, 0, 5); }); });
+    return E;
+  }
+  function scheduleBoot(c, short, T, fromMs) {
+    var E = bootEvents(c, short);
+    for (var i = 0; i < E.length; i++) if (E[i][0] >= fromMs - 25) E[i][1](T + E[i][0] / 1000);
+  }
+
+  // haptic patterns: [atMs, durationMs, strength 0..1]
+  function bootHaptics(o) {
+    var short = !!(o && o.short), c = bootCues(o), H = [];
+    for (var m = c.goat + 40; m < c.goatOk - 30; m += short ? 140 : 230) H.push([m, 8, 0.15]);
+    H.push([c.beep, 25, 0.45]);
+    H.push([c.tear, 70, 0.85], [c.tear + 90, 30, 0.5]);
+    for (var x = 0, d = c.egg - c.stampede; x < d - 50; x += short ? 210 : 105) H.push([c.stampede + x, 20, 0.25 + 0.45 * Math.sin(Math.PI * x / d)]);
+    if (!short) H.push([c.egg, 15, 0.3], [c.egg + 260, 15, 0.3]);
+    H.push([c.crack, 30, 0.6], [c.crack + 130, 45, 0.8]);
+    H.push([c.logo, 160, 1]);
+    for (var j = 0; j < 4; j++) H.push([c.tagline + j * (short ? 100 : 130), 10, 0.25]);
+    return H.map(function (h) { return [Math.round(h[0]), h[1], Math.round(h[2] * 100) / 100]; }).sort(function (a, b) { return a[0] - b[0]; });
+  }
+  var HAPTICS = {
+    tick: [[0, 6, 0.12]], select: [[0, 12, 0.25]], back: [[0, 10, 0.2]], error: [[0, 40, 0.5], [80, 40, 0.5]],
+    hit: [[0, 30, 0.55]], hitMagic: [[0, 25, 0.45]], hitTech: [[0, 15, 0.5], [40, 15, 0.5]], hitPower: [[0, 45, 0.8]],
+    crit: [[0, 60, 1], [100, 30, 0.6]], miss: [[0, 8, 0.15]], faint: [[0, 80, 0.7], [140, 160, 0.4]],
+    encounter: [[0, 40, 0.5], [440, 120, 1]], scanBeep: [[0, 20, 0.4]],
+    captureShake: [[0, 25, 0.4]], capture: [[0, 40, 0.7], [140, 30, 0.5], [360, 90, 0.9]], captureFail: [[0, 70, 0.9]],
+    eggCrack: [[0, 25, 0.5]], hatch: [[0, 60, 0.9], [200, 30, 0.4], [500, 30, 0.4]],
+    levelUp: [[0, 20, 0.4], [240, 20, 0.5], [440, 80, 0.7]], evolve: [[0, 40, 0.3], [1100, 40, 0.5], [2250, 200, 1]],
+    mega: [[0, 40, 0.3], [620, 40, 0.4], [1140, 40, 0.5], [1580, 40, 0.6], [1950, 40, 0.7], [2260, 40, 0.8], [2830, 300, 1], [3200, 120, 0.6]],
+    victory: [[0, 30, 0.5], [300, 30, 0.5], [800, 100, 0.8]], defeat: [[0, 120, 0.5], [1550, 80, 0.6]], megaShard: [[0, 30, 0.5], [150, 30, 0.4]]
+  };
+  S.bootHaptics = bootHaptics;
+  S.bootCues = bootCues;
+  S.haptic = function (name) { var h = HAPTICS[name]; return h ? h.map(function (x) { return x.slice(); }) : null; };
+  S.haptics = Object.keys(HAPTICS);
+  // navigator.vibrate can't do strength: on/off pattern [buzz, gap, buzz, ...]; weak pulses (<minStrength) are dropped
+  S.vibratePattern = function (pattern, minStrength) {
+    var out = [], tEnd = 0, ms = minStrength == null ? 0.2 : minStrength;
+    (pattern || []).forEach(function (h) {
+      if (h[2] < ms) return;
+      var on = Math.max(8, Math.round(h[1] * (0.6 + 0.4 * h[2])));
+      if (!out.length) { if (h[0] > 0) out.push(0, h[0]); out.push(on); }
+      else { var gap = h[0] - tEnd; if (gap < 10) { out[out.length - 1] += on; } else out.push(gap, on); }
+      tEnd = Math.max(tEnd, h[0] + on);
+    });
+    return out;
+  };
+
+  /* CB.sfx.boot({short, startedAt, vol, cues}) -> controller {duration, cues, started, stop(fadeSec), skip()}.
+   * startedAt = performance.now() when the boot VISUALS started (default: now). If audio is still locked (phones want a tap),
+   * the soundtrack starts on the first touch / key / the skip tap, joined at the visual's current position: cues already
+   * passed are skipped, nothing bursts. The boot bus fades in over 40 ms so a late join can't click. */
+  S.boot = function (o) {
+    o = o || {};
+    var short = !!o.short, c = bootCues(o), t0 = o.startedAt != null ? o.startedAt : now();
+    var ctl = { duration: c.end / 1000, cues: c, started: false, stop: function () {}, skip: function () {} }, busNode = null, ch = null, done = false;
+    function now() { return (window.performance && performance.now) ? performance.now() : Date.now(); }
+    function go() {
+      if (done || ctl.started || S.level === "off" || !ch || ch.ctx.state !== "running") return;
+      var el = Math.max(0, now() - t0);
+      if (el > c.end - 250) { done = true; return; }   // too late to be worth it
+      ctl.started = true; detach();
+      var vol = o.vol == null ? 1 : o.vol;
+      withChain(ch, vol, function () {
+        busNode = O; var T = ch.ctx.currentTime + 0.03;
+        O.gain.setValueAtTime(0.0001, T - 0.02); O.gain.linearRampToValueAtTime(vol, T + 0.04);
+        scheduleBoot(c, short, T - el / 1000, el);
+      });
+    }
+    function kick() { ch = AU.unlock(); if (!ch) return; if (ch.ctx.state === "running") go(); else { try { var p = ch.ctx.resume(); if (p && p.then) p.then(go, function () {}); } catch (e) {} } }
+    var EV = ["pointerdown", "touchstart", "touchend", "mousedown", "keydown", "click"];
+    function detach() { EV.forEach(function (e) { try { window.removeEventListener(e, kick, true); } catch (x) {} }); }
+    EV.forEach(function (e) { try { window.addEventListener(e, kick, { capture: true, passive: true }); } catch (x) {} });
+    ctl.stop = function (fade) {
+      done = true; detach();
+      if (busNode && ch) { var g = busNode.gain, t = ch.ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(0, t + (fade == null ? 0.08 : fade)); }
+    };
+    ctl.skip = function () { var was = ctl.started; ctl.stop(0.06); if (was || (ch && ch.ctx.state === "running")) S.play("bootSkip"); };
+    kick();
+    setTimeout(function () { if (!ctl.started) detach(); }, c.end + 200);   // the boot is over; stop waiting for a tap
+    return ctl;
+  };
+
   /* ---------- running a sound on a chain ---------- */
   function withChain(ch, vol, fn) {
     var sC = C, sO = O, sNB = NB, sCH = CH;
@@ -830,6 +1010,7 @@
     try {
       withChain(ch, typeof what === "string" ? (TRIM[what] || 1) : 1, function () {
         if (typeof what === "string") SOUNDS[what](0.02, (opts && opts.args) || {});
+        else if (what.boot) { var bc = bootCues({ short: what.boot === "short" }); scheduleBoot(bc, what.boot === "short", 0.02, what.from || 0); }
         else cryImpl(what.cry, what.variant || 0, 0.02);
       });
     } finally { R = seedSaved; }

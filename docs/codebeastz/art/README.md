@@ -73,3 +73,24 @@ To tweak a creature: edit its `R[...]` recipe, open `preview.html` and look. The
 * The shading is procedural, not hand-painted. At scale 1, some stage-1 sprites are small (by design: they grow).
 * The 32x32 SCRAPWIRE loses the very bottom pixel of its goatee on idle frame 1.
 * Backdrops are cached at 240x320. Each call draws the cached base plus a few animated rects. Draw them with an identity or integer-scaled transform.
+
+## Phone edition (DESIGN §8): `art/boot.js`
+Load it after `sprites.js`. Every title string comes from `CB.TITLE` (DATAVORE), so a rename needs no new art.
+```js
+CB.art.drawBoot(ctx, t, {w, h, short=false, hint=true}) → false when done   // portrait, any w×h; t = ms since boot start
+CB.art.BOOT_LEN = {long: 7000, short: 3000}
+CB.art.BOOT_CUES = {long:{goat,goatOk,barcode,laser,beep,tear,stampede,egg,crack,logo,tagline,end}, short:{…}}  // read by audio/sfx.js
+CB.art.BOOT_CUE_LIST = {long:[{t,name}], short:[…]}; CB.art.BOOT_CUE_INFO[name]  // every beat (term ticks, 3 slashes, 3 cracks, 4 tagline words)
+CB.art.drawLoading(ctx, t, progress0to1, w, h)
+CB.art.shellLayout(w, h, dpr) → {screen:{x,y,w,h,scale}, dial:{x,y,w,h}, a:{x,y,r}, b:{x,y,r}, scan:{x,y,w,h}, led:{x,y}, margin, bezel}
+CB.art.drawShell(ctx, w, h, {t, dial, dialActive, a, b, scan, led}, layout?) → layout
+CB.art.drawLogo(ctx, cx, cy, maxW, {glint:0..1}); CB.art.pixelText(ctx, str, x, y, scale, colour, align)
+CB.art.drawAppIcon(ctx, size, {layer:'full'|'fg'|'bg', safe})
+```
+The boot sequence: goat_os terminal nod → the title's own barcode materialises → red laser lock → three claw slashes tear the bars apart while
+roster silhouettes stampede past (never SCRAPWIRE, megas or the mythic) → an egg drops and cracks → flash → the DATAVORE logo slams in
+(tall banded green chrome, blood extrusion, data drips, claw cuts, glint) → tagline "scan. hatch. fight. breed.".
+It draws at 180 logical px wide, scaled up crisp, with terminal and tagline text at full resolution (VT323 if loaded, else monospace).
+Preview: `art/boot_preview.html` (`?play=1` plays it live, `?short=1` for the short cut, `?w=&h=` sets the size). Renders: `boot_frames.png`, `shell_preview.png`.
+Icons (name-free, no Scrapwire) in `art/icons/`: icon-1024 / 512 / 192, maskable-512, apple-touch-icon-180, adaptive-fg / adaptive-bg (432).
+To regenerate them, open `boot_preview.html`: `window.ICONS` holds data URLs for each icon.
