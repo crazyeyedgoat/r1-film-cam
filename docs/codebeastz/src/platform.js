@@ -121,7 +121,12 @@
       });
   };
   // only the app has a native scanner: elsewhere scanNative is null, so `if (CB.platform.scanNative)` picks the right UI
-  P.scanNative = P.kind === 'app' ? scanNative : null;
+  // The owner prefers scanning inside the game (keeps the look and the music): the Google scanner is OFF.
+  // The in-game camera still decodes natively where the WebView has BarcodeDetector (see src/reader.js).
+  // Flip USE_GOOGLE_SCANNER to true to bring the ML Kit full-screen scanner back.
+  var USE_GOOGLE_SCANNER = false;
+  P.scanNative = P.kind === 'app' && USE_GOOGLE_SCANNER ? scanNative : null;
+  P.scanNativeAny = P.kind === 'app' ? scanNative : null;     // still reachable for tests / a future option
 
   // ---------------- share ----------------
   P.share = function (text, title) {

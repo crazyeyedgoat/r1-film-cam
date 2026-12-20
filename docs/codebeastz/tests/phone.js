@@ -102,7 +102,7 @@ async function run(dev) {
   // ---- relaunch: short boot ----
   await P.reload(); await P.waitForFunction(() => window.CB && CB.ui && CB.ui.bootInfo, null, { timeout: 8000 }); await T.wait(700);
   const b2 = await T.eval(() => CB.ui.bootInfo()); await shot('12-boot-short');
-  check(!b2.first && b2.len <= 4000, 'relaunch plays the short boot (' + b2.len + ' ms)');
+  check(!b2.first && b2.len <= 6000 && b2.len < 9000, 'relaunch plays the short boot (' + b2.len + ' ms)');
   await P.waitForFunction(() => CB.ui.curName() === 'title', null, { timeout: 10000 });
 
   check(T.errors.length === 0, 'no console errors' + (T.errors.length ? ': ' + T.errors.slice(0, 4).join(' | ') : ''));

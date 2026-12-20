@@ -814,14 +814,14 @@ test('platform: g1 / app / web detection, native scan (fake ML Kit), haptics, no
     }
   };
   var a = load({ Capacitor: { isNativePlatform: function () { return true; }, Plugins: Plugins }, navigator: { userAgent: 'Android' }, location: { search: '', protocol: 'https:', hostname: 'localhost' } });
-  eq(a.CB.platform.kind, 'app'); eq(a.CB.platform.vibrateSupported, true); eq(typeof a.CB.platform.scanNative, 'function');
+  eq(a.CB.platform.kind, 'app'); eq(a.CB.platform.vibrateSupported, true); eq(a.CB.platform.scanNative, null); eq(typeof a.CB.platform.scanNativeAny, 'function');   // Google scanner off by owner's choice; still testable
   a.CB.platform.haptic('hit'); a.CB.platform.haptic('levelUp'); a.CB.platform.haptic(40);
   eq(JSON.stringify(hapt), '["MEDIUM","SUCCESS",40]');
   var P = a.CB.platform, results = [];
-  return P.scanNative().then(function (r) {
-    results.push(r); scanMode = 'cancel'; return P.scanNative();
+  return P.scanNativeAny().then(function (r) {
+    results.push(r); scanMode = 'cancel'; return P.scanNativeAny();
   }).then(function (r) {
-    results.push([r, P.lastScanError]); scanMode = 'nomodule'; return P.scanNative();
+    results.push([r, P.lastScanError]); scanMode = 'nomodule'; return P.scanNativeAny();
   }).then(function (r) {
     results.push([r, P.lastScanError, installed]);
     eq(results[0].text, '9300601483402'); eq(results[0].format, 'ean_13');

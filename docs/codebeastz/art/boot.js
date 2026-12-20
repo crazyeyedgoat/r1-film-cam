@@ -169,8 +169,9 @@
   // ------------------------------------------------------------------------------------------
   // BOOT timeline (ms). Each phase [start, end].
   var TL = {
-    long: { nod: [0, 1500], bar: [1500, 2600], laser: [2600, 3400], tear: [3400, 4800], egg: [4800, 5800], logo: [5800, 7000], len: 7000 },
-    short: { nod: [0, 450], bar: [450, 800], laser: [800, 1150], tear: [1150, 1750], egg: [1750, 2150], logo: [2150, 3000], len: 3000 }
+    // owner: "too fast to read and enjoy" -> long ~13.5 s (readable terminal, a lingering logo), short ~5 s
+    long: { nod: [0, 3000], bar: [3000, 4600], laser: [4600, 6000], tear: [6000, 8400], egg: [8400, 10400], logo: [10400, 13500], len: 13500 },
+    short: { nod: [0, 800], bar: [800, 1400], laser: [1400, 2000], tear: [2000, 2900], egg: [2900, 3600], logo: [3600, 5000], len: 5000 }
   };
   art.BOOT_LEN = { long: TL.long.len, short: TL.short.len };
   function cues(T, short) {

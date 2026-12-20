@@ -871,7 +871,12 @@
     });
     // 8. tagline "scan. hatch. fight. breed." — one blip per word
     var step = short ? 0.1 : 0.13;
-    [76, 79, 83, 88].forEach(function (mm, j) { at(c.tagline + j * step * 1000, function (t) { tone("pulse25", n(mm), 0, t, 0.002, j === 3 ? 0.22 : 0.06, 0.1); noise(t, 0.001, 0.012, 0.2, "bandpass", 3000, 0, 5); }); });
+    var tagAt = function (j) {             // follow the visuals' own word timings when ART publishes them
+      var L = CB.art && CB.art.BOOT_CUE_LIST && CB.art.BOOT_CUE_LIST[short ? 'short' : 'long'];
+      var e = L && L.filter(function (q) { return q.name === 'tag' + (j + 1); })[0];
+      return e ? e.t : c.tagline + j * step * 1000;
+    };
+    [76, 79, 83, 88].forEach(function (mm, j) { at(tagAt(j), function (t) { tone("pulse25", n(mm), 0, t, 0.002, j === 3 ? 0.22 : 0.06, 0.1); noise(t, 0.001, 0.012, 0.2, "bandpass", 3000, 0, 5); }); });
     return E;
   }
   function scheduleBoot(c, short, T, fromMs) {
@@ -889,7 +894,8 @@
     if (!short) H.push([c.egg, 15, 0.3], [c.egg + 260, 15, 0.3]);
     H.push([c.crack, 30, 0.6], [c.crack + 130, 45, 0.8]);
     H.push([c.logo, 160, 1]);
-    for (var j = 0; j < 4; j++) H.push([c.tagline + j * (short ? 100 : 130), 10, 0.25]);
+    var LL = CB.art && CB.art.BOOT_CUE_LIST && CB.art.BOOT_CUE_LIST[short ? 'short' : 'long'];
+    for (var j = 0; j < 4; j++) { var e = LL && LL.filter(function (q) { return q.name === 'tag' + (j + 1); })[0]; H.push([e ? e.t : c.tagline + j * (short ? 100 : 130), 10, 0.25]); }
     return H.map(function (h) { return [Math.round(h[0]), h[1], Math.round(h[2] * 100) / 100]; }).sort(function (a, b) { return a[0] - b[0]; });
   }
   var HAPTICS = {
