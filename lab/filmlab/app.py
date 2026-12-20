@@ -124,6 +124,29 @@ def translate(body: TranslateIn):
         raise HTTPException(502, f"translator unavailable: {e}")
 
 
+# ---------- goat_os: Scrapwire's voice (Piper, offline on the Pi) ---------
+
+from fastapi.responses import Response  # noqa: E402
+
+from . import voice  # noqa: E402
+
+voice.warm()
+
+
+class SpeakIn(BaseModel):
+    text: str
+
+
+@app.post("/api/tts", dependencies=[Depends(check_header_token)])
+def tts(body: SpeakIn):
+    if not body.text.strip():
+        raise HTTPException(400, "empty")
+    try:
+        return Response(voice.speak_wav(body.text), media_type="audio/wav")
+    except Exception as e:
+        raise HTTPException(503, f"voice unavailable: {e}")
+
+
 # ---------- files --------------------------------------------------------
 
 def _roll_or_404(roll_id):

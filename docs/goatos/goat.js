@@ -26,13 +26,14 @@ const DEFAULTS = {
   kuro: "auto",
   filmcam: "https://crazyeyedgoat.github.io/r1-film-cam/",
   filmcamLab: "auto",
-  voice: "on",
+  voice: "heavy",                                       // grit | heavy | clean (Piper on the Pi + Web Audio grime) | phone | off
   sounds: "on",
   lang: "en-AU",
 };
 let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") }; } catch (e) {}
 // older setups saved the fixed Tailscale / hostname addresses: switch them to auto
+if (cfg.voice === "on") cfg.voice = "heavy";                // before Scrapwire had his own voice
 for (const k of ["lab", "filmcamLab", "kuro"]) if (!cfg[k] || /tail3e550a\.ts\.net\/?$|^http:\/\/goatberrypi:8080\/?$/.test(cfg[k])) cfg[k] = "auto";
 /* where the Pi is: home wifi (fast, no Tailscale needed) first, then Tailscale for when you're out */
 const ROUTES = {
@@ -210,7 +211,7 @@ function drawPatch(t) {
   px(c, 19, 34 + oy, 10, 3, "#6f7c7e"); px(c, 20, 37 + oy, 8, 1, "#4a5456"); px(c, 19, 34 + oy, 10, 1, "#c4cfd1"); px(c, 19, 35 + oy, 1, 2, "#4a5456"); px(c, 28, 35 + oy, 1, 2, "#4a5456");
   const vl = mood === "god" ? "#ffd23a" : mood === "happy" || mood === "kuro" ? "#7dffa0" : "#ff3344";
   let vw = 2, va = .6;
-  if (talking || mood === "listening") { vw = 2 + Math.round(Math.abs(Math.sin(t / 70)) * 5); va = 1; }
+  if (talking || speaking || mood === "listening") { vw = 2 + Math.round(Math.abs(Math.sin(t / 70)) * 5); va = 1; }
   else if (mood === "thinking") { vw = 1 + Math.floor(t / 120) % 7; va = .9; }
   else if (mood === "happy" || mood === "kuro" || mood === "god") { vw = 7; va = .9; }
   else if (mood === "psycho") { vw = 1 + Math.floor(Math.random() * 7); va = 1; }
@@ -389,8 +390,27 @@ async function askClaude(text) {
     history.push({ role: "user", text }, { role: "assistant", text: reply }); history = history.slice(-20);
     localStorage.setItem("goatos:history", JSON.stringify(history));
     M.until = 0; sfx("reply"); typeOut(el, reply, () => setMood("happy", 1100));
-    if (N && cfg.voice === "on") N.speak(reply, cfg.lang);
+    say(reply, cfg.lang);
   } catch (e) { M.until = 0; sfx("error"); setMood("startled", 900); el.textContent = "x " + e.message; el.className = "u"; }
+}
+/* his voice: Piper on the Pi, grimed up on the G1 (voice.js). The phone's own voice if the lab can't. */
+let speaking = false, sayN = 0;
+function stopVoice() { sayN++; speaking = false; if (window.GoatVoice) GoatVoice.stop(); if (N && N.stopSpeaking) N.stopSpeaking(); }
+async function say(text, lang) {
+  if (cfg.voice === "off" || !text) return;
+  stopVoice(); const me = sayN;
+  if (cfg.voice !== "phone" && window.GoatVoice && M.online && (!lang || /^en/i.test(lang))) {
+    try {
+      const r = await fetch(where("lab") + "/api/tts", { method: "POST", body: JSON.stringify({ text }),
+        headers: Object.assign({ "Content-Type": "application/json" }, cfg.token ? { "X-Filmlab-Token": cfg.token } : {}) });
+      if (!r.ok) throw new Error("tts " + r.status);
+      const wav = await r.arrayBuffer();
+      if (me !== sayN) return;                               // he got interrupted while the Pi was talking
+      speaking = true; await GoatVoice.play(wav, cfg.voice); if (me === sayN) speaking = false;
+      return;
+    } catch (e) { speaking = false; if (me !== sayN) return; }
+  }
+  if (N) N.speak(text, lang);
 }
 async function flushOutbox() {
   if (!outbox.length || !M.online) return;
@@ -423,7 +443,7 @@ async function translateIt(text) {
 /* ---------- hold to talk: speech on the r1, typing in a browser ---------- */
 let listenFor = null, partial = "";
 function startTalk() {
-  talking = true; poke(); sfx("talkOn");
+  talking = true; poke(); stopVoice(); sfx("talkOn");
   if (cur === "tr") { listenFor = "tr"; $("#twave").classList.add("on"); $("#tpt").style.visibility = "hidden"; $("#tsaid").textContent = "listening..."; $("#tout").textContent = ""; }
   else {
     listenFor = "claude";
@@ -461,7 +481,7 @@ const SETS = [
   { k: "_vol", label: "volume", bar: "vol" },
   { k: "lab", label: "lab", edit: true },
   { k: "kuro", label: "kuro_world", edit: true },
-  { k: "voice", label: "voice", toggle: ["on", "off"] },
+  { k: "voice", label: "voice", toggle: ["heavy", "grit", "clean", "phone", "off"] },
   { k: "sounds", label: "sounds", toggle: ["on", "quiet", "off"] },
   { k: "lang", label: "my language", toggle: ["en-AU", "en-US", "en-GB"] },
   { k: "_panel", label: "quick panel", action: () => openPanel() },
@@ -490,7 +510,7 @@ function activateSetting() {
   const s = SETS[setF];
   if (s.bar) { setAdj = !setAdj; sfx("select"); return drawSettings(); }
   if (s.action) return s.action();
-  if (s.toggle) { const i = s.toggle.indexOf(cfg[s.k]); cfg[s.k] = s.toggle[(i + 1) % s.toggle.length]; saveCfg(); if (s.k === "sounds") sfx("select"); return drawSettings(); }
+  if (s.toggle) { const i = s.toggle.indexOf(cfg[s.k]); cfg[s.k] = s.toggle[(i + 1) % s.toggle.length]; saveCfg(); if (s.k === "sounds") sfx("select"); if (s.k === "voice") say("voice check. scrapwire online.", cfg.lang); return drawSettings(); }
   if (s.edit) {
     const f = $("#edit"); f.hidden = false; f.dataset.k = s.k;
     $("#editl").textContent = s.label; $("#editin").value = s.secret ? "" : cfg[s.k] || "";

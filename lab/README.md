@@ -54,6 +54,7 @@ re-develop later.
 | `GET /api/status` | current camera and shots left, for the r1's frame counter |
 | `GET /rolls/<id>/contact.jpg` | contact sheet |
 | `GET /rolls/<id>/<n>.jpg` | one print |
+| `POST /api/tts` | JSON `{"text": ...}` returns a WAV of Scrapwire's voice (Piper, offline on the Pi). goat_os adds the grime. |
 
 If `FILMLAB_TOKEN` is set, POSTs need an `X-Filmlab-Token: <token>` header.
 
@@ -73,6 +74,8 @@ python -m filmlab.film in.jpg out.jpg --camera disposable --flash 0.9 --leak
 - `FILMLAB_MODEL`: which Claude model reads the frames (default `claude-sonnet-5-5`, or use `claude-haiku-5-5` for cheaper)
 - `FILMLAB_DATE_MODE`: `era` stamps the camera's year ('03), because nobody ever set the clock. `real` stamps today's year.
 - `FILMLAB_TOKEN`: shared secret for uploads
+- `GOATOS_VOICE`: Piper voice for goat_os (default `en_US-ryan-medium`). Downloaded once (~60 MB) into `data/voices/`.
+- `GOATOS_VOICE_SPEED`: Piper speed, >1 is slower (default `0.95`; goat_os slows the tape down after)
 
 Cost is one small image call per frame, only at develop time, so roughly cents per roll.
 
