@@ -37,4 +37,11 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.webkit:webkit:1.12.1")
+    // pocket version of DATAVORE: native camera + ML Kit barcode model bundled in the APK (no Play Services on the G1)
+    implementation("androidx.camera:camera-core:1.3.4")
+    implementation("androidx.camera:camera-camera2:1.3.4")
+    implementation("androidx.camera:camera-lifecycle:1.3.4")
+    implementation("androidx.camera:camera-view:1.3.4")
+    implementation("androidx.lifecycle:lifecycle-runtime:2.8.4")
+    implementation("com.google.mlkit:barcode-scanning:17.3.0")
 }

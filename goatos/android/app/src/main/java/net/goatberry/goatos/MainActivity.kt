@@ -47,6 +47,7 @@ class MainActivity : Activity() {
 
     lateinit var web: WebView
     lateinit var bridge: GoatBridge
+    lateinit var pocket: PocketScanner       // native barcode scanning for DATAVORE (pocket version)
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("goatos", Context.MODE_PRIVATE) }
 
@@ -115,7 +116,10 @@ class MainActivity : Activity() {
                 bridge.pushState()
             }
         }
-        setContentView(web)
+        val rootView = android.widget.FrameLayout(this)
+        rootView.addView(web, android.widget.FrameLayout.LayoutParams(-1, -1))
+        setContentView(rootView)
+        pocket = PocketScanner(this, rootView)
         web.loadUrl(remoteUi)
 
         requestPermissions(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO), 1)
@@ -172,6 +176,8 @@ class MainActivity : Activity() {
     }
 
     fun js(code: String) = main.post { if (::web.isInitialized) web.evaluateJavascript(code, null) }
+    /** a JS string literal */
+    fun jsq(s: String): String = org.json.JSONObject.quote(s)
 
     // ---------------- dim, never sleep ----------------
     private val dimAfterMs = 30_000L

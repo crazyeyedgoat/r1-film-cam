@@ -37,6 +37,27 @@ class GoatBridge(private val a: MainActivity) {
 
     // ---------------- device ----------------
     @JavascriptInterface fun isNative(): Boolean = true
+    /* ---- pocket version of DATAVORE: native camera + ML Kit scanning inside the game's viewfinder ---- */
+    @JavascriptInterface fun scanAvailable(): Boolean = true
+    /** rect in CSS px of the page; front = selfie camera */
+    @JavascriptInterface fun scanStart(x: Float, y: Float, w: Float, h: Float, front: Boolean) { a.pocket.start(x, y, w, h, front) }
+    @JavascriptInterface fun scanStop() { a.pocket.stop() }
+    @JavascriptInterface fun scanKeepFocus() { a.pocket.keepFocus() }
+    @JavascriptInterface fun scanInfo(): String = a.pocket.info()
+    /** haptics: JSON [[atMs, durMs, strength0..1], ...] scheduled from now */
+    @JavascriptInterface fun vibrate(patternJson: String) {
+        val vib = (a.getSystemService(android.content.Context.VIBRATOR_MANAGER_SERVICE) as? android.os.VibratorManager)?.defaultVibrator ?: return
+        try {
+            val arr = org.json.JSONArray(patternJson)
+            for (i in 0 until arr.length()) {
+                val p = arr.getJSONArray(i); val at = p.getLong(0); val dur = p.getLong(1).coerceIn(5, 600)
+                val amp = (p.optDouble(2, 0.6) * 255).toInt().coerceIn(1, 255)
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    try { vib.vibrate(android.os.VibrationEffect.createOneShot(dur, if (vib.hasAmplitudeControl()) amp else android.os.VibrationEffect.DEFAULT_AMPLITUDE)) } catch (_: Exception) {}
+                }, at.coerceAtLeast(0))
+            }
+        } catch (_: Exception) {}
+    }
     /** can the G1 open a connection to host:port right now? (used to pick home wifi or Tailscale for the lab and Kuro) */
     @JavascriptInterface fun reach(host: String, port: Int, ms: Int): Boolean = try {
         java.net.Socket().use { it.connect(java.net.InetSocketAddress(host, port), ms.coerceIn(100, 3000)); true }
