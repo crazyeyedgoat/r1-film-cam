@@ -26,14 +26,14 @@ const DEFAULTS = {
   kuro: "auto",
   filmcam: "https://crazyeyedgoat.github.io/r1-film-cam/",
   filmcamLab: "auto",
-  voice: "grit",                                        // grit | heavy | clean (Piper on the Pi + Web Audio grime) | phone | off
+  voice: "heavy",                                       // grit | heavy | clean (Piper on the Pi + Web Audio grime) | phone | off
   sounds: "on",
   lang: "en-AU",
 };
 let cfg = { ...DEFAULTS };
 try { cfg = { ...DEFAULTS, ...JSON.parse(localStorage.getItem(CFG_KEY) || "{}") }; } catch (e) {}
 // older setups saved the fixed Tailscale / hostname addresses: switch them to auto
-if (cfg.voice === "on") cfg.voice = "grit";                // before Scrapwire had his own voice
+if (cfg.voice === "on") cfg.voice = "heavy";                // before Scrapwire had his own voice
 for (const k of ["lab", "filmcamLab", "kuro"]) if (!cfg[k] || /tail3e550a\.ts\.net\/?$|^http:\/\/goatberrypi:8080\/?$/.test(cfg[k])) cfg[k] = "auto";
 /* where the Pi is: home wifi (fast, no Tailscale needed) first, then Tailscale for when you're out */
 const ROUTES = {
@@ -478,7 +478,7 @@ function heard(text) {
 const SETS = [
   { k: "lab", label: "lab", edit: true },
   { k: "kuro", label: "kuro_world", edit: true },
-  { k: "voice", label: "voice", toggle: ["grit", "heavy", "clean", "phone", "off"] },
+  { k: "voice", label: "voice", toggle: ["heavy", "grit", "clean", "phone", "off"] },
   { k: "sounds", label: "sounds", toggle: ["on", "quiet", "off"] },
   { k: "lang", label: "my language", toggle: ["en-AU", "en-US", "en-GB"] },
   { k: "_panel", label: "quick panel", action: () => openPanel() },

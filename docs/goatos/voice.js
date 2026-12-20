@@ -1,6 +1,7 @@
 /* goat_os voice: Scrapwire talks through a busted speaker.
  * The lab on the Pi makes a clean Piper voice (POST /api/tts -> WAV); this adds the grime with Web Audio:
- * slowed tape (lower pitch), chest boost, drive, bitcrush, a radio band, ring-mod rattle and a tin-can slapback.
+ * slowed tape (lower pitch), chest boost, drive, bitcrush, a radio band, ring-mod rattle, a tin-can slapback
+ * and (heavy) the odd stutter / dropout glitch.
  *   GoatVoice.play(arrayBuffer, "grit" | "heavy" | "clean") -> Promise (resolves when he stops talking)
  *   GoatVoice.stop()
  *   GoatVoice.chain(ctx, audioBuffer, preset, dest) -> { src, dur }   (also works on an OfflineAudioContext)
@@ -11,12 +12,37 @@
     //        tape   drive  crush steps / wet   band (hp, lp)  ring Hz / depth  slap s / fb   hiss
     clean: { rate: 1.00, drive: 0,   steps: 0,  wet: 0,   hp: 80,  lp: 9000, ring: 0,  depth: 0,   slap: 0,     fb: 0,   hiss: 0 },
     grit:  { rate: 0.88, drive: 1.8, steps: 28, wet: .35, hp: 110, lp: 5200, ring: 0,  depth: 0,   slap: 0.022, fb: .18, hiss: .010 },
-    heavy: { rate: 0.82, drive: 3.5, steps: 12, wet: .55, hp: 260, lp: 3400, ring: 47, depth: .35, slap: 0.035, fb: .32, hiss: .030 },
+    heavy: { rate: 0.82, drive: 3.5, steps: 12, wet: .55, hp: 260, lp: 3400, ring: 47, depth: .35, slap: 0.035, fb: .32, hiss: .030, glitch: 1 },
   };
   function curve(fn, n = 2048) { const c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = fn((i / (n - 1)) * 2 - 1); return c; }
 
+  /* a slight glitch: now and then a syllable stutters or the signal drops out for a blink.
+     Seeded per line so it's random but not chaotic: roughly one hiccup every 1.5-3 s. */
+  function glitch(ctx, buf) {
+    const sr = buf.sampleRate, d = buf.getChannelData(0), out = [];
+    let seed = d.length * 9301 + 49297, i = 0, next = Math.floor(sr * .9);
+    const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    while (i < d.length) {
+      if (i < next || i > d.length - sr * .3) { out.push(d[i++]); continue; }
+      const r = rnd();
+      if (r < .6) {                                                // stutter: repeat a 35-70 ms slice 2-3 times
+        const len = Math.floor(sr * (.035 + rnd() * .035)), reps = 2 + (rnd() < .4 ? 1 : 0);
+        for (let k = 0; k < reps; k++) for (let j = 0; j < len && i + j < d.length; j++) out.push(d[i + j] * (j < 32 ? j / 32 : 1));
+      } else if (r < .85) {                                        // dropout: the wire lets go for 25-50 ms
+        const len = Math.floor(sr * (.025 + rnd() * .025));
+        for (let j = 0; j < len && i < d.length; j++, i++) out.push(d[i] * .04);
+      } else {                                                     // crunch: a 60 ms burst of harsh bitcrush
+        const len = Math.floor(sr * .06);
+        for (let j = 0; j < len && i < d.length; j++, i++) out.push(Math.round(d[i] * 4) / 4);
+      }
+      next = i + Math.floor(sr * (1.5 + rnd() * 1.5));
+    }
+    const nb = ctx.createBuffer(1, out.length, sr); nb.getChannelData(0).set(out); return nb;
+  }
+
   function chain(ctx, buf, name, dest) {
     const p = P[name] || P.grit, t = ctx.currentTime;
+    if (p.glitch) buf = glitch(ctx, buf);
     const src = ctx.createBufferSource(); src.buffer = buf; src.playbackRate.value = p.rate;
     const dur = buf.duration / p.rate;
     const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = p.hp;
