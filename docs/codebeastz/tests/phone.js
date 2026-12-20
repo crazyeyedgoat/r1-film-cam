@@ -15,7 +15,7 @@ const UA = {
 
 async function run(dev) {
   console.log(`\n== ${dev.name} ${dev.w}x${dev.h} ==`);
-  const T = await open({ g1: false, w: dev.w, h: dev.h, dpr: dev.dpr, noWait: true, ctx: { isMobile: true, hasTouch: true, userAgent: dev.ua } });
+  const T = await open({ g1: false, boot: true, w: dev.w, h: dev.h, dpr: dev.dpr, noWait: true, ctx: { isMobile: true, hasTouch: true, userAgent: dev.ua } });
   global.__T = T;
   const P = T.page, cdp = await P.context().newCDPSession(P);
   const shot = async (n) => { shots++; await P.screenshot({ path: `${__dirname}/shots/p-${dev.name}-${n}.png` }); };

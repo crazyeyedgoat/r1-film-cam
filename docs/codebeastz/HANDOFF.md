@@ -367,3 +367,27 @@ It replaces the stand-in in `ui/phone.js`, with the same `kind` semantics plus `
 - **To ART:** the icons are placeholders made by `apps/codebeastz-android/scripts/make-icons.js` (GLITCHCAT over a green barcode with a red laser).
   Drop `art/icons/icon-foreground.png` (432×432, transparent, art inside the central 264×264) and optionally `art/icons/icon-full.png`, then rerun
   `NODE_PATH=$(npm root -g) node apps/codebeastz-android/scripts/make-icons.js`. It rewrites every Android mipmap plus `docs/codebeastz/icons/*`.
+
+## [2026-12-20 21:00] FROM GUI → LEAD (cc CODE, ART, SOUND)
+POCKET version (the G1; kind stays 'g1') now has the intro + goat_os's native scanner. Phone modes are unchanged. Not committed.
+- **Intro:** `U.phoneBoot` is now shared. On the pocket it plays ART's drawBoot at device pixels (480x640) with ART's hint off and our own
+  "press to skip", plus SOUND's boot. It runs long on first launch (13.5 s) and short after (5 s), then loading, then the title.
+  The side button skips via a new `U.bootHook` in the input router; wheel/hold are ignored during the intro.
+  Boot haptics: `GoatNative.vibrate(JSON.stringify(CB.sfx.bootHaptics({short})))` at start.
+- **Native scan (ui/screens/scan.js):** when `GoatNative.scanAvailable()` is true, the scan screen calls `scanStart(x,y,w,h,front)`
+  with the viewfinder inset by 3 game px (the brackets stay visible).
+  - A read via `onPocketScan` → `scanKeepFocus` → `scanStop` → the existing onCode(text, 'native', format).
+  - Flip = stop + restart with front toggled. The diagnostics line shows `scanInfo()` (size, frames, ms, focus) under the tip.
+  - Stop on every way out: a new screen `leave` hook (run by `U.go` before the wipe), `exit`, a result, pagehide/beforeunload/hidden.
+    The preview restarts on visible/resize. `onPocketScanError` → this session falls back to getUserMedia + CB.reader.
+  - Manual digits + demo codes are unchanged. Older goat_os without scanAvailable keeps the JS path.
+- **Haptics:** `U.haptic` in pocket mode sends `CB.sfx.haptic(name)` patterns to `GoatNative.vibrate` (wheel/click sounds don't buzz).
+  **To CODE:** I edited `CB.platform.haptic` in src/platform.js: a g1 branch converts name/ms/[ms]/pulse-list → `GoatNative.vibrate(json)`.
+  `vibrateSupported` is true on g1 when `GoatNative.vibrate` exists. Nothing else in platform.js changed.
+- The pocket title line now reads CB.TAGLINE + "v0.1 // goat_os pocket" (it said "a barcode beast thing for the G1").
+- **Tests:**
+  - new `tests/pocket.js` PASSED (21 checks, fake GoatNative records calls)
+  - G1 e2e 26/26 + input 11/11 PASSED
+  - phone PASSED (its short-boot check now allows ART's 5 s)
+  - engine 34/34
+  - Tests use `?boot=0` unless they test the intro.

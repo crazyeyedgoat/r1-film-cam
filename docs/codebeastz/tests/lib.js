@@ -32,7 +32,10 @@ async function open(opts = {}) {
   // G1 runs inside goat_os's WebView, which exposes window.GoatNative → platform 'g1'. Phone tests pass {g1:false}.
   if (opts.g1 !== false) await page.addInitScript(() => { window.GoatNative = { isNative: () => true }; });
   if (opts.init) await page.addInitScript(opts.init);
-  await page.goto(url + (opts.query || ''));
+  // the pocket/phone intro plays on every launch; tests skip it (?boot=0) unless they ask for it ({boot:true})
+  let q = opts.query || '';
+  if (!opts.boot && !/[?&]boot=/.test(q)) q += (q ? '&' : '?') + 'boot=0';
+  await page.goto(url + q);
   if (!opts.noWait) await page.waitForFunction(() => window.CB && CB.ui && CB.ui.curName && CB.ui.curName() !== '', null, { timeout: 20000 });
   const T = {
     page, errors, logs, url,

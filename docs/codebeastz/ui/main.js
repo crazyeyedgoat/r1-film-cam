@@ -15,6 +15,8 @@
       U.phoneInit();
       var go = function () { U.go(q.get('screen') || 'title', {}, { instant: true }); U.after(1200, function () { U.maybeInstallHint(); }); };
       if (q.get('boot') === '0') go(); else U.phoneBoot(go);
+    } else if (U.mode && U.mode() === 'g1' && U.phoneBoot && CB.art && CB.art.drawBoot && q.get('boot') !== '0') {
+      U.phoneBoot(function () { U.go(q.get('screen') || 'title', {}, { instant: true }); });    // POCKET: the DATAVORE intro, then the title
     } else U.go(q.get('screen') || 'title', {}, { instant: true });
   }
   var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('16px VT323'), document.fonts.load('16px "Share Tech Mono"')]) : Promise.resolve();

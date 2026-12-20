@@ -5,6 +5,7 @@ Run on 2026-12-20 (re-run after ROSTER 150 / DESIGN §7). Target: the G1 — 384
 ```
 NODE_PATH=$(npm root -g) node tests/e2e.js     # full session, 60 screenshots → tests/shots/
 NODE_PATH=$(npm root -g) node tests/input.js   # input router, touch, camera-blocked path
+NODE_PATH=$(npm root -g) node tests/pocket.js  # POCKET version (G1): intro + goat_os native scanner, fake GoatNative
 NODE_PATH=$(npm root -g) node tests/phone.js   # PHONE EDITION: 390x844 iPhone + 412x915 Android, touch, shell buttons, boot
 node tests/engine.test.js                      # CODE's engine tests
 ```
@@ -15,6 +16,7 @@ node tests/engine.test.js                      # CODE's engine tests
 | `tests/e2e.js` | **PASSED**: 26/26 checks, 75 screenshots, 0 console errors |
 | `tests/input.js` | **PASSED**: 11/11 checks |
 | `tests/engine.test.js` (CODE) | **34 passed, 0 failed** |
+| `tests/pocket.js` | **PASSED**: 21 checks, 8 screenshots (`k-*.png`), 0 console errors |
 | `tests/phone.js` | **PASSED**: 2 devices × 18 checks + 3 layout checks, 27 screenshots, 0 console errors |
 
 `e2e.js` drives the game **only through `window.goat.input('wheel'|'press'|'holdStart'|'holdEnd')`**, the way goat_os does, with a fake camera
@@ -31,6 +33,19 @@ double press ignored; rabbit-only window events work; a tap on a menu row picks 
 
 **Performance** (CDP CPU throttle 4x): average frame work 0.6 ms on home, 3.5 ms on scan (camera + decode every 250 ms), well inside the
 33 ms budget at 30 fps. Press → next screen visible: ~470 ms (that's the 140 ms wipe ×2 plus test polling; input itself is immediate).
+
+## POCKET version (the G1, platform 'g1') — `tests/pocket.js`
+This runs at 384x512 / DPR 1.25 with a fake `window.GoatNative` that records every call.
+- **Intro:** first launch plays the DATAVORE intro long (13.5 s); a relaunch plays it short (5 s). It's drawn at device pixels (480x640 canvas).
+  Boot haptics go to `GoatNative.vibrate` as one JSON pattern (40 pulses). Wheel and hold do nothing during it; the side-button press skips
+  it, then loading, then the title.
+- **Native scanner:** the scan screen calls `scanStart(x,y,w,h,front)` once, with the rect inside the viewfinder, and doesn't open
+  getUserMedia or the `<video>`. A read (`onPocketScan(text, format)`) calls `scanKeepFocus` + `scanStop` → onCode → reveal, with the format passed on.
+- **Stopping the preview:** hold/back stops it at once (before the wipe). Flip restarts it with front=true. pagehide (double-press exit) and
+  manual digits stop it; coming back starts it again. `onPocketScanError` falls back to the web camera + JS reader.
+- **Haptics:** in-game moments (egg cracks, hatch) go to `GoatNative.vibrate`. Wheel ticks and button clicks don't buzz.
+- **Older goat_os:** a GoatNative without `scanAvailable` keeps the old camera + JS path. The G1 `e2e.js`/`input.js` run that way and still pass.
+- Tests skip the intro (`?boot=0`) unless they test it.
 
 ## PHONE EDITION (DESIGN §8) — `tests/phone.js`
 'web' mode, touch emulation, at 390x844 (iPhone UA, DPR 3) and 412x915 (Android UA, DPR 2.625). It drives the handheld shell with real touch
@@ -64,6 +79,7 @@ every home visit (now only when an egg is *ready*), arena now names the trainer,
 over the helix, team "lead" tag no longer collides with the hp bar, battle crit layered over the class hit, lowHp loop, captureShake per shake.
 
 ## Known issues / not covered
+- The pocket native scanner is tested against a fake bridge only. The real CameraX preview placement, focus and speed need a check on the G1 with the new goat_os build.
 - Native ML Kit scanning (app) and real haptics can't be exercised headless. The UI path is done (`CB.platform.scanNative`, falling back to the camera)
   but needs a check in the APK on a phone.
 - Warming an egg on the phone takes about 8 dial notches per crack. It works, but it's a lot of swiping; we could tune it for phones.

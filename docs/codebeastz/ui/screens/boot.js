@@ -64,8 +64,8 @@
       U.drawRain(g, t, 0.55);
       g.fillStyle = 'rgba(3,5,4,0.55)'; g.fillRect(0, 60, 240, 90);
       U.drawLogo(g, 120, 72, t, 42);
-      T(g, U.isPhone && U.isPhone() ? (CB.TAGLINE || 'scan. hatch. fight. breed.') : 'a barcode beast thing for the G1', 120, 116, { size: 13, align: 'center', color: C.g2 });
-      T(g, 'v0.1 // goat_os', 120, 130, { size: 11, align: 'center', color: C.g3 });
+      T(g, CB.TAGLINE || 'scan. hatch. fight. breed.', 120, 116, { size: 13, align: 'center', color: C.g2 });
+      T(g, U.isPhone && U.isPhone() ? 'v0.1 // goat_os' : 'v0.1 // goat_os pocket', 120, 130, { size: 11, align: 'center', color: C.g3 });
       // monster parade
       var ids = U.G.paradeIds();
       var k = ((t / 2600) | 0), sp = ids[(k * 37 + 11) % ids.length];

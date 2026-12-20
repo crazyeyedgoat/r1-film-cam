@@ -117,6 +117,49 @@
     for (var k = 0; k < lim; k++) if (bits[k] === '1') g.fillRect(Math.round(x + k * bw), y, Math.max(1, Math.round(bw)), h);
   };
 
+  // ---------------- POCKET (G1) native scanner: goat_os CameraX + ML Kit, a native preview laid over the WebView ----------------
+  //   GoatNative.scanAvailable() · scanStart(x, y, w, h, front) (CSS px) · scanStop() · scanKeepFocus() · scanInfo() → JSON
+  //   results: window.onPocketScan(text, format) · errors: window.onPocketScanError(msg)
+  var pocket = { on: false, front: false, info: null, infoAt: 0, onCode: null };
+  U.pocketScan = pocket;
+  function GN() { return window.GoatNative || null; }
+  pocket.available = function () {
+    try { return U.mode && U.mode() === 'g1' && !U._pocketScanBroken && GN() && typeof GN().scanAvailable === 'function' && !!GN().scanAvailable(); } catch (e) { return false; }
+  };
+  pocket.rect = function () {          // viewfinder in CSS px, inset so the brackets stay visible around the native preview
+    var st = document.getElementById('stage'), r = st.getBoundingClientRect(), k = r.width / 240, ins = 3;
+    return { x: Math.round(r.left + (VF.x + ins) * k), y: Math.round(r.top + (VF.y + ins) * k), w: Math.round((VF.w - 2 * ins) * k), h: Math.round((VF.h - 2 * ins) * k) };
+  };
+  pocket.start = function (onCode, onFail) {
+    pocket.stop();
+    pocket.onCode = onCode; pocket.onFail = onFail;
+    var R = pocket.rect();
+    try { GN().scanStart(R.x, R.y, R.w, R.h, !!pocket.front); pocket.on = true; }
+    catch (e) { pocket.on = false; if (onFail) onFail(String(e && e.message || e)); }
+  };
+  pocket.stop = function () {
+    var was = pocket.on; pocket.on = false; pocket.onCode = null; pocket.onFail = null;
+    if (was) { try { GN().scanStop(); } catch (e) { } }
+  };
+  pocket.stats = function () {
+    if (!pocket.on) return null;
+    if (U.now - pocket.infoAt > 400) { pocket.infoAt = U.now; try { pocket.info = JSON.parse(GN().scanInfo() || '{}'); } catch (e) { pocket.info = null; } }
+    return pocket.info;
+  };
+  window.onPocketScan = function (text, format) {
+    if (!pocket.on || !pocket.onCode) return;
+    try { GN().scanKeepFocus(); } catch (e) { }
+    pocket.onCode(String(text || ''), format);
+  };
+  window.onPocketScanError = function (msg) {
+    var f = pocket.onFail; pocket.stop();
+    if (f) f(String(msg || 'scanner error'));
+  };
+  // never leave a native preview over the UI: stop it whenever the page goes away or hides
+  ['pagehide', 'beforeunload'].forEach(function (ev) { window.addEventListener(ev, function () { pocket.stop(); }); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) pocket.stop(); else if (U.curName() === 'scan' && U.screens.scan.pocket && !U.screens.scan.got) U.screens.scan.pocketGo(); });
+  window.addEventListener('resize', function () { if (pocket.on && U.curName() === 'scan') U.screens.scan.pocketGo(); });
+
   // ---------------- scan screen ----------------
   U.screen('scan', {
     music: 'scan',
@@ -124,9 +167,27 @@
       this.mode = a.mode || 'normal'; this.sel = 0; this.got = null; this.gotT = 0; this.busy = false; this.lastTry = 0; this.t0 = U.now;
       // phone app: the native (ML Kit) scanner when the platform has it; everything else uses the camera + JS reader
       this.native = !!(U.isPhone && U.isPhone() && CB.platform && CB.platform.scanNative && !U._nativeScanBroken);
-      if (this.native) { this.sel = 2; placeVideo(false); } else { cam.start(); placeVideo(true); }
+      // pocket (G1): goat_os's native scanner when the build has it; otherwise the camera + JS reader as before
+      this.pocket = !this.native && pocket.available();
+      if (this.native) { this.sel = 2; placeVideo(false); }
+      else if (this.pocket) { placeVideo(false); this.pocketGo(); }
+      else { cam.start(); placeVideo(true); }
       U.snd.sfx('scanStart');
     },
+    pocketGo: function () {
+      var self = this;
+      pocket.start(function (text, format) {
+        if (self.got || U.curName() !== 'scan') return;
+        var raw = text.trim();
+        self.onCode(/^[0-9 ]+$/.test(raw) ? raw.replace(/\D/g, '') : raw, 'native', format);
+      }, function (msg) {
+        // the native scanner failed: fall back to the camera + JS reader for this session
+        U._pocketScanBroken = true; self.pocket = false;
+        if (U.curName() === 'scan' && !self.got) { cam.start(); placeVideo(true); U.toast('native eye failed. using the web camera', 1600); }
+      });
+    },
+    // leaving by any route (back, result, double-press exit): stop the native preview before the wipe starts
+    leave: function () { pocket.stop(); },
     // phone: the shell's SCAN trigger (and A on 'open scanner') lands here
     onScan: function () {
       if (this.got) return;
@@ -146,7 +207,7 @@
         U.toast('native scanner unavailable. using the camera', 1600);
       });
     },
-    exit: function () { cam.stop(); placeVideo(false); },
+    exit: function () { pocket.stop(); cam.stop(); placeVideo(false); },
     items: function () {
       return [{ label: 'type digits' }, { label: 'demo codes' }, this.native ? { label: 'open scanner', color: C.red2 } : { label: 'flip camera' }, { label: this.mode === 'first' ? 'back' : 'home' }];
     },
@@ -156,7 +217,7 @@
         if (this.gotT > 1000 && !this.left) { this.left = true; U.go('reveal', { digits: this.got, mode: this.mode, format: this.gotFormat }); }
         return;
       }
-      if (this.native) return;
+      if (this.native || this.pocket) return;
       placeVideo(true);
       if (cam.ready && !this.busy && U.now - this.lastTry > 250) {
         var self = this; this.busy = true; this.lastTry = U.now;
@@ -172,8 +233,8 @@
       if (!chk.ok) { U.snd.sfx('scanFail'); U.toast(chk.why || 'bad code', 1400, C.red2); return; }
       this.got = digits; this.gotFormat = format; this.gotT = 0; this.left = false;
       U.snd.sfx('scanBeep'); U.flash(C.g, 180);
-      if (src !== 'manual') cam.keepFocus();
-      cam.stop(); placeVideo(false);
+      if (src !== 'manual' && src !== 'native') cam.keepFocus();
+      pocket.stop(); cam.stop(); placeVideo(false);
     },
     draw: function (g, t) {
       U.gfx.backdrop(g, 'scan', t);
@@ -195,6 +256,12 @@
         U.frame(g, V.x + 30, V.y + 40, V.w - 60, 70, C.red2);
         T(g, this.nativeBusy ? 'scanning...' : 'SCAN', 120, V.y + 52, { size: 40, align: 'center', color: C.bone, glow: C.red });
         T(g, 'tap here or hit the SCAN trigger', 120, V.y + 118, { size: 14, align: 'center', color: C.g2 });
+      } else if (this.pocket) {
+        // the native preview sits on top of this box; what's drawn here only shows while it starts up
+        U.rect(g, V.x, V.y, V.w, V.h, '#020604');
+        T(g, 'waking the eye...', 120, V.y + V.h / 2 - 8, { size: 16, align: 'center', color: C.g2 });
+        var ly2 = V.y + 2 + ((Math.sin(t / 380) + 1) / 2) * (V.h - 4);
+        g.fillStyle = C.red2; g.fillRect(V.x - 6, Math.round(ly2), 4, 1); g.fillRect(V.x + V.w + 2, Math.round(ly2), 4, 1);   // laser ticks either side
       } else if (cam.ready) {
         g.clearRect(V.x, V.y, V.w, V.h);     // the <video> shows through
         // laser
@@ -219,7 +286,10 @@
       var TIPS = ['back off a hand-width', 'fill the box with the bars', 'hold still a sec', 'more light helps', 'try it sideways'];
       var waited = U.now - (this.t0 || U.now), tip = !this.got && waited > 4000 ? TIPS[Math.floor((waited - 4000) / 2500) % TIPS.length] : null;
       T(g, this.got ? 'got it' : (tip || 'aim at a barcode'), 120, V.y + V.h + 6, { size: 15, align: 'center', color: this.got ? C.g : (tip ? C.amber || C.g2 : C.g2) });
-      if (CB.reader && CB.reader.stats) {      // tiny diagnostics: camera size, decode attempts, time per try, worker, focus
+      var ps = this.pocket && !this.got ? pocket.stats() : null;
+      if (this.pocket && !this.got) {          // pocket diagnostics from goat_os's scanInfo(), drawn under the tip (the preview covers the box)
+        T(g, ps ? ('native ' + (ps.size || '?') + ' ' + (ps.frames || 0) + 'f ' + (ps.ms || 0) + 'ms af:' + (ps.focus != null ? ps.focus : '?')) : 'native eye starting', 120, V.y + V.h + 19, { size: 9, align: 'center', color: C.g3 || C.g2 });
+      } else if (CB.reader && CB.reader.stats) {      // tiny diagnostics: camera size, decode attempts, time per try, worker, focus
         var st = CB.reader.stats, wk = CB.reader.workerState ? CB.reader.workerState() : '?';
         T(g, (st.w ? st.w + 'x' + st.h : 'no frames') + ' ' + st.frames + 'f ' + st.ms + 'ms wk:' + wk + ' af:' + (cam.focus || '?'),
           120, V.y + V.h - 9, { size: 9, align: 'center', color: C.g3 || C.g2 });
@@ -238,6 +308,7 @@
         if (i === 0) U.go('digits', { mode: self.mode });
         else if (i === 1) U.go('demo', { mode: self.mode });
         else if (i === 2 && self.native) self.onScan();
+        else if (i === 2 && self.pocket) { pocket.front = !pocket.front; U.toast(pocket.front ? 'eye: turning to you' : 'eye: turning out', 1000); self.pocketGo(); }
         else if (i === 2) { cam.facing = cam.facing === 'user' ? 'environment' : 'user'; U.toast(cam.facing === 'user' ? 'eye: turning to you' : 'eye: turning out', 1000); cam.start(); }
         else self.back();
       }, function () { self.back(); });

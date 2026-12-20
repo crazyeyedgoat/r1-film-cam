@@ -88,6 +88,7 @@
   }
   U.go = function (name, args, opt) {
     opt = opt || {};
+    var lv = U.cur(); if (lv && lv.s.leave) { try { lv.s.leave(); } catch (e) { console.error(e); } }
     if (opt.instant || !stack.length) { swap(name, args); return; }
     trans = { t: 0, dur: opt.dur || 140, phase: 0, name: name, args: args };
   };
@@ -329,6 +330,7 @@
     lastKind[kind + (kind === 'wheel' ? arg : '')] = performance.now();
     if (U.snd) U.snd.unlock();
     U.lastInput = { kind: kind, arg: arg, at: U.now };
+    if (U.bootHook) { try { U.bootHook(kind, arg); } catch (e) { console.error(e); } return; }    // the intro owns input while it plays
     if (trans && trans.phase === 0) return;          // old screen is wiping out; the new one takes input as soon as it's in
     if (U.now < inputLock && kind !== 'holdEnd') return;
     var c = U.cur();

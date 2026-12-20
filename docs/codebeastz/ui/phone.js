@@ -44,7 +44,16 @@
   var gestured = false;
   ['pointerdown', 'touchstart', 'keydown'].forEach(function (ev) { window.addEventListener(ev, function () { gestured = true; }, { capture: true, passive: true }); });
   U.gestured = function () { return gestured; };
+  // POCKET (G1): goat_os's GoatNative.vibrate(json [[atMs, durMs, strength], ...]) schedules a pattern natively
+  function pocketVibrate(list) { try { var N = window.GoatNative; if (N && typeof N.vibrate === 'function' && list && list.length) N.vibrate(JSON.stringify(list)); } catch (e) { } }
+  U.pocketVibrate = pocketVibrate;
+  var POCKET_QUIET = ['tick', 'select', 'back', 'captureShake'];      // the wheel and side button already click: don't buzz on every notch
   U.haptic = function (name) {
+    if (U.mode() === 'g1') {
+      if (!name || POCKET_QUIET.indexOf(name) >= 0 || (U.snd && U.snd.level && U.snd.level() === 'off')) return;
+      try { var pp = CB.sfx && CB.sfx.haptic ? CB.sfx.haptic(name) : null; if (pp && pp.length) pocketVibrate(pp); } catch (e) { }
+      return;
+    }
     if (!gestured || !U.isPhone() || !name || U.snd && U.snd.level && U.snd.level() === 'off') return;
     try {
       if (P.vibrateSupported === false) return;
@@ -65,6 +74,104 @@
     });
   }
   U.playPulses = playPulses;
+
+  // ---------------- boot + loading (full screen) ----------------
+  var BOOT_KEY = 'codebeastz:booted';
+  // shared by the phone edition and the POCKET version (G1). Pocket: the side button press skips (via U.bootHook),
+  // haptics go to goat_os natively (GoatNative.vibrate), drawn at device pixels on the 480x640 panel.
+  U.phoneBoot = function (done) {
+    var pocketMode = U.mode() === 'g1';
+    var first = !localStorage.getItem(BOOT_KEY), short = !first;
+    var lens = (CB.art && CB.art.BOOT_LEN) || { long: 7000, short: 3000 }, len = short ? lens.short : lens.long;
+    var cv = document.createElement('canvas'); cv.id = 'bootcv'; document.body.appendChild(cv);
+    var g = cv.getContext('2d'), dpr = Math.min(3, window.devicePixelRatio || 1), W = 0, H = 0;
+    function size() { W = window.innerWidth; H = window.innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    size(); window.addEventListener('resize', size);
+    var t0 = performance.now(), phase = 'boot', loadT = 0, ended = false, cueI = 0, bs = null, needTap = false;
+    var cues = (CB.art && CB.art.BOOT_CUES && CB.art.BOOT_CUES[short ? 'short' : 'long']) || [];
+    if (!Array.isArray(cues)) cues = Object.keys(cues).map(function (k) { return { t: cues[k], name: k }; }).sort(function (a, b) { return a.t - b.t; });
+    // SOUND: starts now if audio is allowed, else waits silently and joins in sync on the first touch
+    try { if (CB.sfx && CB.sfx.boot) bs = CB.sfx.boot({ short: short, startedAt: t0 }); } catch (e) { console.warn('[boot sfx]', e.message); }
+    needTap = !!(bs && bs.started === false);           // locked: the first tap brings the sound in, the next one skips
+    var pulses = null; try { pulses = CB.sfx && CB.sfx.bootHaptics ? CB.sfx.bootHaptics({ short: short }) : null; } catch (e) { }
+    var pulsed = false;
+    function pulseNow() {
+      if (pulsed || !pulses) return;
+      if (pocketMode) { pulsed = true; pocketVibrate(pulses); return; }        // goat_os schedules the whole list natively
+      if (P.vibrateSupported === false || !gestured) return; pulsed = true; playPulses(pulses, performance.now() - t0);
+    }
+    pulseNow();
+    function skip() {
+      if (phase !== 'boot') return;
+      phase = 'load'; loadT = performance.now();
+      try { if (bs && bs.skip) bs.skip(); } catch (e) { }
+      try { if (CB.music && CB.music.play) CB.music.play('loading'); } catch (e) { }
+    }
+    function onTap(e) {
+      if (e && e.preventDefault) e.preventDefault();
+      gestured = true;
+      if (needTap) { needTap = false; try { CB.sfx && CB.sfx.unlock && CB.sfx.unlock(); } catch (er) { } pulseNow(); return; }
+      skip();
+    }
+    cv.addEventListener('pointerdown', onTap);
+    // pocket: the side button (goat.input 'press') skips; wheel/hold do nothing during the intro
+    U.bootHook = function (kind) { if (kind === 'press' || kind === 'tap') onTap(null); };
+    // warm the sprite cache while the loading bar runs
+    var warm = (U.G && U.G.paradeIds ? U.G.paradeIds() : []).slice(0, 40), wi = 0;
+    function frame(ts) {
+      if (ended) return;
+      var t = ts - t0;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (phase === 'boot') {
+        var playing = true;
+        try { playing = CB.art && CB.art.drawBoot ? CB.art.drawBoot(g, t, { w: W, h: H, short: short, hint: !pocketMode }) !== false : stubBoot(g, t, W, H, len); } catch (e) { console.warn('[boot]', e.message); playing = false; }
+        if (!pulses && !pocketMode) while (cueI < cues.length && cues[cueI].t <= t) { U.haptic('tick'); cueI++; }
+        if (pocketMode && t > 900) { g.globalAlpha = 0.55 + 0.25 * Math.sin(t / 300); g.fillStyle = '#3fa868'; g.font = '14px VT323, monospace'; g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(needTap ? 'press for sound · press again to skip' : 'press to skip', W / 2, H - 6); g.globalAlpha = 1; }
+        else if (needTap && t > 600) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, H - 44, W, 30); g.fillStyle = (t / 500 | 0) % 2 ? '#7dffa0' : '#3fa868'; g.font = '18px VT323, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('tap for sound · tap again to skip', W / 2, H - 29); }
+        if (!playing || t > len + 400) skip();
+      } else {
+        var lt = ts - loadT, p = Math.min(1, lt / 900);
+        for (var k = 0; k < 4 && wi < warm.length; k++, wi++) { try { CB.art && CB.art.getSprite && CB.art.getSprite(warm[wi], 'normal', 0); } catch (e) { } }
+        p = Math.min(p, warm.length ? (wi / warm.length) * 0.5 + 0.5 : 1);
+        try { if (CB.art && CB.art.drawLoading) CB.art.drawLoading(g, lt, p, W, H); else stubLoading(g, lt, p, W, H); } catch (e) { stubLoading(g, lt, p, W, H); }
+        if (p >= 1 && lt > 900) { finish(); return; }
+      }
+      requestAnimationFrame(frame);
+    }
+    function finish() {
+      ended = true; U.bootHook = null; localStorage.setItem(BOOT_KEY, '1');
+      cv.style.transition = 'opacity 0.25s'; cv.style.opacity = '0';
+      setTimeout(function () { cv.remove(); window.removeEventListener('resize', size); }, 260);
+      U.bootDone = true;
+      done && done();
+      try { if (CB.music && CB.music.play) CB.music.play('title'); } catch (e) { }
+    }
+    U.bootInfo = function () { return { phase: phase, first: first, len: len, needTap: needTap, t: performance.now() - t0 }; };
+    requestAnimationFrame(frame);
+  };
+  function stubBoot(g, t, W, H, len) {
+    g.fillStyle = '#030504'; g.fillRect(0, 0, W, H);
+    g.font = '18px VT323, monospace'; g.textAlign = 'left'; g.textBaseline = 'top';
+    var lines = ['goat_os // boot', 'goat_os // mounting /dev/barcode', 'goat_os // spawning ' + U.title().toLowerCase() + '.exe'];
+    for (var i = 0; i < lines.length; i++) { var n = Math.floor((t - i * 350) / 25); if (n > 0) { g.fillStyle = '#3fa868'; g.fillText(lines[i].slice(0, n), 16, 40 + i * 22); } }
+    if (t > 1500) {
+      var a = Math.min(1, (t - 1500) / 600);
+      g.globalAlpha = a; g.textAlign = 'center';
+      g.fillStyle = '#7dffa0'; g.font = Math.round(Math.min(W / 6.5, 64)) + 'px VT323, monospace'; g.fillText(U.title().toUpperCase(), W / 2, H * 0.42);
+      g.fillStyle = '#e07a2a'; g.font = '20px VT323, monospace'; g.fillText('scan. hatch. fight. breed.', W / 2, H * 0.42 + Math.min(W / 6.5, 64) + 6);
+      var ly = H * 0.42 - 20 + ((t / 4) % 120); g.fillStyle = 'rgba(255,74,87,0.7)'; g.fillRect(W * 0.15, ly, W * 0.7, 2);
+      g.globalAlpha = 1;
+    }
+    return t < len;
+  }
+  function stubLoading(g, t, p, W, H) {
+    g.fillStyle = '#030504'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#3fa868'; g.font = '18px VT323, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('loading beasts...', W / 2, H / 2 - 24);
+    g.strokeStyle = '#1f5a3a'; g.strokeRect(W * 0.2, H / 2, W * 0.6, 10);
+    g.fillStyle = '#7dffa0'; g.fillRect(W * 0.2 + 2, H / 2 + 2, (W * 0.6 - 4) * p, 6);
+  }
+
 
   if (!U.isPhone()) return;           // ======== everything below is phone-only ========
 
@@ -225,92 +332,6 @@
     if (c.name === 'title') { U.input('press', 0, 'shell'); return; }
     U.snd.sfx('error'); st.led = 'red'; dirty = true; setTimeout(function () { st.led = 'green'; dirty = true; }, 400);
   };
-
-  // ---------------- boot + loading (full screen) ----------------
-  var BOOT_KEY = 'codebeastz:booted';
-  U.phoneBoot = function (done) {
-    var first = !localStorage.getItem(BOOT_KEY), short = !first;
-    var lens = (CB.art && CB.art.BOOT_LEN) || { long: 7000, short: 3000 }, len = short ? lens.short : lens.long;
-    var cv = document.createElement('canvas'); cv.id = 'bootcv'; document.body.appendChild(cv);
-    var g = cv.getContext('2d'), dpr = Math.min(3, window.devicePixelRatio || 1), W = 0, H = 0;
-    function size() { W = window.innerWidth; H = window.innerHeight; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
-    size(); window.addEventListener('resize', size);
-    var t0 = performance.now(), phase = 'boot', loadT = 0, ended = false, cueI = 0, bs = null, needTap = false;
-    var cues = (CB.art && CB.art.BOOT_CUES && CB.art.BOOT_CUES[short ? 'short' : 'long']) || [];
-    if (!Array.isArray(cues)) cues = Object.keys(cues).map(function (k) { return { t: cues[k], name: k }; }).sort(function (a, b) { return a.t - b.t; });
-    // SOUND: starts now if audio is allowed, else waits silently and joins in sync on the first touch
-    try { if (CB.sfx && CB.sfx.boot) bs = CB.sfx.boot({ short: short, startedAt: t0 }); } catch (e) { console.warn('[boot sfx]', e.message); }
-    needTap = !!(bs && bs.started === false);           // locked: the first tap brings the sound in, the next one skips
-    var pulses = null; try { pulses = CB.sfx && CB.sfx.bootHaptics ? CB.sfx.bootHaptics({ short: short }) : null; } catch (e) { }
-    var pulsed = false;
-    function pulseNow() { if (pulsed || !pulses || P.vibrateSupported === false || !gestured) return; pulsed = true; playPulses(pulses, performance.now() - t0); }
-    pulseNow();
-    function skip() {
-      if (phase !== 'boot') return;
-      phase = 'load'; loadT = performance.now();
-      try { if (bs && bs.skip) bs.skip(); } catch (e) { }
-      try { if (CB.music && CB.music.play) CB.music.play('loading'); } catch (e) { }
-    }
-    function onTap(e) {
-      e.preventDefault();
-      gestured = true;
-      if (needTap) { needTap = false; try { CB.sfx && CB.sfx.unlock && CB.sfx.unlock(); } catch (er) { } pulseNow(); return; }
-      skip();
-    }
-    cv.addEventListener('pointerdown', onTap);
-    // warm the sprite cache while the loading bar runs
-    var warm = (U.G && U.G.paradeIds ? U.G.paradeIds() : []).slice(0, 40), wi = 0;
-    function frame(ts) {
-      if (ended) return;
-      var t = ts - t0;
-      g.setTransform(dpr, 0, 0, dpr, 0, 0);
-      if (phase === 'boot') {
-        var playing = true;
-        try { playing = CB.art && CB.art.drawBoot ? CB.art.drawBoot(g, t, { w: W, h: H, short: short }) !== false : stubBoot(g, t, W, H, len); } catch (e) { console.warn('[boot]', e.message); playing = false; }
-        if (!pulses) while (cueI < cues.length && cues[cueI].t <= t) { U.haptic('tick'); cueI++; }
-        if (needTap && t > 600) { g.fillStyle = 'rgba(0,0,0,0.6)'; g.fillRect(0, H - 44, W, 30); g.fillStyle = (t / 500 | 0) % 2 ? '#7dffa0' : '#3fa868'; g.font = '18px VT323, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('tap for sound · tap again to skip', W / 2, H - 29); }
-        if (!playing || t > len + 400) skip();
-      } else {
-        var lt = ts - loadT, p = Math.min(1, lt / 900);
-        for (var k = 0; k < 4 && wi < warm.length; k++, wi++) { try { CB.art && CB.art.getSprite && CB.art.getSprite(warm[wi], 'normal', 0); } catch (e) { } }
-        p = Math.min(p, warm.length ? (wi / warm.length) * 0.5 + 0.5 : 1);
-        try { if (CB.art && CB.art.drawLoading) CB.art.drawLoading(g, lt, p, W, H); else stubLoading(g, lt, p, W, H); } catch (e) { stubLoading(g, lt, p, W, H); }
-        if (p >= 1 && lt > 900) { finish(); return; }
-      }
-      requestAnimationFrame(frame);
-    }
-    function finish() {
-      ended = true; localStorage.setItem(BOOT_KEY, '1');
-      cv.style.transition = 'opacity 0.25s'; cv.style.opacity = '0';
-      setTimeout(function () { cv.remove(); window.removeEventListener('resize', size); }, 260);
-      U.bootDone = true;
-      done && done();
-    }
-    U.bootInfo = function () { return { phase: phase, first: first, len: len, needTap: needTap, t: performance.now() - t0 }; };
-    requestAnimationFrame(frame);
-  };
-  function stubBoot(g, t, W, H, len) {
-    g.fillStyle = '#030504'; g.fillRect(0, 0, W, H);
-    g.font = '18px VT323, monospace'; g.textAlign = 'left'; g.textBaseline = 'top';
-    var lines = ['goat_os // boot', 'goat_os // mounting /dev/barcode', 'goat_os // spawning ' + U.title().toLowerCase() + '.exe'];
-    for (var i = 0; i < lines.length; i++) { var n = Math.floor((t - i * 350) / 25); if (n > 0) { g.fillStyle = '#3fa868'; g.fillText(lines[i].slice(0, n), 16, 40 + i * 22); } }
-    if (t > 1500) {
-      var a = Math.min(1, (t - 1500) / 600);
-      g.globalAlpha = a; g.textAlign = 'center';
-      g.fillStyle = '#7dffa0'; g.font = Math.round(Math.min(W / 6.5, 64)) + 'px VT323, monospace'; g.fillText(U.title().toUpperCase(), W / 2, H * 0.42);
-      g.fillStyle = '#e07a2a'; g.font = '20px VT323, monospace'; g.fillText('scan. hatch. fight. breed.', W / 2, H * 0.42 + Math.min(W / 6.5, 64) + 6);
-      var ly = H * 0.42 - 20 + ((t / 4) % 120); g.fillStyle = 'rgba(255,74,87,0.7)'; g.fillRect(W * 0.15, ly, W * 0.7, 2);
-      g.globalAlpha = 1;
-    }
-    return t < len;
-  }
-  function stubLoading(g, t, p, W, H) {
-    g.fillStyle = '#030504'; g.fillRect(0, 0, W, H);
-    g.fillStyle = '#3fa868'; g.font = '18px VT323, monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText('loading beasts...', W / 2, H / 2 - 24);
-    g.strokeStyle = '#1f5a3a'; g.strokeRect(W * 0.2, H / 2, W * 0.6, 10);
-    g.fillStyle = '#7dffa0'; g.fillRect(W * 0.2 + 2, H / 2 + 2, (W * 0.6 - 4) * p, 6);
-  }
 
   // ---------------- install hint (iPhone web) ----------------
   U.maybeInstallHint = function () {

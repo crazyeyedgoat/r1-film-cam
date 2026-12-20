@@ -21,7 +21,15 @@ Everything you see and press. One 240x320 logical canvas (`#cv`), plus the camer
 | `screens/mega.js` | secret MEGA cutscene (charge → screen tear → burst on the `mega` sfx detonation, `boss` music), started from a MEGA SHARD in the bag |
 | `fonts/` | VT323, Share Tech Mono (copied from goat_os) |
 
-## Controls (G1)
+## POCKET version (the G1 — internal platform kind 'g1')
+- **Intro:** the same DATAVORE intro as the phone (`U.phoneBoot`). Long on first launch, short after; the side button skips. It's drawn at
+  device pixels, and its haptics go through `GoatNative.vibrate(json)`.
+- **Scanning:** if goat_os has the native scanner (`GoatNative.scanAvailable()`), the scan screen lays goat_os's CameraX/ML Kit preview over
+  the viewfinder (`scanStart(rect)`; results come via `window.onPocketScan`). Everything else falls back to getUserMedia + `CB.reader`.
+  The preview is stopped on every exit (`leave` hook before the wipe, `exit`, a result, pagehide/hidden).
+- **Haptics:** in-game haptics use SOUND's patterns → `GoatNative.vibrate`. Wheel ticks and button clicks stay silent.
+
+## Controls (G1 / pocket)
 wheel = move · side button press = select · hold (>380 ms) = back / cancel (or charge in the BRACE training game and to stop an evolution).
 Double/triple press belong to goat_os (exit) — the game ignores them.
 

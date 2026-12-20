@@ -55,7 +55,8 @@
   P.isPhone = P.kind === 'app' || (P.kind === 'web' && (P.isIOS || P.isAndroid || /Mobi/.test(ua) || coarse));
   P.standalone = P.kind === 'app' || !!nav.standalone ||
     (function () { try { return root.matchMedia('(display-mode: standalone)').matches; } catch (e) { return false; } })();
-  P.vibrateSupported = P.kind === 'app' ? true : P.kind === 'web' ? (typeof nav.vibrate === 'function' && !P.isIOS) : false;
+  P.vibrateSupported = P.kind === 'app' ? true : P.kind === 'web' ? (typeof nav.vibrate === 'function' && !P.isIOS)
+    : !!(root.GoatNative && typeof root.GoatNative.vibrate === 'function');      // g1/pocket: newer goat_os builds only
 
   // ---------------- haptics ----------------
   var PATTERNS = {   // [impact style for the app, vibrate pattern for the web]
@@ -65,6 +66,15 @@
   };
   var lastBuzz = 0;
   P.haptic = function (p) {
+    // POCKET (g1, edited by GUI): goat_os ≥ the scanner build has GoatNative.vibrate(json [[atMs, durMs, strength0..1], ...]), scheduled natively
+    if (P.kind === 'g1') {
+      var GN = root.GoatNative;
+      if (!GN || typeof GN.vibrate !== 'function' || p == null) return false;
+      var list = Array.isArray(p) && Array.isArray(p[0]) ? p
+        : Array.isArray(p) ? p.map(function (ms, i) { var at = 0; for (var k = 0; k < i; k++) at += p[k]; return i % 2 ? null : [at, ms, 0.6]; }).filter(Boolean)
+        : typeof p === 'number' ? [[0, p, 0.6]] : [[0, p === 'heavy' || p === 'crit' ? 60 : p === 'tick' ? 8 : 25, p === 'heavy' ? 1 : 0.6]];
+      try { GN.vibrate(JSON.stringify(list)); return true; } catch (e) { return false; }
+    }
     if (!P.vibrateSupported || p == null) return false;
     var now = Date.now();
     if (now - lastBuzz < 25 && (p === 'tick' || p === 'select')) return false;   // no buzz-storms when spinning the dial

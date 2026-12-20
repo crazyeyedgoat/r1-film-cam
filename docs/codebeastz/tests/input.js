@@ -55,7 +55,7 @@ const check = (c, m) => { console.log((c ? '   ok: ' : '   FAIL: ') + m); if (!c
   const p = await ctx.newPage(); const errs = [];
   await p.addInitScript(() => { window.GoatNative = { isNative: () => true }; });
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
-  await p.goto(url + '?screen=scan'); await p.waitForTimeout(2500);
+  await p.goto(url + '?screen=scan&boot=0'); await p.waitForTimeout(2500);
   const st = await p.evaluate(() => ({ s: CB.ui.curName(), err: CB.ui.cam.err, ready: CB.ui.cam.ready }));
   await p.screenshot({ path: __dirname + '/shots/x-scan-camera-blocked.png' });
   check(st.s === 'scan' && !st.ready && !!st.err, 'no camera → scan screen stays up with "' + st.err + '"');
