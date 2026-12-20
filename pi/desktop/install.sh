@@ -12,6 +12,7 @@ if [ "$1" = "--undo" ]; then
   last=$(ls -d "$HOME"/.goatdesk-backup/* 2>/dev/null | head -1)
   systemctl --user disable --now goatdesk.service 2>/dev/null || true
   rm -f "$CFG/autostart/goatdesk.desktop" "$HOME/Desktop/"{goat-dash,film-lab,kuro-world}.desktop "$CFG/labwc/themerc-override"
+  grep -q 'goatdesk-only' "$CFG/labwc/rc.xml" 2>/dev/null && rm -f "$CFG/labwc/rc.xml"
   [ -n "$last" ] && cp -a "$last/." "$HOME/" && echo "restored from $last"
   gsettings reset org.gnome.desktop.interface gtk-theme 2>/dev/null || true
   labwc --reconfigure 2>/dev/null || true; pkill -HUP pcmanfm 2>/dev/null || true
@@ -19,7 +20,7 @@ if [ "$1" = "--undo" ]; then
 fi
 
 backup() { for f in "$@"; do [ -e "$HOME/$f" ] && mkdir -p "$BK/$(dirname "$f")" && cp -a "$HOME/$f" "$BK/$f"; done; return 0; }
-backup .config/pcmanfm/default/desktop-items-0.conf .config/pcmanfm/default/desktop-items-1.conf .config/libfm/libfm.conf .config/labwc/themerc-override
+backup .config/pcmanfm/default/desktop-items-0.conf .config/pcmanfm/default/desktop-items-1.conf .config/libfm/libfm.conf .config/labwc/themerc-override .config/labwc/rc.xml
 
 echo "[1/6] files"
 mkdir -p "$DST" && cp "$SRC"/{goatdesk.py,dash.html,scrap.png,vt323.woff2,share-tech-mono.woff2,icon_*.png,wall_*.png} "$DST/"
@@ -65,7 +66,7 @@ user_pref("browser.sessionstore.resume_from_crash", false);
 user_pref("browser.translations.automaticallyPopup", false);
 JS
 for i in \$(seq 30); do curl -s -o /dev/null http://127.0.0.1:8095/ && break; sleep 1; done
-exec firefox --no-remote --profile "\$P" --kiosk http://127.0.0.1:8095/
+exec firefox --no-remote --name goatdash --profile "\$P" --kiosk http://127.0.0.1:8095/
 SH
 chmod +x "$DST/open-dash.sh"
 mkdir -p "$HOME/Desktop"
@@ -93,7 +94,16 @@ menu.items.active.bg.color: #1f5a3a
 menu.items.active.text.color: #e8ffe8
 TH
 
-echo "[6/6] the dash on login"
+echo "[6/6] the dash on login, always on the case screen (DSI-2)"
+# Firefox's --name goatdash gives the dash window its own app id; this rule moves it to the case screen.
+# labwc runs with -m (merge), so this small rc.xml adds to the system one instead of replacing it.
+RULE='<windowRule identifier="goatdash"><action name="MoveToOutput" output="DSI-2" /></windowRule>'
+if [ ! -f "$CFG/labwc/rc.xml" ]; then
+  printf '<?xml version="1.0"?>\n<!-- goatdesk-only: written by goatboot/pi/desktop/install.sh -->\n<labwc_config>\n  <windowRules>\n    %s\n  </windowRules>\n</labwc_config>\n' "$RULE" > "$CFG/labwc/rc.xml"
+elif ! grep -q 'identifier="goatdash"' "$CFG/labwc/rc.xml"; then
+  if grep -q '</windowRules>' "$CFG/labwc/rc.xml"; then sed -i "s|</windowRules>|  $RULE\n</windowRules>|" "$CFG/labwc/rc.xml"
+  else sed -i "s|</labwc_config>|  <windowRules>$RULE</windowRules>\n</labwc_config>|" "$CFG/labwc/rc.xml"; fi
+fi
 mkdir -p "$CFG/autostart"
 printf '[Desktop Entry]\nType=Application\nName=goat dash\nExec=%s\nX-GNOME-Autostart-enabled=true\n' "$DST/open-dash.sh" > "$CFG/autostart/goatdesk.desktop"
 

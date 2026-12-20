@@ -41,7 +41,10 @@ aside { grid-area: side; display: flex; flex-direction: column; gap: calc(var(--
 .st .bar i.hot { background: repeating-linear-gradient(90deg, var(--red) 0 6px, transparent 6px 8px); }
 .st b { font-weight: normal; text-align: right; color: var(--g); }
 main { grid-area: main; display: flex; flex-direction: column; min-height: 0; }
-main iframe { flex: 1; width: 100%; border: 0; background: #000; }
+#kuroNap { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1em; cursor: pointer; color: var(--gd); text-align: center; letter-spacing: .08em; }
+#kuroNap img { width: 22%; max-width: 7em; image-rendering: pixelated; opacity: .85; }
+#kuroNap b { font-weight: normal; color: var(--g); }
+#kuroNap:hover, #kuroNap:active { background: rgba(31, 90, 58, .25); }
 #kuroOff { position: absolute; inset: 2.2em 0 0; display: none; align-items: center; justify-content: center; color: var(--gd); text-align: center; }
 .tiles { grid-area: tiles; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: calc(var(--u) * 1.2); }
 .tile { padding: calc(var(--u) * 1.1); cursor: pointer; white-space: nowrap; overflow: hidden; display: flex; align-items: center; gap: calc(var(--u) * 1); border-left: 3px solid var(--e, var(--gd)); transition: background .12s; }
@@ -79,8 +82,9 @@ main iframe { flex: 1; width: 100%; border: 0; background: #000; }
     <div class="box"><h2><span>vitals</span><span id="up">up --</span></h2><div id="stats"></div></div>
   </aside>
   <main class="box">
-    <h2><span>kuro_world // live</span><span id="kuroWhere">:8080</span></h2>
-    <iframe id="kuro" title="Kuro's world"></iframe>
+    <h2><span>kuro_world // asleep</span><span id="kuroWhere">:8080</span></h2>
+    <!-- Kuro's world only loads when opened (it ate ~1.4 cores running here all day). Tap to open full screen. -->
+    <div id="kuroNap" data-go="kuro"><img src="icon_kuro.png" alt=""><span>kuro's world is napping<br><b>[ tap to visit ]</b></span></div>
     <div id="kuroOff">kuro's world isn't answering<br>(the kuro-world container on :8080)</div>
   </main>
   <div class="tiles">
@@ -147,9 +151,9 @@ async function refresh() {
   chip("#cLab", s.lab); chip("#cKuro", s.kuro); chip("#cTs", s.tailscale); chip("#cG1", s.g1.linked);
   $("#g1n").textContent = s.g1.linked ? "G1 linked" : "G1 away";
   $("#g1s").textContent = s.g1.linked ? `battery ${s.g1.battery}%${s.g1.charging ? " charging" : ""}` : "off the cable";
-  if (s.kuro !== kuroLoaded) {               // load or drop Kuro's view as her container comes and goes
+  if (s.kuro !== kuroLoaded) {               // show "napping" or "not answering" as her container comes and goes
     kuroLoaded = s.kuro;
-    $("#kuro").src = s.kuro ? URLS.kuro : "about:blank";
+    $("#kuroNap").style.display = s.kuro ? "flex" : "none";
     $("#kuroOff").style.display = s.kuro ? "none" : "flex";
   }
 }
@@ -159,7 +163,7 @@ refresh(); setInterval(refresh, 5000);
 function openPanel(title, url) { $("#ovt").textContent = title; $("#ovf").src = url; $("#ov").classList.add("on"); }
 $("#ovx").onclick = () => { $("#ov").classList.remove("on"); $("#ovf").src = "about:blank"; };
 addEventListener("keydown", (e) => { if (e.key === "Escape") $("#ovx").click(); });
-document.querySelectorAll(".tile").forEach((t) => t.addEventListener("click", () => {
+document.querySelectorAll(".tile, #kuroNap").forEach((t) => t.addEventListener("click", () => {
   const g = t.dataset.go;
   if (g === "lab") openPanel("film_lab // darkroom", URLS.lab);
   else if (g === "kuro") openPanel("kuro_world", URLS.kuro);
