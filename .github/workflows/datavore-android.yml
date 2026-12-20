@@ -34,8 +34,8 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - uses: android-actions/setup-android@v3
-
+      # the ubuntu runner image already ships the Android SDK (ANDROID_HOME), like the goat_os build relies on;
+      # gradle fetches any missing platform/build-tools itself
       - name: Engine tests (the game must be green before we package it)
         working-directory: docs/codebeastz
         run: node tests/engine.test.js
