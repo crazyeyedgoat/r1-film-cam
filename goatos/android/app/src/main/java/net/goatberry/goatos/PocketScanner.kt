@@ -60,7 +60,8 @@ class PocketScanner(private val a: MainActivity, private val root: FrameLayout) 
     private val scanner = BarcodeScanning.getClient(
         BarcodeScannerOptions.Builder().setBarcodeFormats(
             Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E,
-            Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_ITF
+            Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39, Barcode.FORMAT_ITF,
+            Barcode.FORMAT_QR_CODE                  // DATAVORE link: team / gift codes
         ).build()
     )
 
@@ -124,7 +125,7 @@ class PocketScanner(private val a: MainActivity, private val root: FrameLayout) 
                         val fmt = when (b.format) {
                             Barcode.FORMAT_EAN_13 -> "ean_13"; Barcode.FORMAT_EAN_8 -> "ean_8"; Barcode.FORMAT_UPC_A -> "upc_a"
                             Barcode.FORMAT_UPC_E -> "upc_e"; Barcode.FORMAT_CODE_128 -> "code_128"; Barcode.FORMAT_CODE_39 -> "code_39"
-                            Barcode.FORMAT_ITF -> "itf"; else -> "other"
+                            Barcode.FORMAT_ITF -> "itf"; Barcode.FORMAT_QR_CODE -> "qr_code"; else -> "other"
                         }
                         a.js("window.onPocketScan && window.onPocketScan(${a.jsq(text)}, ${a.jsq(fmt)})")
                     }
