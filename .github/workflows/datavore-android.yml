@@ -1,0 +1,107 @@
+name: DATAVORE android apk
+
+# Builds the Capacitor app in apps/codebeastz-android around the web game in docs/codebeastz and publishes the APK
+# as a GitHub release `datavore-N`. Signed with the CB_* secrets when they exist (friends can update over the top),
+# otherwise a debug-signed build (the release notes say which).
+on:
+  push:
+    branches: [main, codebeastz-app]
+    paths: ["docs/codebeastz/**", "apps/codebeastz-android/**", ".github/workflows/datavore-android.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: datavore-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/codebeastz-android
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Engine tests (the game must be green before we package it)
+        working-directory: docs/codebeastz
+        run: node tests/engine.test.js
+
+      - name: Install Capacitor + plugins
+        run: npm ci || npm install --no-audit --no-fund
+
+      - name: Copy the game into www/ and sync the Android project
+        run: |
+          node scripts/copy-web.js
+          npx cap sync android
+
+      - name: Signing key (from secrets, if set)
+        id: sign
+        env:
+          CB_KEYSTORE_B64: ${{ secrets.CB_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$CB_KEYSTORE_B64" ]; then
+            echo "$CB_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/datavore.keystore"
+            echo "file=$RUNNER_TEMP/datavore.keystore" >> "$GITHUB_OUTPUT"
+            echo "signed=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=no" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build
+        env:
+          CB_VERSION_CODE: ${{ github.run_number }}
+          CB_KEYSTORE_FILE: ${{ steps.sign.outputs.file }}
+          CB_KEYSTORE_PASS: ${{ secrets.CB_KEYSTORE_PASS }}
+          CB_KEY_ALIAS: ${{ secrets.CB_KEY_ALIAS }}
+          CB_KEY_PASS: ${{ secrets.CB_KEY_PASS }}
+        run: |
+          set -o pipefail
+          chmod +x android/gradlew
+          if [ "${{ steps.sign.outputs.signed }}" = "yes" ]; then TASK=assembleRelease; else TASK=assembleDebug; fi
+          (cd android && ./gradlew --no-daemon --stacktrace $TASK) 2>&1 | tee "$GITHUB_WORKSPACE/build.log"
+          if [ "$TASK" = assembleRelease ]; then APK=android/app/build/outputs/apk/release/app-release.apk; else APK=android/app/build/outputs/apk/debug/app-debug.apk; fi
+          cp "$APK" "$GITHUB_WORKSPACE/DATAVORE-${{ github.run_number }}.apk"
+
+      # logs need a GitHub sign-in to download; a failed build's log goes up as a public pre-release instead (like goat_os)
+      - name: Publish the build log if it failed
+        if: failure()
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f build.log ] || echo "failed before gradle; see the workflow run" > build.log
+          gh release create "datavore-buildlog-${{ github.run_number }}" build.log \
+            --title "DATAVORE build ${{ github.run_number }} failed" --notes "Build log for debugging." --prerelease --target "${{ github.sha }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: DATAVORE-${{ github.run_number }}
+          path: DATAVORE-${{ github.run_number }}.apk
+
+      - name: Publish the APK as a release
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "${{ steps.sign.outputs.signed }}" = "yes" ]; then
+            NOTE="Release build, signed with the DATAVORE key: installs over earlier signed builds."
+          else
+            NOTE="DEBUG build (no signing secrets set: CB_KEYSTORE_B64 / CB_KEYSTORE_PASS / CB_KEY_ALIAS / CB_KEY_PASS). Installs fine; to update, uninstall first if Android says the signature differs."
+          fi
+          gh release create "datavore-${{ github.run_number }}" "DATAVORE-${{ github.run_number }}.apk" \
+            --title "DATAVORE build ${{ github.run_number }}" --target "${{ github.sha }}" --prerelease \
+            --notes "Android APK of DATAVORE built from ${{ github.ref_name }} @ ${{ github.sha }}. ${NOTE} Sideload: open the APK on the phone (allow installs from this source)."
