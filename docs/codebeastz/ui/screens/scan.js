@@ -38,8 +38,9 @@
       var s = await openStream(cam.facing);
       try {                                   // ask for continuous autofocus where the camera supports it (close-up barcodes)
         var tr = s.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
-        if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-        cam.focus = caps.focusMode ? caps.focusMode.join('/') : 'fixed';
+        if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) { await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }); cam.focus = 'auto'; }
+        else if (caps.focusDistance && caps.focusDistance.max > caps.focusDistance.min) cam.sweep(tr, caps.focusDistance);   // the G1: manual focus only
+        else cam.focus = caps.focusMode ? caps.focusMode.join('/') : 'fixed';
       } catch (e) { cam.focus = 'n/a'; }
       if (!cam.starting) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // left the screen meanwhile
       cam.stream = s; v.srcObject = s;
@@ -54,8 +55,26 @@
     }
     cam.starting = false;
   };
+  // No autofocus (the G1's camera is manual-only): hunt through the focus range ourselves, ~0.45 s per step,
+  // so some frames come out sharp at whatever distance the barcode is. Starts at the last distance that worked.
+  cam.sweep = function (tr, rng) {
+    clearInterval(cam.sweepT);
+    var lo = rng.min, hi = rng.max, n = 10, steps = [], saved = null;
+    for (var i = 0; i < n; i++) { var u = i / (n - 1); steps.push(lo + (hi - lo) * u * u * 0.6 + (hi - lo) * u * 0.4); }   // denser at one end
+    try { saved = parseFloat(localStorage.getItem('codebeastz:focus')); } catch (e) { }
+    if (saved >= lo && saved <= hi) steps = [saved, saved].concat(steps.filter(function (v) { return Math.abs(v - saved) > (hi - lo) * 0.04; }));
+    var k = 0, apply = function () {
+      var v = steps[k % steps.length]; k++;
+      cam.fd = v; cam.focus = 'sweep ' + (+v).toFixed(2) + ' [' + (+lo).toFixed(1) + '-' + (+hi).toFixed(1) + ']';
+      tr.applyConstraints({ advanced: [{ focusMode: 'manual', focusDistance: v }] }).catch(function () { clearInterval(cam.sweepT); cam.focus = 'no focus ctl'; });
+    };
+    apply(); cam.sweepT = setInterval(apply, 450);
+  };
+  cam.keepFocus = function () {           // a barcode just read: remember this focus for next time
+    if (cam.fd != null) { try { localStorage.setItem('codebeastz:focus', String(cam.fd)); } catch (e) { } }
+  };
   cam.stop = function () {
-    cam.starting = false;
+    cam.starting = false; clearInterval(cam.sweepT); cam.fd = null;
     var v = videoEl();
     if (cam.stream) { cam.stream.getTracks().forEach(function (t) { t.stop(); }); cam.stream = null; }
     if (v) v.srcObject = null;
@@ -153,6 +172,7 @@
       if (!chk.ok) { U.snd.sfx('scanFail'); U.toast(chk.why || 'bad code', 1400, C.red2); return; }
       this.got = digits; this.gotFormat = format; this.gotT = 0; this.left = false;
       U.snd.sfx('scanBeep'); U.flash(C.g, 180);
+      if (src !== 'manual') cam.keepFocus();
       cam.stop(); placeVideo(false);
     },
     draw: function (g, t) {
