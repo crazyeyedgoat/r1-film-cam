@@ -1,10 +1,11 @@
-# CODEBEASTZ — GUI/integration test report
+# DATAVORE (was CODEBEASTZ) — GUI/integration test report
 
 Run on 2026-12-20 (re-run after ROSTER 150 / DESIGN §7). Target: the G1 — 384x512 CSS px WebView, deviceScaleFactor 1.25 (480x640 physical). Chromium (Playwright) headless.
 
 ```
 NODE_PATH=$(npm root -g) node tests/e2e.js     # full session, 60 screenshots → tests/shots/
 NODE_PATH=$(npm root -g) node tests/input.js   # input router, touch, camera-blocked path
+NODE_PATH=$(npm root -g) node tests/phone.js   # PHONE EDITION: 390x844 iPhone + 412x915 Android, touch, shell buttons, boot
 node tests/engine.test.js                      # CODE's engine tests
 ```
 
@@ -13,7 +14,8 @@ node tests/engine.test.js                      # CODE's engine tests
 |---|---|
 | `tests/e2e.js` | **PASSED**: 26/26 checks, 75 screenshots, 0 console errors |
 | `tests/input.js` | **PASSED**: 11/11 checks |
-| `tests/engine.test.js` (CODE) | **33 passed, 0 failed** |
+| `tests/engine.test.js` (CODE) | **34 passed, 0 failed** |
+| `tests/phone.js` | **PASSED**: 2 devices × 18 checks + 3 layout checks, 27 screenshots, 0 console errors |
 
 `e2e.js` drives the game **only through `window.goat.input('wheel'|'press'|'holdStart'|'holdEnd')`**, the way goat_os does, with a fake camera
 (`--use-fake-device-for-media-stream`). Session: title → new game → intro → scan (fake cam live) → **manual digit entry** (13 digits by wheel) →
@@ -29,6 +31,19 @@ double press ignored; rabbit-only window events work; a tap on a menu row picks 
 
 **Performance** (CDP CPU throttle 4x): average frame work 0.6 ms on home, 3.5 ms on scan (camera + decode every 250 ms), well inside the
 33 ms budget at 30 fps. Press → next screen visible: ~470 ms (that's the 140 ms wipe ×2 plus test polling; input itself is immediate).
+
+## PHONE EDITION (DESIGN §8) — `tests/phone.js`
+'web' mode, touch emulation, at 390x844 (iPhone UA, DPR 3) and 412x915 (Android UA, DPR 2.625). It drives the handheld shell with real touch
+events: dial swipe, A, B tap, long-press B and the SCAN trigger, plus direct taps on screen rows.
+- **Boot:** first launch plays the long boot (7 s). A tap skips it, then the loading screen, then the title. A relaunch plays the short boot (~3 s).
+- **Hints and title:** the one-time install hint appears on both iPhone and Android. The title and page `<title>` come from `CB.TITLE` (DATAVORE).
+- **Layout:** the 3:4 game screen spans the shell width with no page scroll or overflow. 360x640 renders, a tablet (820x1180) is centred,
+  and a landscape phone shows "turn it upright".
+- **Play:** new game → SCAN trigger → camera view (JS reader) → dial = wheel → demo code → hatch with dial + A → B skips naming → home →
+  SCAN from home → row taps → wild battle (fight, long-press B = hold out of the move menu, run) → dex → B = back.
+Screens: `tests/shots/p-390-*.png`, `p-412-*.png`, `p-360x640.png`, `p-tablet-820x1180.png`, `p-landscape-844x390.png`.
+G1 regression: `e2e.js` (26/26, 75 shots) and `input.js` (11/11) still pass at 384x512 with `window.GoatNative` present (platform 'g1').
+G1 layout and controls are unchanged; only the name reads DATAVORE.
 
 ## ROSTER 150 (added to the e2e)
 - **2-stage line:** a #100 at lv22 shows "evolve ready", evolves to #101, then reads "final form" (`54-56`).
@@ -49,6 +64,9 @@ every home visit (now only when an egg is *ready*), arena now names the trainer,
 over the helix, team "lead" tag no longer collides with the hp bar, battle crit layered over the class hit, lowHp loop, captureShake per shake.
 
 ## Known issues / not covered
+- Native ML Kit scanning (app) and real haptics can't be exercised headless. The UI path is done (`CB.platform.scanNative`, falling back to the camera)
+  but needs a check in the APK on a phone.
+- Warming an egg on the phone takes about 8 dial notches per crack. It works, but it's a lot of swiping; we could tune it for phones.
 - The mega aura sprite overflows its cell by a few px on the dex detail page and touches the start of the name (it's meant to overflow).
 - Real barcode decoding from a camera isn't exercised headless (the fake camera shows a test pattern). CODE's `reader` tests cover decode →
   `CB.scan.decode`; it needs a check on the G1 with a real product.

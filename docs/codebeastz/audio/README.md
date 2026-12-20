@@ -1,12 +1,12 @@
-# CODEBEASTZ audio (owner: SOUND)
+# DATAVORE audio (owner: SOUND; working title was CODEBEASTZ)
 
 Everything is synthesised live with WebAudio. No audio files, no libraries, no network. Two plain scripts, each
 loads standalone (`window.CB = window.CB || {}`). Load order: `audio/sfx.js` then `audio/music.js`.
 
 | file | what |
 |---|---|
-| `sfx.js` | `CB.sfx`: 42 sound effects + procedural cries for all 150 species × 3 variants |
-| `music.js` | `CB.music`: 8 looping tracks on a small look-ahead step sequencer |
+| `sfx.js` | `CB.sfx`: 43 sound effects, procedural cries for all 150 species × 3 variants, the phone boot soundtrack + haptics |
+| `music.js` | `CB.music`: 9 looping tracks (incl. `loading`) on a small look-ahead step sequencer |
 | `preview.html` | sound board: a button per sfx and per track, level switches, a species-cry browser for ids 0-149 (shows the sprite if `art/sprites.js` is there) |
 | `CHECK.md` | offline check report: peak / loudness / RMS / duration per sound, per track, cry stats |
 | `tools/check.js` | renders everything with OfflineAudioContext in headless Chromium and writes `CHECK.md` |
@@ -46,6 +46,33 @@ Per-sound args: `eggWarm {p:0..1}` (warmth; the pitch rises), `eggCrack {n:1..3}
 thinking: 16th-note bass and data bleeps), `battle` (152 bpm E-minor gallop), `arena` (four-on-the-floor G-minor anthem),
 `boss` (demonic: tritone riff, metal clanks, a choir pad, a chromatic scream in bars 5-8), `hatch` (heartbeat under a
 music-box arpeggio), `evolve` (a whole-tone climb with a snare roll that builds each lap).
+
+## Phone edition (DESIGN §8): boot, haptics, loading
+
+```js
+var boot = CB.sfx.boot({short: !firstLaunch, startedAt: performance.now()});  // -> {duration, cues, started, stop(fade), skip()}
+boot.skip();                       // on the skip tap: fades the boot out in 60 ms + a 'bootSkip' snap-off
+boot.stop(0.3);                    // quiet fade (e.g. when your boot visuals end early)
+CB.sfx.bootHaptics({short})        // -> [[atMs, durationMs, strength0..1], ...] matching the same cues
+CB.sfx.haptic(name)                // -> pattern or null: tick select back error hit hitMagic hitTech hitPower crit miss faint
+                                   //    encounter scanBeep captureShake capture captureFail eggCrack hatch levelUp evolve mega victory defeat megaShard
+CB.sfx.vibratePattern(pattern)     // -> navigator.vibrate() on/off list (no strength there; pulses under 0.2 are dropped)
+CB.sfx.bootCues({short})           // the cue table in use
+CB.music.play('loading')           // quiet loading-screen ambience loop (5 s)
+```
+
+* **Cues** (ms): `goat goatOk barcode laser beep tear stampede egg crack logo tagline end`. Defaults: long ≈ 7 s
+  (0, 1250, 1500, 2000, 2750, 2950, 3350, 5000, 5650, 6000, 6450, 7000), short ≈ 3 s (0, 420, 480, 620, 1050, 1180, 1380,
+  1950, 2150, 2300, 2550, 3000). `CB.art.BOOT_CUES` (`{long:{…}, short:{…}}` or flat) overrides any key it defines, or pass
+  `{cues}` yourself. Sound and haptics both follow whatever table is in use.
+* **The soundtrack:** goat_os nod (CRT hum, terminal-line clicks, falling matrix-glyph blips, an "ok" chirp; none of the G1
+  boot's skull/choir/roar) → the barcode shimmers in → a held red-laser sweep cut by the scanner beep + decode chatter → the
+  bars tear (glitchy rip, three claw slashes, sub hit) → stampede: thunder underfoot and roster cries (#5, #50, #80, #35;
+  short: #50, #80) rushing past with a swell-and-fade → egg knocks → the egg cracks → reverse suck into a distorted logo
+  stinger with a power chord → one blip per tagline word.
+* **Phones and the first tap:** if audio is still locked, `boot()` waits silently and starts on the first touch/key (the skip
+  tap counts). It joins at the visuals' current position (`startedAt`): cues that already passed are skipped, so there's no
+  burst, and the boot bus fades in over 40 ms so a late join can't click. After the boot's end it stops waiting.
 
 ## How it sounds and why
 

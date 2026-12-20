@@ -1,6 +1,6 @@
-/* CODEBEASTZ — music. Owner: SOUND. Tiny step sequencer, all synthesised (no files).
+/* DATAVORE — music. Owner: SOUND. Tiny step sequencer, all synthesised (no files).
  *
- *   CB.music.play(track, {fade}?)  tracks: title home scan battle arena boss hatch evolve
+ *   CB.music.play(track, {fade}?)  tracks: title home scan battle arena boss hatch evolve loading
  *                                  same track already playing = keeps playing; another = crossfade (0.8 s default)
  *   CB.music.stop({fade}?)         CB.music.current() -> name|null
  *   CB.music.setLevel('on'|'quiet'|'off'), CB.music.level, CB.music.tracks
@@ -194,6 +194,16 @@
       { i: "bell", v: 0.162, echo: 0.35, root: ["F4", "Db4", "Eb4", "C4"], n: ["0 . 4 . 7 . 12 . 7 . 4 . 12 . 16 ."] },
       { i: "pad", v: 0.108, lp: 1200, n: ["F3+C4", "Db3+Ab3", "Eb3+Bb3", "C3+G3+E4"] },
       { i: "tri", v: 0.216, n: ["F3", "Db3", "Eb3", "C3"] }
+    ] },
+    /* loading — phone boot's waiting room: low hum, a drive seeking, terminal blips, nothing that demands attention */
+    loading: { bpm: 96, bars: 2, ch: [
+      { i: "pad", v: 0.209, lp: 800, n: ["E3+B3", "E3+C4"] },
+      { i: "arp", v: 0.114, echo: 0.4, n: [
+        "E6 . . . . . B5 . . . . . G6 . . .",
+        ". . E6 . . . . . D6 . . . . . B5 ."] },
+      { i: "drums", v: 0.57, n: [
+        ". . h . . . h . . . h . . . h g",
+        ". . h . . . h . . . h . g . h ."] }
     ] },
     /* evolve — whole-tone climb, snare roll builds every lap */
     evolve: { bpm: 132, bars: 4, ch: [

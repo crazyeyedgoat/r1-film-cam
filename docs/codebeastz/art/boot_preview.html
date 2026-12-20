@@ -1,0 +1,38 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>phone edition — boot / loading / shell / icons</title>
+<style>body{margin:0;background:#111;color:#7dffa0;font:12px monospace;padding:10px} canvas{image-rendering:pixelated;margin:4px;vertical-align:top;background:#000}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:flex-start} h2{color:#e8e2d0;font-size:13px;margin:12px 0 4px}</style></head>
+<body>
+<div>?play=1 plays the boot live (tap restarts). ?w=390&h=844 sets the phone size. ?short=1 for the short cut.</div>
+<div id="out"></div>
+<script>window.CB = window.CB || {}; CB.TITLE = new URLSearchParams(location.search).get('title') || CB.TITLE || 'DATAVORE';</script>
+<script src="sprites.js"></script>
+<script src="boot.js"></script>
+<script>
+(function () {
+  var q = new URLSearchParams(location.search), W = +(q.get('w') || 390), H = +(q.get('h') || 844), A = CB.art, out = document.getElementById('out');
+  function add(title, w, h, z) { var d = document.createElement('div'); d.style.display = 'inline-block'; d.innerHTML = '<div>' + title + '</div>'; var c = document.createElement('canvas'); c.width = w; c.height = h; c.style.width = (w * (z || 1)) + 'px'; d.appendChild(c); out.appendChild(d); return c; }
+  if (q.get('play')) {
+    var c = add('boot ' + (q.get('short') ? 'short' : 'long'), W, H), x = c.getContext('2d'), t0 = performance.now(), mode = 0;
+    c.onclick = function () { t0 = performance.now(); mode = 0; };
+    (function loop(now) { var t = now - t0; if (mode === 0) { if (!A.drawBoot(x, t, { w: W, h: H, short: !!q.get('short') })) { mode = 1; t0 = now; } } else { A.drawLoading(x, now - t0, Math.min(1, (now - t0) / 2500), W, H); if (now - t0 > 3200) { mode = 2; } } if (mode === 2) { var L = A.drawShell(x, W, H, { t: now, dial: now / 20, a: (now / 600 | 0) % 3 === 0, led: 'green' }); x.fillStyle = '#0a1a10'; x.fillRect(L.screen.x, L.screen.y, L.screen.w, L.screen.h); if (A.drawBackdrop) { x.save(); x.translate(L.screen.x, L.screen.y); x.scale(L.screen.scale, L.screen.scale); A.drawBackdrop(x, 'home', now); A.drawMonster(x, 148, 'normal', { x: 104, y: 170, scale: 1, t: now }); x.restore(); } } requestAnimationFrame(loop); })(t0);
+    return;
+  }
+  var moments = (q.get('moments') || '300,1200,1900,2900,3550,4100,5300,5700,5900,6100,6900').split(',').map(Number);
+  var short = !!q.get('short');
+  moments.forEach(function (t) { var c = add('t=' + t, W, H, 0.5); A.drawBoot(c.getContext('2d'), t, { w: W, h: H, short: short }); });
+  var lc = add('loading 60%', W, H, 0.5); A.drawLoading(lc.getContext('2d'), 1234, 0.6, W, H);
+  [[390, 844], [360, 740], [430, 932]].forEach(function (s, i) {
+    var c = add('shell ' + s[0] + 'x' + s[1] + (i === 1 ? ' (A+SCAN pressed)' : ''), s[0], s[1], 0.5), x = c.getContext('2d');
+    var L = A.drawShell(x, s[0], s[1], { t: 0, dial: 7, a: i === 1, scan: i === 1, led: i === 1 ? 'red' : 'green' });
+    x.save(); x.translate(L.screen.x, L.screen.y); x.scale(L.screen.scale, L.screen.scale); x.imageSmoothingEnabled = false;
+    A.drawBackdrop(x, 'home', 0); A.drawMonster(x, 148, 'normal', { x: 104, y: 170, scale: 1, t: 0 }); x.restore();
+  });
+  window.ICONS = {};
+  [['icon-1024', 1024, { layer: 'full' }], ['icon-512', 512, { layer: 'full' }], ['icon-192', 192, { layer: 'full' }], ['maskable-512', 512, { layer: 'full', safe: 0.72 }],
+   ['apple-touch-icon-180', 180, { layer: 'full' }], ['adaptive-fg', 432, { layer: 'fg', safe: 0.6 }], ['adaptive-bg', 432, { layer: 'bg' }]].forEach(function (d) {
+    var c = add(d[0], d[1], d[1], d[1] > 400 ? 0.25 : 0.5); A.drawAppIcon(c.getContext('2d'), d[1], d[2]); ICONS[d[0]] = c.toDataURL('image/png');
+  });
+  document.title = 'ready';
+})();
+</script></body></html>

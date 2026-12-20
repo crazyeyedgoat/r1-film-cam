@@ -8,7 +8,7 @@
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var ROOT = path.resolve(__dirname, '..');
-var SRC = ['rng', 'data', 'mon', 'scan', 'battle', 'breed', 'train', 'save', 'state', 'reader'];
+var SRC = ['rng', 'data', 'mon', 'scan', 'battle', 'breed', 'train', 'save', 'state', 'reader', 'platform'];
 
 function makeContext(files) {
   var ctx = vm.createContext({ console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, Buffer: Buffer });
@@ -22,11 +22,15 @@ var CB = ctx.CB, D = CB.data;
 
 // ---------------- tiny test harness ----------------
 var passed = 0, failed = 0, current = '';
-function test(name, fn) {
+var queue = [];
+function test(name, fn) { queue.push([name, fn]); }
+function runOne(name, fn) {
   current = name;
   var t0 = Date.now();
-  try { fn(); passed++; console.log('  ok   ' + name + ' (' + (Date.now() - t0) + 'ms)'); }
-  catch (e) { failed++; console.log('  FAIL ' + name + '\n       ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n       ') : e)); }
+  function ok() { passed++; console.log('  ok   ' + name + ' (' + (Date.now() - t0) + 'ms)'); }
+  function bad(e) { failed++; console.log('  FAIL ' + name + '\n       ' + (e && e.stack ? e.stack.split('\n').slice(0, 3).join('\n       ') : e)); }
+  try { var r = fn(); if (r && typeof r.then === 'function') return r.then(ok, bad); ok(); } catch (e) { bad(e); }
+  return Promise.resolve();
 }
 function assert(c, msg) { if (!c) throw new Error('assert: ' + (msg || '')); }
 function eq(a, b, msg) { if (a !== b) throw new Error((msg || 'eq') + ': got ' + JSON.stringify(a) + ' want ' + JSON.stringify(b)); }
@@ -763,6 +767,71 @@ test('save: an old v1 save with a 100-species dex migrates to v2 and keeps worki
 });
 
 // =============================================================================================
+test('platform: g1 / app / web detection, native scan (fake ML Kit), haptics, no service worker or head tags on the G1', function () {
+  function fakeDoc() {
+    var head = { kids: [], appendChild: function (e) { this.kids.push(e); }, querySelector: function () { return null; } };
+    return { readyState: 'complete', head: head, documentElement: { attrs: {}, setAttribute: function (k, v) { this.attrs[k] = v; } },
+      createElement: function (n) { return { tag: n, attrs: {}, setAttribute: function (k, v) { this.attrs[k] = v; } }; } };
+  }
+  function load(globals) {
+    var c = vm.createContext(Object.assign({ console: console, setTimeout: setTimeout, Promise: Promise }, globals));
+    vm.runInContext('this.window = this;', c);
+    vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/platform.js'), 'utf8'), c);
+    return c;
+  }
+  var swCalls = [];
+  var sw = { register: function (u) { swCalls.push(u); return Promise.resolve({}); } };
+  // G1: goat_os bridge present → 'g1', nothing touched
+  var g1doc = fakeDoc();
+  var g = load({ GoatNative: { isNative: true }, document: g1doc, navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 13) wv', serviceWorker: sw },
+    location: { search: '', protocol: 'https:', hostname: 'crazyeyedgoat.github.io' } });
+  eq(g.CB.platform.kind, 'g1'); eq(g.CB.TITLE, 'DATAVORE'); eq(g.CB.platform.scanNative, null); eq(g.CB.platform.vibrateSupported, false);
+  eq(g.CB.platform.haptic('hit'), false); eq(swCalls.length, 0, 'no service worker on the G1'); eq(g1doc.head.kids.length, 0, 'no head tags on the G1');
+  // web phone: SW registered, manifest + iOS tags added, scanNative null
+  var wdoc = fakeDoc(), buzz = [];
+  var w = load({ document: wdoc, navigator: { userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel) Mobile', serviceWorker: sw, vibrate: function (p) { buzz.push(p); return true; } },
+    location: { search: '', protocol: 'https:', hostname: 'crazyeyedgoat.github.io' } });
+  eq(w.CB.platform.kind, 'web'); eq(w.CB.platform.isPhone, true); eq(w.CB.platform.scanNative, null);
+  eq(swCalls.length, 1, 'service worker registered on web'); eq(swCalls[0], 'sw.js');
+  assert(wdoc.head.kids.some(function (e) { return e.attrs.rel === 'manifest'; }) && wdoc.head.kids.some(function (e) { return e.attrs.name === 'apple-mobile-web-app-capable'; }), 'web head tags');
+  eq(w.CB.platform.haptic('crit'), true); assert(buzz.length === 1, 'vibrate called');
+  var ios = load({ navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', vibrate: function () { return true; } }, location: { search: '', protocol: 'https:', hostname: 'x' } });
+  eq(ios.CB.platform.isIOS, true); eq(ios.CB.platform.vibrateSupported, false, 'no vibration on iOS'); eq(ios.CB.platform.installHint().ios, true);
+  // override
+  eq(load({ location: { search: '?platform=g1', protocol: 'https:', hostname: 'x' } }).CB.platform.kind, 'g1');
+  // app: fake Capacitor + plugins
+  var hapt = [], scanMode = 'ok', installed = 0;
+  var Plugins = {
+    Haptics: { impact: function (o) { hapt.push(o.style); }, notification: function (o) { hapt.push(o.type); }, vibrate: function (o) { hapt.push(o.duration); } },
+    BarcodeScanner: {
+      isSupported: function () { return Promise.resolve({ supported: true }); },
+      isGoogleBarcodeScannerModuleAvailable: function () { return Promise.resolve({ available: scanMode !== 'nomodule' }); },
+      installGoogleBarcodeScannerModule: function () { installed++; return Promise.resolve(); },
+      scan: function (o) {
+        if (scanMode === 'cancel') return Promise.reject(new Error('scan canceled.'));
+        return Promise.resolve({ barcodes: [{ rawValue: '9300601483402', format: 'EAN_13' }] });
+      }
+    }
+  };
+  var a = load({ Capacitor: { isNativePlatform: function () { return true; }, Plugins: Plugins }, navigator: { userAgent: 'Android' }, location: { search: '', protocol: 'https:', hostname: 'localhost' } });
+  eq(a.CB.platform.kind, 'app'); eq(a.CB.platform.vibrateSupported, true); eq(typeof a.CB.platform.scanNative, 'function');
+  a.CB.platform.haptic('hit'); a.CB.platform.haptic('levelUp'); a.CB.platform.haptic(40);
+  eq(JSON.stringify(hapt), '["MEDIUM","SUCCESS",40]');
+  var P = a.CB.platform, results = [];
+  return P.scanNative().then(function (r) {
+    results.push(r); scanMode = 'cancel'; return P.scanNative();
+  }).then(function (r) {
+    results.push([r, P.lastScanError]); scanMode = 'nomodule'; return P.scanNative();
+  }).then(function (r) {
+    results.push([r, P.lastScanError, installed]);
+    eq(results[0].text, '9300601483402'); eq(results[0].format, 'ean_13');
+    eq(CB.scan.decode(results[0].text, { format: results[0].format }).kind !== 'invalid', true, 'native result feeds the scanner');
+    eq(results[1][0], null); eq(results[1][1], 'cancelled');
+    eq(results[2][0], null); eq(results[2][1], 'installing'); eq(results[2][2], 1, 'module download started');
+  });
+});
+
+// =============================================================================================
 // Barcode rendering (independent encoder, NOT zxing's writer) → decode with the vendored zxing via CB.reader
 var L_CODES = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011'];
 var G_CODES = L_CODES.map(function (c) { return c.split('').reverse().map(function (b) { return b === '1' ? '0' : '1'; }).join('').split('').map(function (b) { return b === '1' ? '0' : '1'; }).join(''); });
@@ -898,5 +967,7 @@ test('reader: decoded camera text flows into CB.scan.decode with the format hint
   eq(s.kind, CB.scan.decode('9300601483402', { teamLevel: 5 }).kind);
 });
 
-console.log('\n' + passed + ' passed, ' + failed + ' failed');
-process.exit(failed ? 1 : 0);
+queue.reduce(function (p, t) { return p.then(function () { return runOne(t[0], t[1]); }); }, Promise.resolve()).then(function () {
+  console.log('\n' + passed + ' passed, ' + failed + ' failed');
+  process.exit(failed ? 1 : 0);
+});

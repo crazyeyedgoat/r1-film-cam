@@ -8,9 +8,14 @@
     if (o.scanlines === false) U.scanlines = false;
     try { if (U.G.hasSave()) U.G.load(); } catch (e) { console.error(e); }
     var b = document.getElementById('boot'); if (b) b.remove();
+    document.title = U.title().toLowerCase();
     U.init();
     var q = new URLSearchParams(location.search);
-    U.go(q.get('screen') || 'title', {}, { instant: true });
+    if (U.isPhone && U.isPhone()) {
+      U.phoneInit();
+      var go = function () { U.go(q.get('screen') || 'title', {}, { instant: true }); U.after(1200, function () { U.maybeInstallHint(); }); };
+      if (q.get('boot') === '0') go(); else U.phoneBoot(go);
+    } else U.go(q.get('screen') || 'title', {}, { instant: true });
   }
   var fonts = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('16px VT323'), document.fonts.load('16px "Share Tech Mono"')]) : Promise.resolve();
   Promise.race([fonts, new Promise(function (r) { setTimeout(r, 1500); })]).then(start, start);

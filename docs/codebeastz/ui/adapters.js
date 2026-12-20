@@ -166,6 +166,7 @@
     } catch (e) { }
   }
   snd.sfx = function (name, o) {
+    if (U.hapticFor) U.hapticFor(name);          // phone edition only (no-op on the G1)
     if (CB.sfx && CB.sfx.play) { try { CB.sfx.play(name, o); } catch (e) { console.warn('[sfx]', e.message); } }
     else ph(name);
   };

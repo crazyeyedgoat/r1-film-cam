@@ -201,10 +201,10 @@
   }
   function frameJob(source) {
     var st = pickStrategy();
-    var img = grab(source, st.zoom, st.hard && workerState === 'ready' ? 640 : (st.zoom === 1 ? 960 : 800));
+    var img = grab(source, st.zoom, frameNo % 4 === 0 || st.hard ? 640 : 800);
     if (!img) return null;
     return { st: st, lum: toLum(img.data, img.width, img.height), w: img.width, h: img.height,
-      opts: { rotate: true, verify: true, blur: workerState === 'ready' || frameNo % 3 === 0, stages: st.hard && workerState === 'ready' ? [0, 1, 2, 3] : [0, 1, 2] } };
+      opts: { rotate: true, verify: true, blur: frameNo % 4 === 0, stages: st.hard && workerState === 'ready' && frameNo % 2 === 0 ? [0, 1, 2, 3] : [0, 1, 2] } };
   }
   // sync, main thread
   reader.decodeFrame = function (source) {

@@ -1,0 +1,22 @@
+{
+  "appId": "net.goatberry.datavore",
+  "appName": "DATAVORE",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#030504",
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "launchAutoHide": true,
+      "backgroundColor": "#030504",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "overlaysWebView": true,
+      "style": "DARK",
+      "backgroundColor": "#030504"
+    }
+  }
+}

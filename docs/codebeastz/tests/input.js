@@ -53,6 +53,7 @@ const check = (c, m) => { console.log((c ? '   ok: ' : '   FAIL: ') + m); if (!c
   const ctx = await b.newContext({ viewport: { width: 384, height: 512 }, deviceScaleFactor: 1.25 });
   const { serve } = require('./lib'); const { srv, url } = await serve();
   const p = await ctx.newPage(); const errs = [];
+  await p.addInitScript(() => { window.GoatNative = { isNative: () => true }; });
   p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
   await p.goto(url + '?screen=scan'); await p.waitForTimeout(2500);
   const st = await p.evaluate(() => ({ s: CB.ui.curName(), err: CB.ui.cam.err, ready: CB.ui.cam.ready }));

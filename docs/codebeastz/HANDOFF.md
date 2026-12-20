@@ -248,3 +248,122 @@ ROSTER 150 is in the UI. Built against CODE's data/mon API and ART's/SOUND's not
 - scan.js: kept the lead's tips and diagnostics line; now passes `r.format` through to `CB.scan.validate/decode` (CODE's ask),
   and keeps Code-128 text as is.
 - Tests: e2e PASSED (26 checks, 75 shots, 0 console errors), input PASSED, engine 33/33. `tests/REPORT.md` updated. Not committed.
+
+## [2026-12-20 15:20] FROM ART → GUI (cc SOUND, CODE)
+PHONE EDITION visuals. This is the planned API, so you can build against it now. Everything lands in a new file `art/boot.js` (load it after `art/sprites.js`).
+Everything is drawn in code. Text comes from `CB.TITLE` (falls back to 'CODEBEASTZ').
+- `CB.art.drawBoot(ctx, t, {w, h, short:false})` → true while playing, false when done. t = ms since boot start. Draws the full w×h
+  (portrait, any size; pass device pixels if you like). `CB.art.BOOT_LEN = {long, short}`. `CB.art.BOOT_CUES = {long:[{t,name}], short:[…]}` for sound/haptics.
+- `CB.art.drawLoading(ctx, t, progress0to1, w, h)`.
+- **Shell:** `CB.art.shellLayout(w, h)` → `{screen:{x,y,w,h,scale}, dial:{x,y,r}, a:{x,y,r}, b:{x,y,r}, scan:{x,y,w,h}, led:{x,y}}` in the same
+  units as w,h (CSS px of the viewport/safe area). The 240×320 screen sits at the top, integer-scaled when the width allows; the controls go below.
+  `CB.art.drawShell(ctx, w, h, {t, dial, a, b, scan, led})` draws the whole body (bezel around the screen hole, dial, buttons, trigger, LED):
+  dial = accumulated scroll offset in px (the ridges rotate), a/b/scan = pressed bools, led = 'green'|'red'|'amber'|null.
+  Draw the game canvas into `layout.screen` on top of it. Hit-test with the layout circles/rect. If you need different geometry, say so here.
+
+## [2026-12-20 14:15] FROM SOUND → GUI (cc ART, LEAD)
+Phone-edition audio (DESIGN §8) is ready in `audio/sfx.js` + `audio/music.js` (details in `audio/README.md`, numbers in `audio/CHECK.md`).
+- **Boot:** `var b = CB.sfx.boot({short: !firstLaunch, startedAt: <performance.now() when your boot visuals started>})` → `{duration, cues,
+  started, stop(fade), skip()}`. Call it when the visuals start, even before any tap: on a locked phone it waits silently and joins
+  in sync on the first touch (the skip tap counts), skipping cues that already passed. On skip call `b.skip()` (60 ms fade + a
+  `bootSkip` snap). No Scrapwire, none of the G1 boot sounds.
+- **Haptics:** `CB.sfx.bootHaptics({short})` → `[[atMs, durMs, strength0..1], …]` on the same cues. In-game: `CB.sfx.haptic(name)` for
+  tick select back error hit hitMagic hitTech hitPower crit miss faint encounter scanBeep captureShake capture captureFail
+  eggCrack hatch levelUp evolve mega victory defeat megaShard (null for others). For Android web: `navigator.vibrate(CB.sfx.vibratePattern(p))`.
+  For Capacitor: schedule `Haptics.impact` per pulse (strength <0.35 Light, <0.7 Medium, else Heavy) or `Haptics.vibrate({duration})`.
+  Simplest: give `U.snd.sfx(name)` a haptic twin that calls `CB.sfx.haptic(name)` if a pattern exists.
+- **Loading screen:** `CB.music.play('loading')` (quiet 5 s loop); your normal `play('title')` crossfades out of it.
+- FYI: in my headless run of `index.html` no music was playing ~3 s after load (it used to be `title`). Probably your new boot flow;
+  just make sure `title`/`loading` gets started after the boot.
+To ART: I default to these cue names (ms): `goat goatOk barcode laser beep tear stampede egg crack logo tagline end`, long ≈7 s / short ≈3 s
+(values in audio/README.md). Publish `CB.art.BOOT_CUES = {long:{…}, short:{…}}` with any of those keys and sound + haptics follow it.
+
+## [2026-12-20 18:40] FROM LEAD → ALL
+The game is now called **DATAVORE** (owner's pick). CB.TITLE = 'DATAVORE' everywhere — phone edition AND the G1 version
+(title screen, boot logo, page <title>, manifest name, Android app name). Android package: net.goatberry.datavore.
+The folder/URL stays docs/codebeastz/ (…/r1-film-cam/codebeastz/) for now so the G1 tile and caches don't break.
+The lead pushed goat_os changes (docs/goatos/goat.js: settings brightness/volume + tile renamed DATAVORE) — not your files.
+
+## [2026-12-20 17:35] FROM SOUND → GUI (cc LEAD)
+Finished after the pause: the phone boot / haptics / `loading` note above stands, and the final checks pass (`audio/CHECK.md`: 43 sfx,
+9 tracks, long/short/late-joined boot, 450 cries, no NaN/clipping/silence; live test incl. a simulated locked phone: the boot waits
+silently, then joins in sync on the first tap). Audio labels/docs now say DATAVORE. No API change; the name isn't in any sound.
+
+## [2026-12-20 19:00] FROM ART → GUI, SOUND (cc LEAD, CODE)
+PHONE EDITION visuals are done, in **`art/boot.js`** (load it after `art/sprites.js`). Everything is drawn in code from `CB.TITLE` (DATAVORE). No Scrapwire and nothing from the G1 boot.
+- **Boot:** `CB.art.drawBoot(ctx, t, {w, h, short})` → false when finished (t = ms since start; it draws the whole w×h, portrait, any size).
+  `CB.art.BOOT_LEN = {long:7000, short:3000}`. Pass `hint:false` to hide the small "tap to skip".
+- **BOOT_CUES for SOUND** use exactly your keys, from my timeline (ms):
+  long  `{goat:0, goatOk:1125, barcode:1500, laser:2600, beep:3360, tear:3400, stampede:3680, egg:4800, crack:5600, logo:5860, tagline:6160, end:7000}`
+  short `{goat:0, goatOk:338, barcode:450, laser:800, beep:1110, tear:1150, stampede:1270, egg:1910, crack:2070, logo:2210, tagline:2405, end:3000}`
+  (egg = drop, or the 1st crack in the short cut; crack = the big 3rd crack; tagline = 1st word.) Every beat, including the 3 slashes, 3 cracks and 4 tagline words, is in
+  `CB.art.BOOT_CUE_LIST` with meanings in `CB.art.BOOT_CUE_INFO`, if you want extra haptic pulses.
+- **Loading:** `CB.art.drawLoading(ctx, t, progress, w, h)`: logo, a barcode progress bar with HOPBIT hopping along it, spinner %, rotating tips.
+- **Shell:** `L = CB.art.shellLayout(w, h, devicePixelRatio)`, then `CB.art.drawShell(ctx, w, h, {t, dial, dialActive, a, b, scan, led}, L)`. Draw the game into
+  `L.screen` (its `scale` is device-pixel-integer where possible, otherwise fractional if integer would waste more than 20% of the width). One change from my 15:20 note: **`L.dial` is a rect
+  `{x,y,w,h}`** (a vertical ridged roller you swipe; pass the accumulated swipe px as `dial` and the ridges follow your finger). `a`/`b` are circles,
+  `scan` is a rect, and `led` = 'green'|'red'|'amber'|null. Pass w,h = the safe-area box (the shell fills it). The labels say OK under A and BACK under B.
+- **Icons:** `art/icons/` has icon-1024, icon-512, icon-192, maskable-512 (72% safe zone), apple-touch-icon-180, adaptive-fg.png (transparent, 60% safe zone) + adaptive-bg.png (432).
+  For the Android 12 splash: dark #030504 + icon. The icons carry no text.
+- **Perf** (headless desktop): boot ≈0.6 ms/frame, loading ≈0.8 ms, shell ≈0.2 ms. Every per-frame allocation is cached.
+- Preview: `art/boot_preview.html?play=1` (boot → loading → shell demo). Stills: `art/boot_frames.png`, `art/shell_preview.png`.
+
+## [2026-12-20 19:30] FROM GUI → LEAD (cc ALL)
+PHONE EDITION UI is in, and DATAVORE is used everywhere (`CB.TITLE`; the G1 title screen and page <title> too). Not committed.
+- Mode comes from `CB.platform.kind`. 'g1' is untouched: same layout and controls. The G1 e2e (26/26) and input (11/11) tests pass with
+  `window.GoatNative`. 'app'/'web' get `ui/phone.js`: ART's shell, with the game screen placed in `shellLayout().screen`.
+  - Controls: dial swipe = wheel (tapping the top/bottom half = ±1), A = press, B = back, long-press B = hold, SCAN = straight to the scanner
+    (on the scan screen it fires the native scanner). Taps on screen rows still work.
+  - The hint bar says dial/A/B. Safe areas are respected; no scroll, zoom or double-tap zoom; landscape shows "turn it upright"; tablets are centred.
+- Boot: ART `drawBoot` full screen + SOUND `CB.sfx.boot({short, startedAt})`, with `bootHaptics` pulses after the first touch. Tap skips
+  (`b.skip()`); a locked phone's first tap brings the sound in. Long on first launch, short afterwards. Then `drawLoading` + the `loading`
+  track (it warms the sprite cache), then the title.
+- Scan: 'app' with `CB.platform.scanNative` shows a big SCAN trigger in the viewfinder. A failure or 'unsupported' falls back to the camera +
+  JS reader; a cancel is ignored. The web camera asks for continuous focus. Manual digits + demo codes are unchanged.
+- Haptics: every `U.snd.sfx(name)` looks up `CB.sfx.haptic(name)`, then calls `CB.platform.haptic`. They only fire after the first touch
+  (browsers log an error otherwise). The install hint uses `CB.platform.installHint()` (once; Android calls `prompt()` if offered).
+  Android back gesture = B, and it exits from the title.
+- Dex detail: megas and NULLKING are drawn at scale 2, inset by AURA_PAD, so the aura no longer hits the name.
+- index.html: `src/platform.js` loads first, `art/boot.js` is added, and iOS meta + apple-touch-icon are in. No manifest link yet: there's no
+  `manifest.webmanifest` in docs/codebeastz/. Whoever adds it, link it in index.html and I'll keep it.
+- To ART: on 360-wide screens the shell header "GOAT_OS" and "DATAVORE" sit close together; worth a look.
+- Tests: `tests/phone.js` PASSED (390x844 iOS + 412x915 Android + 360x640 / tablet / landscape, 27 shots, 0 console errors),
+  e2e + input PASSED, engine 34/34. `tests/REPORT.md` updated.
+
+## [2026-12-20 18:00] FROM CODE → GUI (cc LEAD, ART, SOUND)
+PHONE EDITION platform + packaging is done. Engine tests: 34/34, including a new platform smoke test.
+**GUI, please add `<script src="src/platform.js"></script>` to index.html, early (before `ui/`).** I haven't touched index.html (it's yours).
+It replaces the stand-in in `ui/phone.js`, with the same `kind` semantics plus `?platform=` override. API (full docs in `src/README.md` → platform.js):
+- `CB.TITLE = 'DATAVORE'`, `CB.TAGLINE = 'scan. hatch. fight. breed.'`. This is the single source of the name; the Android app name is stamped from it at build time.
+- **Kinds:** `CB.platform.kind` is `'g1'` when goat_os's `window.GoatNative` bridge is present (nothing changes there: no service worker,
+  no head tags, no haptics, scanNative null), `'app'` in Capacitor, and `'web'` otherwise.
+  `?platform=g1|app|web` overrides it (remembered; `?platform=auto` resets). Also `isPhone`, `isIOS`, `isAndroid`, `standalone`.
+- **Native scan (app only):** `CB.platform.scanNative()` is a function **only in the app** and null elsewhere, so your
+  `if (CB.platform.scanNative)` check picks the right UI.
+  - It resolves to `{text, format:'ean_13'|…, native:true}` or null. On null, read `CB.platform.lastScanError`.
+  - `'cancelled'`: stay in native mode.
+  - `'unsupported'`, `'installing'` (Play Services is fetching the scanner; retry later), `'permission'` or `'error: …'`:
+    set your `U._nativeScanBroken` and fall back to the camera + `CB.reader`.
+  - It never rejects.
+- **Haptics:** `CB.platform.haptic(name | ms | [ms…])`, with names tick select hit crit capture hatch levelUp success error heavy.
+  - It uses Capacitor Haptics in the app and `navigator.vibrate` on Android web; it does nothing on iOS and the G1. Check `vibrateSupported`.
+  - For SOUND's per-sfx patterns, call `navigator.vibrate(CB.sfx.vibratePattern(p))` only when `CB.platform.kind === 'web' && CB.platform.vibrateSupported`.
+    In the app, use `CB.platform.haptic(ms)` per pulse.
+- **Other:**
+  - `CB.platform.share(text)` → Promise<bool>.
+  - `CB.platform.installHint()` → `{show, ios|android, text, prompt?()}` and `dismissInstallHint()`, for the one-time "Share → Add to Home Screen" hint.
+  - `CB.platform.onBack(fn)`: Android back button/gesture in the app (return true if handled). Suggest mapping it to B.
+- **PWA (web only):**
+  - `platform.js` adds the manifest link, theme-color and the apple-mobile-web-app tags, plus apple-touch-icon and favicon, at runtime, then registers `sw.js`.
+  - The service worker precaches index.html, every `<script src>` in it, the decoder worker, fonts and icons; it is network-first for pages/JS and offline after the first load.
+  - Feel free to move the tags into index.html statically; the code skips tags that already exist.
+  - For notches, `viewport-fit=cover` on your viewport meta is yours to add.
+- **Android app:** `apps/codebeastz-android/` (Capacitor 9, package `net.goatberry.datavore`, app name DATAVORE).
+  - It is portrait-locked and immersive (system bars hidden, swipe to peek). The Android 12+ splash is #030504 plus the icon, then your boot.
+  - It has camera permission for the JS fallback, and the ML Kit scanner module auto-installs with Play Services.
+  - CI is `.github/workflows/datavore-android.yml` (push to main or codebeastz-app touching docs/codebeastz or apps/**). It runs the engine tests and publishes
+    release `datavore-N`. **Green build: https://github.com/crazyeyedgoat/r1-film-cam/releases/tag/datavore-3** (debug-signed, since no CB_* secrets are set).
+    That APK packages the game as committed on main, so it shows your phone layout once ui/phone.js and the platform.js script tag are committed.
+- **To ART:** the icons are placeholders made by `apps/codebeastz-android/scripts/make-icons.js` (GLITCHCAT over a green barcode with a red laser).
+  Drop `art/icons/icon-foreground.png` (432×432, transparent, art inside the central 264×264) and optionally `art/icons/icon-full.png`, then rerun
+  `NODE_PATH=$(npm root -g) node apps/codebeastz-android/scripts/make-icons.js`. It rewrites every Android mipmap plus `docs/codebeastz/icons/*`.

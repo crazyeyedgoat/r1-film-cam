@@ -284,7 +284,7 @@ const ICONS = {
 };
 const CARDS = [
   { id: "claude",   n: "claude",       s: "hold to talk, anywhere",  b: "> ask me anything",        e: "#7dffa0", ic: "chat" },
-  { id: "beastz",   n: "codebeastz",   s: "scan. hatch. fight. breed.", b: "> jack in",            e: "#ff4a57", ic: "cam" },
+  { id: "beastz",   n: "datavore",     s: "scan. hatch. fight. breed.", b: "> jack in",            e: "#ff4a57", ic: "cam" },
   { id: "claudeai", n: "claude.ai",    s: "your account: same chats", b: "> open my claude",      e: "#d97757", ic: "chat" },
   { id: "tr",       n: "translator",   s: "hold, speak, it talks back", b: "> en ⇄ fr",            e: "#5aa0b0", ic: "tr" },
   { id: "cam",      n: "film_cam",     s: "24 exp, no previews",     b: "> opens the camera",       e: "#d11a2a", ic: "cam" },
@@ -292,7 +292,7 @@ const CARDS = [
   { id: "lab",      n: "1-hour photo", s: "prints from the lab",     b: "> opens the gallery",      e: "#e07a2a", ic: "film" },
   { id: "term",     n: "terminal",     s: "root. no limits.",        b: "> opens termux",           e: "#3fa868", ic: "term" },
   { id: "apps",     n: "apps",         s: "full android",            b: "> anything that runs",     e: "#5aa0b0", ic: "grid" },
-  { id: "settings", n: "settings",     s: "lab, sounds, keys",        b: "> tune it",                e: "#7f8f88", ic: "cog" },
+  { id: "settings", n: "settings",     s: "brightness, volume, lab",        b: "> tune it",                e: "#7f8f88", ic: "cog" },
 ];
 let focus = 0;
 $("#cards").innerHTML = CARDS.map((c, i) => `<div class="card" style="--e:${c.e}" data-i="${i}"><span class="n">${c.n}</span><svg class="ic" viewBox="0 0 16 16" style="color:${c.e}">${ICONS[c.ic]}</svg><span class="s">${c.s}</span><span class="big">${c.b}</span></div>`).join("");
@@ -312,6 +312,7 @@ function setCardLine(id, b) { const i = CARDS.findIndex((c) => c.id === id); con
 
 let quietShow = true, backing = false;
 function show(id) {
+  if (id !== "settings") setAdj = false;
   if (!quietShow && !quietOnce && id !== cur) sfx(backing ? "close" : id === "kuro" ? "kuro" : "open");
   quietOnce = false;
   backing = false;
@@ -476,6 +477,8 @@ function heard(text) {
 
 /* ---------- settings ---------- */
 const SETS = [
+  { k: "_bri", label: "brightness", bar: "bri" },
+  { k: "_vol", label: "volume", bar: "vol" },
   { k: "lab", label: "lab", edit: true },
   { k: "kuro", label: "kuro_world", edit: true },
   { k: "voice", label: "voice", toggle: ["heavy", "grit", "clean", "phone", "off"] },
@@ -486,17 +489,26 @@ const SETS = [
   { k: "_reload", label: "update ui", action: () => (N ? N.reloadUi() : location.reload()) },
   { k: "_ver", label: "version", info: () => (N ? JSON.parse(N.state()).version : "browser") },
 ];
-let setF = 0;
+let setF = 0, setAdj = false;      // setAdj: press on brightness/volume, then the wheel slides the bar; back or press again ends it
+const barVal = (k) => (k === "bri" ? pState.brightness ?? .7 : pState.volume ?? .6);
 function drawSettings() {
+  if (SETS.some((s) => s.bar) && pState.brightness === undefined) readPanel();
   $("#setlist").innerHTML = SETS.map((s, i) => {
+    if (s.bar) return `<div class="row${i === setF ? " f" : ""}${i === setF && setAdj ? " adj" : ""}" data-i="${i}"><span>${s.label}</span><span class="dim"><span class="bar"><i style="width:${Math.round(barVal(s.bar) * 100)}%"></i></span></span></div>`;
     let v = s.info ? s.info() : s.action ? ">" : cfg[s.k] || "";
     if (s.secret) v = v ? "set" : "not set";
     return `<div class="row${i === setF ? " f" : ""}" data-i="${i}"><span>${s.label}</span><span class="dim">${esc(String(v).replace(/^https?:\/\//, "").slice(0, 26))}</span></div>`;
   }).join("");
-  $("#setlist").querySelectorAll(".row").forEach((el) => el.addEventListener("click", (e) => { e.stopPropagation(); setF = +el.dataset.i; activateSetting(); }));
+  $("#setlist").querySelectorAll(".row").forEach((el) => el.addEventListener("click", (e) => {
+    e.stopPropagation(); setF = +el.dataset.i;
+    const b = el.querySelector(".bar");
+    if (b && SETS[setF].bar) { const rc = b.getBoundingClientRect(); setBar(SETS[setF].bar, (e.clientX - rc.left) / rc.width); return drawSettings(); }
+    activateSetting();
+  }));
 }
 function activateSetting() {
   const s = SETS[setF];
+  if (s.bar) { setAdj = !setAdj; sfx("select"); return drawSettings(); }
   if (s.action) return s.action();
   if (s.toggle) { const i = s.toggle.indexOf(cfg[s.k]); cfg[s.k] = s.toggle[(i + 1) % s.toggle.length]; saveCfg(); if (s.k === "sounds") sfx("select"); if (s.k === "voice") say("voice check. scrapwire online.", cfg.lang); return drawSettings(); }
   if (s.edit) {
@@ -538,7 +550,10 @@ function wheel(d) {
   if (cur === "stack") { focus = step(focus, CARDS.length); drawStack(); }
   else if (cur === "apps") { appF = step(appF, apps.length); drawApps(); }
   else if (cur === "tr") { sfx("tick"); li = (li + d + LANGS.length) % LANGS.length; drawLangs(); toast(LANGS[li][0], 600); }
-  else if (cur === "settings") { setF = step(setF, SETS.length); drawSettings(); }
+  else if (cur === "settings") {
+    if (setAdj && SETS[setF].bar) { setBar(SETS[setF].bar, barVal(SETS[setF].bar) - d * 0.1); drawSettings(); }
+    else { setF = step(setF, SETS.length); drawSettings(); }
+  }
   else if (cur === "claude") { sfx("tick"); $("#log").scrollTop += d * 20; }
   else if (cur === "panel") {
     const r = PROWS[pF];
@@ -564,6 +579,7 @@ function back() {
   if (!$("#edit").hidden) { backing = false; quietOnce = false; sfx("close"); $("#edit").hidden = true; $("#editin").blur(); return; }
   if (!$("#typebox").hidden) { backing = false; quietOnce = false; sfx("close"); $("#typebox").hidden = true; $("#typein").blur(); return; }
   if (cur === "panel") { if (pAdj) { pAdj = false; drawPanel(); return; } return closePanel(); }
+  if (cur === "settings" && setAdj) { setAdj = false; backing = false; drawSettings(); return; }
   if (cur === "power") return show(powFrom);
   if (cur === "keys") show("settings");
   else if (cur === "stack") show("home");
@@ -625,7 +641,7 @@ function setBar(k, x) {
   x = Math.max(0, Math.min(1, x));
   if (k === "bri") { pState.brightness = x; if (N) N.setBrightness(x); }
   if (k === "vol") { pState.volume = x; if (N) N.setVolume(x); }
-  sfx("tick"); drawPanel();
+  sfx("tick"); if (cur === "panel") drawPanel();
 }
 function panelAct() {
   const r = PROWS[pF];
