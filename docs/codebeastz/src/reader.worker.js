@@ -6,7 +6,7 @@
  */
 /* global importScripts */
 self.window = self;   // ZXing looks for window.BigInt
-importScripts('../vendor/zxing-library-0.21.3.min.js', 'reader.js');
+importScripts('../vendor/zxing-library-0.21.3.min.js', 'blurean.js', 'reader.js');
 self.onmessage = function (e) {
   var d = e.data || {}, t0 = Date.now(), r = null;
   try { r = self.CB.reader.decodeLuminance(d.lum, d.w, d.h, d.opts || {}); } catch (err) { r = null; }

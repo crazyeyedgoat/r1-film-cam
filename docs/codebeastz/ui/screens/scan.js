@@ -36,6 +36,11 @@
     try {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw { name: 'NoCamera' };
       var s = await openStream(cam.facing);
+      try {                                   // ask for continuous autofocus where the camera supports it (close-up barcodes)
+        var tr = s.getVideoTracks()[0], caps = tr.getCapabilities ? tr.getCapabilities() : {};
+        if (caps.focusMode && caps.focusMode.indexOf('continuous') >= 0) await tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+        cam.focus = caps.focusMode ? caps.focusMode.join('/') : 'fixed';
+      } catch (e) { cam.focus = 'n/a'; }
       if (!cam.starting) { s.getTracks().forEach(function (t) { t.stop(); }); return; }   // left the screen meanwhile
       cam.stream = s; v.srcObject = s;
       await v.play().catch(function () { });
@@ -96,7 +101,7 @@
   U.screen('scan', {
     music: 'scan',
     enter: function (a) {
-      this.mode = a.mode || 'normal'; this.sel = 0; this.got = null; this.gotT = 0; this.busy = false; this.lastTry = 0;
+      this.mode = a.mode || 'normal'; this.sel = 0; this.got = null; this.gotT = 0; this.busy = false; this.lastTry = 0; this.t0 = U.now;
       cam.start(); placeVideo(true);
       U.snd.sfx('scanStart');
     },
@@ -160,7 +165,14 @@
         g.fillRect(c[2] > 0 ? c[0] - 2 : c[0] - L + 2, c[3] > 0 ? c[1] - 2 : c[1], L, 2);
         g.fillRect(c[2] > 0 ? c[0] - 2 : c[0], c[3] > 0 ? c[1] - 2 : c[1] - L + 2, 2, L);
       });
-      T(g, this.got ? 'got it' : 'aim at a barcode', 120, V.y + V.h + 6, { size: 15, align: 'center', color: this.got ? C.g : C.g2 });
+      var TIPS = ['back off a hand-width', 'fill the box with the bars', 'hold still a sec', 'more light helps', 'try it sideways'];
+      var waited = U.now - (this.t0 || U.now), tip = !this.got && waited > 4000 ? TIPS[Math.floor((waited - 4000) / 2500) % TIPS.length] : null;
+      T(g, this.got ? 'got it' : (tip || 'aim at a barcode'), 120, V.y + V.h + 6, { size: 15, align: 'center', color: this.got ? C.g : (tip ? C.amber || C.g2 : C.g2) });
+      if (CB.reader && CB.reader.stats) {      // tiny diagnostics: camera size, decode attempts, time per try, worker, focus
+        var st = CB.reader.stats, wk = CB.reader.workerState ? CB.reader.workerState() : '?';
+        T(g, (st.w ? st.w + 'x' + st.h : 'no frames') + ' ' + st.frames + 'f ' + st.ms + 'ms wk:' + wk + ' af:' + (cam.focus || '?'),
+          120, V.y + V.h - 9, { size: 9, align: 'center', color: C.g3 || C.g2 });
+      }
       U.panel(g, 20, 222, 200, 4 * 17 + 10, {});
       U.list(g, this.items(), this.sel, 24, 228, 192, 4, { rh: 17, size: 16 });
       U.hints(g, [['wheel', 'move'], ['press', 'ok'], ['hold', 'back']]);

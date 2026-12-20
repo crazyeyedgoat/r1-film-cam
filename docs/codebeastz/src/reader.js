@@ -142,6 +142,10 @@
       if (r) r.rotated = true;
     }
     if (r && opts.verify) r.verified = verify(L, W, H, r);
+    // last resort for the G1's soft close-up focus: the blur-tolerant EAN/UPC fitter (src/blurean.js)
+    if (!r && opts.blur && root.CB && root.CB.blurean) {
+      try { r = root.CB.blurean.decode(lum, w, h, { rotate: opts.rotate !== false }); } catch (e) { r = null; }
+    }
     return r;
   };
   function toLum(data, w, h) {
@@ -183,7 +187,7 @@
   // frame, so each frame stays cheap on the G1; once one reads a code we stick to it for the next frames.
   // `hard` adds the TRY_HARDER stage (dim / low contrast frames): only in the worker, where it can't stutter the UI,
   // and only on the smaller zoomed crop to keep that frame affordable on the G1's MT6765.
-  reader.STRATEGIES = [{ zoom: 1 }, { zoom: 2 }, { zoom: 1, rot: true }, { zoom: 3 }, { zoom: 2, rot: true }, { zoom: 2, hard: true }];
+  reader.STRATEGIES = [{ zoom: 1 }, { zoom: 1.6 }, { zoom: 1.3, hard: true }, { zoom: 2.2 }, { zoom: 1, hard: true }, { zoom: 1.6, hard: true }];
   var sticky = null;
   function pickStrategy() {
     frameNo++;
@@ -197,10 +201,10 @@
   }
   function frameJob(source) {
     var st = pickStrategy();
-    var img = grab(source, st.zoom, st.zoom === 1 ? 960 : 720);
+    var img = grab(source, st.zoom, st.hard && workerState === 'ready' ? 640 : (st.zoom === 1 ? 960 : 800));
     if (!img) return null;
     return { st: st, lum: toLum(img.data, img.width, img.height), w: img.width, h: img.height,
-      opts: { rotate: false, onlyRotated: !!st.rot, verify: true, stages: st.hard && workerState === 'ready' ? [0, 1, 2, 3] : [0, 1, 2] } };
+      opts: { rotate: true, verify: true, blur: workerState === 'ready' || frameNo % 3 === 0, stages: st.hard && workerState === 'ready' ? [0, 1, 2, 3] : [0, 1, 2] } };
   }
   // sync, main thread
   reader.decodeFrame = function (source) {
@@ -235,19 +239,25 @@
   }
   reader.workerState = function () { return workerState; };
   // async frame decode: worker when ready, else main thread
+  reader.stats = { frames: 0, hits: 0, ms: 0, w: 0, h: 0, last: '' };
+  function stat(source, r, ms) {
+    var S = reader.stats, sz = srcSize(source); S.frames++; S.w = sz.w; S.h = sz.h; if (ms != null) S.ms = ms;
+    if (r) { S.hits++; S.last = r.format + ':' + r.text; }
+    return r;
+  }
   reader.decodeFrameAsync = function (source) {
     if (!init() && workerState !== 'ready') return Promise.resolve(null);
     if (workerState === 'none') startWorker();
     if (workerState !== 'ready') {
       var t0 = Date.now(), r0 = reader.decodeFrame(source);
       reader.lastMs = Date.now() - t0;
-      return Promise.resolve(r0);
+      return Promise.resolve(stat(source, r0, reader.lastMs));
     }
     var job = frameJob(source);
     if (!job) return Promise.resolve(null);
     return new Promise(function (resolve) {
       var id = ++jobId;
-      jobs[id] = { resolve: resolve, st: job.st };
+      var t1 = Date.now(); jobs[id] = { resolve: function (r) { resolve(stat(source, r, Date.now() - t1)); }, st: job.st };
       worker.postMessage({ id: id, lum: job.lum, w: job.w, h: job.h, opts: job.opts }, [job.lum.buffer]);
     });
   };
@@ -259,6 +269,7 @@
     return function (r) {
       if (!r) return null;
       if (confirm <= 1) return r;
+      if (!r.blur && /^(ean_13|upc_a)$/.test(r.format) && /^\d{12,13}$/.test(r.text)) return r;   // blur fits still need 2 frames
       var now = Date.now(), k = r.text, e = seen[k];
       for (var key in seen) if (now - seen[key].at > windowMs) delete seen[key];
       var w = r.verified ? 2 : 1;
