@@ -14,8 +14,8 @@ android {
         applicationId "net.goatberry.datavore"
         minSdkVersion rootProject.ext.minSdkVersion
         // CI passes the build number so every release installs over the last one
-        versionCode (System.getenv("CB_VERSION_CODE") ?: "1").toInteger()
-        versionName "0.1." + (System.getenv("CB_VERSION_CODE") ?: "1")
+        versionCode = Integer.parseInt(System.getenv("CB_VERSION_CODE") ?: "1")
+        versionName = "0.1." + (System.getenv("CB_VERSION_CODE") ?: "1")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
