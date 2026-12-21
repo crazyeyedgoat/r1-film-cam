@@ -12,7 +12,7 @@
   var CB = root.CB = root.CB || {};
   var save = CB.save = CB.save || {};
   save.KEY = 'codebeastz:save';
-  save.VERSION = 2;
+  save.VERSION = 3;
 
   var mem = {};
   function store() {
@@ -41,6 +41,12 @@
         e.seen = [0, 1, 2].map(function (i) { return e.seen && e.seen[i] ? 1 : 0; });
         e.caught = [0, 1, 2].map(function (i) { return e.caught && e.caught[i] ? 1 : 0; });
       });
+      return s;
+    },
+    2: function (s) {   // v2 → v3 (LINK): trainer tag, saved ghosts, redeemed gift ids, trade journal
+      var l = s.link = s.link || {};
+      l.tag = l.tag || ''; l.ghosts = l.ghosts || []; l.redeemed = l.redeemed || {}; l.sent = l.sent || [];
+      if (l.pendingTrade === undefined) l.pendingTrade = null;
       return s;
     }
   };

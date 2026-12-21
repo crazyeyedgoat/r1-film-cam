@@ -10,22 +10,55 @@
   function sideCenter(side) { return side === 1 ? { x: ESX + 32, y: ESY + 40 } : { x: PSX + 48, y: PSY + 60 }; }
 
   U.screen('battle', {
-    music: function (a) { return a.kind === 'arena' ? (a.arena && a.arena.rank >= 9 ? 'boss' : 'arena') : (a.kind === 'boss' || a.kind === 'grudge') ? 'boss' : 'battle'; },
-    exit: function () { U.snd.stopLoop('lowHp'); },
+    music: function (a) { return a.kind === 'ghost' || a.kind === 'live' ? 'arena' : a.kind === 'arena' ? (a.arena && a.arena.rank >= 9 ? 'boss' : 'arena') : (a.kind === 'boss' || a.kind === 'grudge') ? 'boss' : 'battle'; },
+    exit: function () {
+      U.snd.stopLoop('lowHp');
+      var lb = this.lb; if (lb && this.liveOff) this.liveOff.forEach(function (h) { lb.off(h[0], h[1]); });
+    },
     enter: function (a) {
       this.a = a; this.mode = 'anim'; this.sel = 0; this.sub = 0; this.q = []; this.cur = null; this.msg = ''; this.msgT = 0;
       this.fx = []; this.after = null; this.lowWarned = {};
       var st = G().state();
       var opts = { wild: a.wild !== false, canCapture: a.canCapture !== false && a.wild !== false };
+      if (a.kind === 'ghost') { opts.wild = false; opts.canCapture = false; opts.trainer = 'the ghost of ' + ((a.ghost && a.ghost.name) || '???').toLowerCase(); opts.ai = 2; }
       if (a.arena) { opts.wild = false; opts.canCapture = false; opts.arena = a.arena.rank; opts.trainer = CB.battle.arenaInfo ? CB.battle.arenaInfo(a.arena.rank).name.toLowerCase() : 'the challenger'; }
-      this.b = CB.battle.start(st.team, a.enemy, opts);
+      this.lb = null;
+      if (a.live) {            // LIVE LINK: a lockstep CB.battle shared with a friend; we always look at it from our side (0 = me)
+        var lb = this.lb = a.live, raw = lb.battle, my = lb.mySide, self0 = this;
+        this.b = {
+          raw: raw,
+          active: function (s) { return raw.active(s === 0 ? my : 1 - my); },
+          get sides() { return [raw.sides[my], raw.sides[1 - my]]; },
+          v: function (m) { return raw.v(m); },
+          options: function () { return lb.options(); },
+          get state() { return raw.state === 'over' ? 'over' : lb.state === 'waiting' ? 'waiting' : raw.state === 'needSwitch' ? (lb.needsMe() ? 'needSwitch' : 'waiting') : raw.state; },
+          get result() { return raw.result ? lb.view(raw.result) : null; },
+          intro: []
+        };
+        this.peerName = ((a.peer && a.peer.name) || 'your friend').toLowerCase();
+        this.liveOff = [];
+        var on = function (ev, fn) { lb.on(ev, fn); self0.liveOff.push([ev, fn]); };
+        on('events', function (evs) { self0.play(evs); });
+        on('timeout', function () { U.toast('time\'s up: auto-pick', 1200, C.rust2); });
+        on('desync', function () { U.snd.sfx('linkLost'); U.toast('signal corrupted', 1600, C.red2); });
+        on('waiting', function () { if (self0.mode !== 'anim') { self0.mode = 'wait'; self0.waitT = U.now; } });
+        this.pendingQ = (a.liveQueue || []).slice();   // events that arrived before this screen opened (played below)
+        if (a.liveQueue) a.liveQueue.length = 0;
+        if (U.linkLive) U.linkLive.queue = null;
+      } else if (a.battle) this.b = a.battle;          // prebuilt (ghost battles: CB.link.ghostBattle)
+      else this.b = CB.battle.start(st.team, a.enemy, opts);
       var b = this.b;
       this.d = [0, 1].map(function (s) {
         var m = b.active(s);
         return { idx: b.sides[s].active, m: m, hp: m ? m.hp : 0, hpTo: m ? m.hp : 0, max: m ? m.stats.hp : 1, lunge: 0, hurt: 0, fade: 1, enter: 1, shrink: 1, dodge: 0 };
       });
       this.d[1].enter = 0; this.d[0].enter = 0;
-      this.play(b.intro || []);
+      if (!this.lb) this.play(b.intro || []);
+      else {
+        var self1 = this, pq = this.pendingQ || []; this.pendingQ = null;
+        pq.forEach(function (evs) { self1.play(evs); });
+        if (!this.q.length && !this.cur) { this.d[0].enter = this.d[1].enter = 1; this.queueDone(); }
+      }
     },
     // ---------- event queue ----------
     play: function (evs) {
@@ -130,16 +163,18 @@
       // resync display to engine truth
       for (var s = 0; s < 2; s++) { var m = b.active(s), ds = this.d[s]; if (m && ds.m === m) { ds.hpTo = m.hp; ds.max = m.stats.hp; } }
       if (b.state === 'over') { this.finish(); return; }
+      if (b.state === 'waiting') { this.mode = 'wait'; this.waitT = U.now; this.msg = 'waiting for ' + this.peerName + '...'; return; }
       if (b.state === 'needSwitch') { this.mode = 'needSwitch'; this.sub = 0; this.msg = 'choose your next beast'; return; }
       this.mode = 'menu'; this.msg = 'what will ' + G().mname(b.active(0)).toLowerCase() + ' do?';
     },
     // ---------- after battle ----------
     finish: function () {
       var b = this.b, res = b.result ? b.result.result : 'run', self = this;
-      var evs = (CB.game && CB.game.afterBattle) ? CB.game.afterBattle(b) : [];
+      var evs = this.lb ? this.lb.reward() : (CB.game && CB.game.afterBattle) ? CB.game.afterBattle(b.raw || b) : [];
       G().save();
       var msgs = [];
-      var head = { win: 'you win!', lose: 'your team is scrap...', run: 'you got away', captured: 'captured!' }[res] || res;
+      var head = { win: 'you win!', lose: this.lb ? 'you lost the link battle' : 'your team is scrap...', run: this.lb ? 'forfeit' : 'you got away', captured: 'captured!', draw: 'draw' }[res] || res;
+      if (this.lb && b.result && b.result.text && (b.result.disconnect || res === 'draw')) head = b.result.text;
       msgs.push({ text: head, sfx: null });
       var evolve = [], captured = null;
       evs.forEach(function (e) {
@@ -151,7 +186,7 @@
       });
       if (res === 'lose') msgs.push({ text: 'your beasts limp home with 1 hp. heal them up' });
       // what comes next: evolutions, then keep/dissolve for a capture, then home/arena
-      var dest = { screen: this.a.kind === 'arena' ? 'arena' : 'home', args: {} };
+      var dest = { screen: this.a.kind === 'arena' ? 'arena' : this.a.kind === 'ghost' ? 'ghosts' : this.a.kind === 'live' ? 'linkLobby' : 'home', args: {} };
       if (captured) dest = { screen: 'keep', args: { mon: captured, why: 'captured', next: dest } };
       for (var i = evolve.length - 1; i >= 0; i--) dest = { screen: 'evolve', args: { mon: evolve[i], next: dest } };
       this.after = { msgs: msgs, i: 0, dest: dest, res: res };
@@ -226,7 +261,7 @@
     draw: function (g, t) {
       var a = this.a, b = this.b;
       var em = this.d[1].m;
-      var bd = a.kind === 'arena' ? 'arena' : (['battle_rust', 'battle_rot', 'battle_void'][em ? G().sp(em.sp).tribe : 0] || 'battle_void');
+      var bd = a.kind === 'arena' || a.kind === 'ghost' || a.kind === 'live' ? 'arena' : (['battle_rust', 'battle_rot', 'battle_void'][em ? G().sp(em.sp).tribe : 0] || 'battle_void');
       U.gfx.backdrop(g, bd, t);
       if (a.kind === 'grudge' || a.kind === 'boss') { g.fillStyle = 'rgba(209,26,42,' + (0.08 + 0.05 * Math.sin(t / 300)).toFixed(3) + ')'; g.fillRect(0, 0, 240, 320); }
       this.drawMon(g, 1, t);
@@ -258,8 +293,19 @@
       else if (this.mode === 'swap' || this.mode === 'needSwitch') this.drawSwap(g);
       else if (this.mode === 'bag') this.drawBag(g);
       else if (this.mode === 'capture') this.drawCapture(g);
+      else if (this.mode === 'wait') {
+        var secs = Math.floor((U.now - (this.waitT || U.now)) / 1000), dots = '...'.slice(0, 1 + ((t / 400 | 0) % 3));
+        T(g, 'waiting for ' + this.peerName + dots, 120, 244, { size: 16, align: 'center', color: C.cyan });
+        T(g, 'locked in · ' + secs + 's', 120, 262, { size: 13, align: 'center', color: C.g3 });
+        U.gfx.icon(g, U.G.iconOr('signal', 'link'), 112, 278, 1);
+      }
       else if (this.mode === 'after') { if ((t / 450 | 0) % 2) T(g, 'press', 228, 288, { size: 14, align: 'right', color: C.g }); this.drawTeamMini(g); }
       else this.drawTeamMini(g);
+      if (this.lb && this.lb.deadline && (this.mode === 'menu' || this.mode === 'moves' || this.mode === 'swap' || this.mode === 'needSwitch')) {
+        var left = Math.max(0, Math.ceil((this.lb.deadline - Date.now()) / 1000));
+        T(g, '0:' + U.pad(left, 2), 230, 216, { size: 13, align: 'right', color: left <= 10 ? C.red2 : C.g3 });
+      }
+      if (this.lb && this.mode === 'wait') { U.hints(g, [['hold', 'forfeit']]); return; }
       var h = { menu: [['wheel', 'pick'], ['press', 'ok']], moves: [['wheel', 'move'], ['press', 'use'], ['hold', 'back']], anim: [['press', 'faster']], after: [['press', 'next']] }[this.mode] || [['wheel', 'pick'], ['press', 'ok'], ['hold', 'back']];
       U.hints(g, h);
     },
@@ -273,7 +319,7 @@
       return [
         { label: 'fight', color: C.red2 },
         { label: 'swap', disabled: !(o.canSwitch && o.canSwitch.length) },
-        { label: 'bag' },
+        { label: 'bag', disabled: o.canItem === false },
         { label: o.canCapture ? 'capture ' + Math.round(o.captureChance * 100) + '%' : 'capture', disabled: !o.canCapture },
         { label: o.runIsForfeit ? 'forfeit' : 'run' }
       ];
@@ -337,6 +383,12 @@
       U.list(g, L, this.sub, 8, 234, 222, 4, { rh: 17, size: 15 });
     },
     act: function (action) {
+      if (this.lb) {
+        var r = this.lb.choose(action);
+        if (!r.ok) { U.snd.sfx('error'); U.toast((r.error && r.error.text) || 'can\'t', 1200, C.red2); return false; }
+        if (this.mode !== 'anim') { this.mode = 'wait'; this.waitT = U.now; this.msg = 'waiting for ' + this.peerName + '...'; }
+        return true;
+      }
       var evs = this.b.choose(action);
       if (evs.length === 1 && evs[0].t === 'error') { U.snd.sfx('error'); U.toast(evs[0].text || 'can\'t', 1200, C.red2); return false; }
       G().save();
@@ -344,6 +396,10 @@
     },
     input: function (k, a) {
       var self = this, b = this.b;
+      if (this.mode === 'wait') {
+        if (k === 'holdStart' && this.lb) U.push('confirm', { q: 'forfeit the match?', yes: 'forfeit', no: 'fight on', onYes: function () { self.lb.forfeit(); } });
+        return;
+      }
       if (this.mode === 'anim') {
         if ((k === 'press' || k === 'tap') && this.cur && this.cur.t !== 'captureTry' && this.cur.age > 250) this.cur.age = Math.max(this.cur.age, this.cur.dur - 120);
         return;
@@ -367,7 +423,7 @@
           else if (i === 2) { self.mode = 'bag'; self.sub = 0; }
           else if (i === 3) { self.mode = 'capture'; self.sub = 0; }
           else if (i === 4) {
-            if (o.runIsForfeit) U.push('confirm', { q: 'forfeit the match?', yes: 'forfeit', no: 'fight on', onYes: function () { self.act({ run: true }); } });
+            if (o.runIsForfeit) U.push('confirm', { q: 'forfeit the match?', yes: 'forfeit', no: 'fight on', onYes: function () { if (self.lb) { self.lb.forfeit(); self.mode = 'wait'; self.waitT = U.now; } else self.act({ run: true }); } });
             else self.act({ run: true });
           }
         });

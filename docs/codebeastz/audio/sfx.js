@@ -521,6 +521,71 @@
       tone("sine", 3200, 200, t, 0.002, 0.14, 0.1); noise(t, 0.001, 0.08, 0.25, "bandpass", 4000, 500, 3);
       boom(t + 0.02, 120, 45, 0.15, 0.3);
     },
+    /* ---- LINK (DESIGN §9) ---- */
+    linkSearch: function (t) {                 // waiting for a friend: a sonar ping + a faint carrier warble (CB.sfx.loop('linkSearch', 1.6))
+      fm("sine", n(88), 0, 2.0, 0.6, t, 0.002, 0.5, 0.12);
+      tone("sine", n(88) * 0.5, 0, t + 0.004, 0.002, 0.3, 0.04);
+      var w = tone("triangle", 1200, 1210, t + 0.12, 0.08, 0.3, 0.025); vib(w, 11, 90, t + 0.12, 0.4);
+    },
+    linkConnect: function (t) {                // modem handshake: dial pairs, carrier screech, two-way chirp, locked
+      [[697, 1209], [770, 1336], [852, 1477]].forEach(function (p, i) { var s = t + i * 0.09; tone("sine", p[0], 0, s, 0.003, 0.06, 0.08); tone("sine", p[1], 0, s, 0.003, 0.06, 0.08); });
+      var s1 = t + 0.3;
+      tone("sine", 2100, 0, s1, 0.005, 0.16, 0.07);
+      for (var i = 0; i < 8; i++) { var f = [1200, 2400, 980, 1800, 1650, 2250, 1080, 2000][i]; tone("square", f, f * rnd(0.9, 1.1), s1 + 0.17 + i * 0.03, 0.001, 0.028, 0.05); }
+      noise(s1 + 0.17, 0.01, 0.25, 0.08, "bandpass", 1800, 2600, 3);
+      tone("pulse25", n(84), 0, s1 + 0.48, 0.002, 0.06, 0.12); tone("pulse25", n(91), 0, s1 + 0.55, 0.002, 0.06, 0.12);
+      tone("pulse25", n(96), 0, s1 + 0.62, 0.002, 0.18, 0.12); tone("triangle", n(60), 0, s1 + 0.62, 0.002, 0.2, 0.2);
+      noise(s1 + 0.62, 0.001, 0.02, 0.25, "bandpass", 3000, 0, 5);
+    },
+    linkLost: function (t) {                   // signal drop: carrier sags, static crackle, dying buzz
+      var c = tone("sine", 2100, 300, t, 0.002, 0.45, 0.1); vib(c, 18, 60, t, 0.45);
+      noise(t + 0.05, 0.01, 0.4, 0.2, "bandpass", 3000, 600, 1.5);
+      for (var i = 0; i < 6; i++) noise(t + 0.08 + i * rnd(0.03, 0.07), 0.001, 0.015, rnd(0.2, 0.4), "highpass", 3500, 0, 1);
+      tone("sawtooth", 104, 62, t + 0.3, 0.004, 0.4, 0.2, filt("lowpass", 900, 300, t + 0.3, 0.4, 1));
+      stutter(t + 0.55, 4, 0.05);
+    },
+    opponentLocked: function (t) {             // their move is locked in: a clack + low-high bleep
+      noise(t, 0.001, 0.02, 0.35, "bandpass", 1600, 0, 3);
+      tone("square", 220, 200, t, 0.001, 0.04, 0.08);
+      tone("pulse25", n(76), 0, t + 0.05, 0.002, 0.05, 0.11); tone("pulse25", n(83), 0, t + 0.11, 0.002, 0.08, 0.11);
+    },
+    tradeOffer: function (t) {                 // put a beast on the table: presenting chime + data
+      arp("pulse25", [79, 83, 86], t, 0.06, 0.12, 0.11);
+      for (var i = 0; i < 4; i++) tone("square", rnd(1500, 2600), 0, t + 0.22 + i * 0.02, 0.001, 0.012, 0.04);
+      tone("sine", n(91), 0, t + 0.2, 0.005, 0.3, 0.06);
+    },
+    tradeSwap: function (t) {                  // the swap: two beams cross, meet in a bright chord, a solid thunk
+      duck(0.3, 1.6);
+      tone("sine", 300, 2400, t, 0.01, 0.4, 0.12); tone("sine", 2400, 300, t, 0.01, 0.4, 0.12);
+      noise(t, 0.05, 0.35, 0.12, "bandpass", 500, 4000, 3); noise(t, 0.05, 0.35, 0.12, "bandpass", 4000, 500, 3);
+      var h = t + 0.42;
+      boom(h, 150, 50, 0.25, 0.5, dist(2.5));
+      noise(h, 0.001, 0.03, 0.4, "bandpass", 2500, 0, 4);
+      [72, 76, 79, 84].forEach(function (m) { var o = tone("pulse25", n(m), 0, h + 0.02, 0.004, 0.75, 0.06); vib(o, 5.5, 4, h + 0.25, 0.5); });
+      tone("triangle", n(48), 0, h + 0.02, 0.004, 0.6, 0.22);
+      sparkle(h + 0.05, 7, 0.55, 0.045);
+    },
+    giftMake: function (t) {                   // pack a beast into a code: data compresses down, seal click, glint
+      for (var i = 0; i < 10; i++) tone("square", 2600 * Math.pow(0.86, i), 0, t + i * 0.025, 0.001, 0.02, 0.06);
+      noise(t, 0.01, 0.25, 0.08, "bandpass", 4000, 800, 3);
+      noise(t + 0.3, 0.001, 0.02, 0.35, "bandpass", 3000, 0, 5); tone("square", 300, 180, t + 0.3, 0.001, 0.04, 0.08);
+      tone("pulse12", n(88), 0, t + 0.36, 0.003, 0.25, 0.07);
+      sparkle(t + 0.35, 4, 0.3, 0.04);
+    },
+    giftRedeem: function (t) {                 // unwrap: data unpacks upward, pop, it's yours
+      duck(0.35, 1.1);
+      for (var i = 0; i < 8; i++) tone("square", 700 * Math.pow(1.17, i), 0, t + i * 0.03, 0.001, 0.02, 0.06);
+      tone("sine", 300, 1300, t + 0.27, 0.002, 0.06, 0.3); noise(t + 0.27, 0.001, 0.03, 0.25, "bandpass", 2500, 0, 4);
+      arp("pulse25", [76, 79, 84, 88], t + 0.32, 0.06, 0.12, 0.13);
+      var o = tone("pulse25", n(91), 0, t + 0.56, 0.004, 0.35, 0.12); vib(o, 6, 12, t + 0.65, 0.3);
+      [64, 67, 72].forEach(function (m) { tone("triangle", n(m), 0, t + 0.3, 0.02, 0.65, 0.12); });   // warm body under the reveal
+      tone("triangle", n(48), 0, t + 0.3, 0.01, 0.5, 0.2);
+      sparkle(t + 0.4, 6, 0.4, 0.045);
+    },
+    qrShow: function (t) {                     // the QR rasters onto the screen: a line-printer buzz that climbs, then a tick
+      for (var i = 0; i < 12; i++) { tone("square", 400 + i * 120, 0, t + i * 0.022, 0.001, 0.018, 0.05); noise(t + i * 0.022, 0.001, 0.01, 0.08, "bandpass", 3000 + i * 200, 0, 4); }
+      tone("pulse25", n(93), 0, t + 0.3, 0.002, 0.08, 0.1);
+    },
     /* ---- extras ---- */
     swap: function (t) {                       // recall / send out: teleport zap down then up
       tone("sine", 2400, 300, t, 0.003, 0.14, 0.12); noise(t, 0.003, 0.14, 0.1, "bandpass", 4000, 600, 3);
@@ -534,8 +599,8 @@
   };
 
   /* per-sound trims (level balancing from audio/CHECK.md) and approx durations (s) for GUI sequencing */
-  var TRIM = {"tick":5.48,"textBlip":3.57,"select":2.26,"back":1.96,"error":2.03,"scanStart":2.01,"scanBeep":2.33,"scanFail":0.83,"encounter":1,"eggWarm":1.05,"eggCrack":5.95,"hatch":3,"keep":1.83,"dissolve":2.02,"captureShake":1,"capture":3.32,"captureFail":2.43,"hitMagic":2.29,"hitTech":1.91,"hitPower":0.55,"crit":0.9,"miss":4.01,"faint":0.83,"statUp":2.47,"statDown":4.08,"heal":1.82,"levelUp":2,"evolve":1,"breed":1,"train":2.42,"trainPerfect":1,"victory":1.43,"defeat":0.74,"holoShine":4.18,"mega":1.28,"megaShard":2.94,"specialShine":2.82,"item":1.96,"coin":1.66,"lowHp":3.63,"swap":1.62,"run":4.65};
-  var DUR = {"tick":0.08,"textBlip":0.09,"select":0.15,"back":0.15,"error":0.29,"scanStart":0.46,"scanBeep":0.56,"scanFail":0.38,"encounter":1.11,"eggWarm":0.18,"eggCrack":0.19,"hatch":1.18,"keep":0.38,"dissolve":1.16,"captureShake":0.19,"capture":1.2,"captureFail":0.52,"hitMagic":0.52,"hitTech":0.22,"hitPower":0.25,"crit":0.31,"miss":0.25,"faint":1.16,"statUp":0.26,"statDown":0.34,"heal":0.55,"levelUp":0.94,"evolve":3.17,"mega":4.05,"megaShard":0.95,"breed":1.28,"train":0.12,"trainPerfect":0.51,"victory":1.3,"defeat":1.77,"holoShine":1.04,"specialShine":0.44,"item":0.27,"coin":0.21,"lowHp":0.23,"bootSkip":0.17,"swap":0.46,"run":0.44};
+  var TRIM = {"tick":5.48,"textBlip":3.57,"select":2.26,"back":1.96,"error":2.03,"scanStart":2.01,"scanBeep":2.33,"scanFail":0.83,"encounter":1,"eggWarm":1.05,"eggCrack":5.95,"hatch":3,"keep":1.83,"dissolve":2.02,"captureShake":1,"capture":3.32,"captureFail":2.43,"hitMagic":2.29,"hitTech":1.91,"hitPower":0.55,"crit":0.9,"miss":4.01,"faint":0.83,"statUp":2.47,"statDown":4.08,"heal":1.82,"levelUp":2,"evolve":1,"breed":1,"train":2.42,"trainPerfect":1,"victory":1.43,"defeat":0.74,"holoShine":4.18,"mega":1.28,"megaShard":2.94,"bootSkip":0.87,"linkSearch":1.18,"linkConnect":2.34,"linkLost":2.06,"opponentLocked":5.12,"tradeOffer":2.66,"tradeSwap":0.6,"giftMake":4.83,"giftRedeem":1.89,"qrShow":3.62,"specialShine":2.82,"item":1.96,"coin":1.66,"lowHp":3.63,"swap":1.62,"run":4.65};
+  var DUR = {"tick":0.08,"textBlip":0.09,"select":0.15,"back":0.15,"error":0.29,"scanStart":0.46,"scanBeep":0.56,"scanFail":0.38,"encounter":1.11,"eggWarm":0.18,"eggCrack":0.19,"hatch":1.18,"keep":0.38,"dissolve":1.16,"captureShake":0.19,"capture":1.2,"captureFail":0.52,"hitMagic":0.52,"hitTech":0.22,"hitPower":0.25,"crit":0.31,"miss":0.25,"faint":1.16,"statUp":0.26,"statDown":0.34,"heal":0.55,"levelUp":0.94,"evolve":3.17,"mega":4.05,"megaShard":0.95,"breed":1.28,"train":0.12,"trainPerfect":0.51,"victory":1.3,"defeat":1.77,"holoShine":1.04,"specialShine":0.44,"item":0.27,"coin":0.21,"lowHp":0.23,"bootSkip":0.16,"linkSearch":0.34,"linkConnect":1.1,"linkLost":0.71,"opponentLocked":0.23,"tradeOffer":0.4,"tradeSwap":1.05,"giftMake":0.75,"giftRedeem":0.89,"qrShow":0.42,"swap":0.46,"run":0.44};
 
   /* ---------- species cries ---------- */
   // contour shapes: [time fraction, pitch multiplier]
@@ -907,7 +972,10 @@
     eggCrack: [[0, 25, 0.5]], hatch: [[0, 60, 0.9], [200, 30, 0.4], [500, 30, 0.4]],
     levelUp: [[0, 20, 0.4], [240, 20, 0.5], [440, 80, 0.7]], evolve: [[0, 40, 0.3], [1100, 40, 0.5], [2250, 200, 1]],
     mega: [[0, 40, 0.3], [620, 40, 0.4], [1140, 40, 0.5], [1580, 40, 0.6], [1950, 40, 0.7], [2260, 40, 0.8], [2830, 300, 1], [3200, 120, 0.6]],
-    victory: [[0, 30, 0.5], [300, 30, 0.5], [800, 100, 0.8]], defeat: [[0, 120, 0.5], [1550, 80, 0.6]], megaShard: [[0, 30, 0.5], [150, 30, 0.4]]
+    victory: [[0, 30, 0.5], [300, 30, 0.5], [800, 100, 0.8]], defeat: [[0, 120, 0.5], [1550, 80, 0.6]], megaShard: [[0, 30, 0.5], [150, 30, 0.4]],
+    linkSearch: [[0, 10, 0.2]], linkConnect: [[0, 15, 0.3], [90, 15, 0.3], [180, 15, 0.3], [920, 70, 0.75]], linkLost: [[0, 80, 0.6], [160, 140, 0.3]],
+    opponentLocked: [[0, 20, 0.4]], tradeOffer: [[0, 15, 0.3]], tradeSwap: [[0, 25, 0.35], [420, 90, 0.9]],
+    giftMake: [[0, 15, 0.3], [300, 40, 0.6]], giftRedeem: [[0, 15, 0.3], [270, 70, 0.8]], qrShow: [[0, 10, 0.2]]
   };
   S.bootHaptics = bootHaptics;
   S.bootCues = bootCues;

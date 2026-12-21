@@ -226,6 +226,87 @@ Load `src/platform.js` early (before `ui/`). It has no dependencies.
   - In `'web'` only, it adds the manifest, theme colour and iOS home-screen tags, then registers `sw.js`.
   - It never registers the service worker on the G1 or in the app.
 
+## qr.js — `CB.qr` (offline QR encoder)
+- `CB.qr.encode(text, {mask?, verify?})` → `{size, version, mask, mode:'alnum'|'byte', modules:[[bool]], get(x,y)}`.
+  - It uses error correction level M and picks the smallest version that fits.
+  - It uses alphanumeric mode whenever the text allows (`0-9 A-Z space $%*+-./:`), which is what DV1 codes use; otherwise it uses byte mode (UTF-8).
+  - It picks a mask by the standard penalty, avoiding the stripy masks 1 and 2. When `window.ZXing` is loaded, it keeps the first mask
+    that ZXing reads back at 3 px and 4 px per module. ZXing is our weakest reader: its finder detector misses about 4% of
+    otherwise valid codes.
+- `CB.qr.draw(ctx, qr, x, y, cell, {dark, light, quiet:4})` draws the code including its quiet zone and returns the drawn size in px.
+- A full 3-beast team code with maximum nicknames and trainer names is about 197 characters, which is **QR v8**. A gift is ≤ v6.
+
+## link.js — `CB.link` (LINK, DESIGN §9: friends play without a server or accounts)
+**Identity.** `CB.link.trainer()` → `{name, tag}`. The tag is 4 random characters saved in `CB.state.link.tag`.
+
+**Codes.** Team codes look like `DV1-T-<base32>`; gift codes look like `DV1-G-<base32>`.
+- The base32 is Crockford's alphabet (0-9 A-Z without I L O U), so codes are case-insensitive and typos like O/0 and I/1 are forgiven.
+- They are bit-packed with a CRC-16, which catches typos (in the test, 400 of 400 single-character changes were caught).
+- Functions:
+  - `teamCode(team?)` → string.
+  - `parse(text)` → `{ok:true, kind:'team', code, trainer, team:[Monster]}` or `{ok:true, kind:'gift', code, giftId, trainer, mon}`,
+    otherwise `{ok:false, why, msg}`.
+  - `isLinkCode(text)`.
+  - `qr(code)` → a `CB.qr` matrix.
+  - `makeGift(m)` → `{ok, code}`. The beast leaves your team/box immediately and is saved.
+  - `redeemGift(textOrParsed)` → `{ok, mon, where, from}`. Each gift redeems once; the redeemed ids are saved, and a failed redeem doesn't burn the gift.
+- `CB.scan.decode(text)` returns `{kind:'link', link: parse(text), linkKind}` for any `DV<n>-` text, and `CB.scan.apply()` leaves the
+  save untouched for those. A link QR is never treated as a product barcode. The readers decode QR: ZXing hints include
+  `QR_CODE` and BarcodeDetector includes `'qr_code'`. Pass the format through to the scanner as usual.
+- Traded and gifted beasts carry `m.ot = {name, tag}` (original trainer).
+
+**Ghosts.**
+- `ghostBattle(codeOrParsed, team?, {seed, ai})` → a normal `CB.battle` against an AI copy of the team: arena AI, no capture,
+  xp + scrap only, `opts.ghost`. Finish it with `CB.game.afterBattle(b)` as usual.
+- `ghosts()` returns the last 10 ghosts fought, as `{code, name, tag, species, lvls, savedAt}`. `forgetGhost(code)` removes one.
+
+**Live link (WebRTC through PeerJS; the client is vendored as `vendor/peerjs-1.5.5.min.js`).**
+- **Config:** `CB.link.config` holds the broker (`host`, `port`, `path`, `secure`, `key`), defaulting to the free public `0.peerjs.com`. It also holds `iceServers`
+  (public STUN), the id `prefix`, and the timings: `heartbeatMs` 2000, `unstableMs` 8000, `dropMs` 30000, `turnMs` 60000, `joinTimeoutMs` 20000.
+- **Starting a link:**
+  - `host()` → Session. It emits `'ready' {code}` once the 5-letter LINK CODE (letters from `CB.link.CODE_ALPHABET`) is registered.
+  - `join(code)` → Session. The code is case-insensitive.
+  - `available()` tells you whether the device can link at all. The in-memory `CB.link.pair()` / `Session` work without a network (used by the tests).
+- **Session:**
+  - Fields: `{role, code, state:'connecting'|'waiting'|'connected'|'closed', peer:{name,tag}, rtt, unstable}`.
+  - Events:
+    - Link state: `ready`, `connected {peer}`, `unstable`, `stable`, `disconnected {reason, msg}`, `error {why, msg}`.
+    - Battle: `battleInvite {from}`, `battleDeclined`, `battle` (a LiveBattle).
+    - Trade: `trade` (the Trade object, after every change).
+  - Methods: `inviteBattle(team?)`, `acceptBattle(team?)`, `declineBattle()`, `trade`, `close()`.
+- **LiveBattle (lockstep):**
+  - The inviter is side 0. The seed and both teams arrive in one start message, and both peers run the same `CB.battle` in live mode (see battle.js).
+  - Teams start at full hp, and the battle never touches the hp in your save.
+  - API: `options()` (for **your** side, plus `waiting` and `deadline`), `choose({move:i}|{switch:i})` → `{ok, waiting}` or `{ok:false, error}`,
+    `forfeit()`, `mine()`, `theirs()`, `mineTeam()`, `theirTeam()`, and `reward()` → events (XP and scrap to your real beasts; call it once).
+  - Events:
+    - `events`: battle events from **your** point of view (side 0 = you; `end.result` and `end.xp` are yours).
+    - `waiting`, `timeout {action}` (it auto-picked after `turnMs`), `desync` ("signal corrupted", ends in a draw), and `end`.
+  - Every choice message carries the hash of the state before that step; a mismatch means desync. The link dropping for `dropMs` ends
+    the battle as a forfeit win for whoever stayed (`end.disconnect`).
+- **Trade** (`session.trade`):
+  - States: `idle`, `offered`, `theirOffer`, `ready`, `confirmed`, `swapping`, then `done` (`received`, `gave`, `partial`), `cancelled` or `failed`.
+  - Methods: `offer(m)`, `withdraw()`, `confirm()`, `cancel()`. A confirmation only counts for exactly the two offers shown, so there's no bait-and-switch.
+  - Swap: each side adds the partner's beast and journals it (`CB.state.link.pendingTrade`), then sends `got`. A side removes its own beast
+    only after the partner's `got` arrives. A dropped link can therefore at worst duplicate a beast, never lose one.
+  - Call `CB.link.recover()` after loading a save; it settles an interrupted trade.
+- **Errors** (`why` → `msg` in `CB.link.MESSAGES`): notDatavore, newer, damaged, redeemed, boxFull, lastBeast, noBeast, notReady,
+  noSuchCode, broker, blocked, noAnswer, version, busy, unsupported, peerLeft, timeout.
+
+**battle.js live mode.**
+- Start with `CB.battle.start(hostTeam, guestTeam, {live:true, seed, names:[a,b]})`, then call `b.chooseLive(hostAction, guestAction)`.
+  - Actions are `{move}`, `{switch}`, `{run}` (forfeit), or `{none}` (for the side that doesn't need to switch).
+  - Items and capture are refused.
+- `b.need = [bool,bool]` says which sides must switch. `b.options(side)` gives the options for a side. `b.stateHash()` hashes the state for lockstep checks.
+- The end event has `result` 'win'|'lose'|'draw' from side 0's point of view, plus `xpBySide`.
+
+**Tests.**
+- `node tests/engine.test.js` has 44 tests, including the LINK set (codes, QR ≤ v12 read back by ZXing, scan routing, gifts, ghosts,
+  live battles in two separate games, desync, timeout, disconnect, trade, drop mid-swap, save v3).
+- `NODE_PATH=$(npm root -g):/tmp/peersrv/node_modules node tests/link.browser.js` runs two real Chromium browsers over WebRTC with a local
+  PeerJS broker (`npm i peer` in /tmp/peersrv). It covers connect, busy host, unknown code, a live battle, a trade, and leaving.
+- Save is now **v3**: it adds `state.link = {tag, ghosts, redeemed, sent, pendingTrade}`.
+
 ## Packaging (CODE)
 - **PWA:** `manifest.webmanifest`, `sw.js` and `icons/`. The service worker:
   - Precaches index.html, every script it lists, the decoder worker, fonts and icons.

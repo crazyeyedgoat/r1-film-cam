@@ -7,6 +7,7 @@
     if (o.sound) U.snd.level(o.sound);
     if (o.scanlines === false) U.scanlines = false;
     try { if (U.G.hasSave()) U.G.load(); } catch (e) { console.error(e); }
+    try { var rec = CB.link && CB.link.recover ? CB.link.recover() : []; if (rec && rec.length) setTimeout(function () { U.toast(rec[0].text, 2600, U.C.rust2); }, 2500); } catch (e) { }
     var b = document.getElementById('boot'); if (b) b.remove();
     document.title = U.title().toLowerCase();
     U.init();

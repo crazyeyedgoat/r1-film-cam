@@ -84,7 +84,11 @@
     if (this.sides[0].active < 0) { this.intro = this.finish('lose', ev); return; }
     if (this.sides[1].active < 0) { this.intro = this.finish('win', ev); return; }
     var e0 = this.active(1);
-    ev.push(opts.wild ? { t: 'intro', text: 'a wild ' + (e0.variant !== 'normal' ? e0.variant + ' ' : '') + nm(e0) + ' blocks the signal', sfx: e0.variant === 'holo' ? 'holoShine' : 'encounter' }
+    this.need = [false, false];
+    if (opts.live) {
+      var nmz = opts.names || ['host', 'guest'];
+      ev.push({ t: 'intro', text: nmz[0].toLowerCase() + ' and ' + nmz[1].toLowerCase() + ' link up. battle!', sfx: 'encounter' });
+    } else ev.push(opts.wild ? { t: 'intro', text: 'a wild ' + (e0.variant !== 'normal' ? e0.variant + ' ' : '') + nm(e0) + ' blocks the signal', sfx: e0.variant === 'holo' ? 'holoShine' : 'encounter' }
       : { t: 'intro', text: (opts.trainer || 'the challenger') + ' sends out ' + nm(e0), sfx: 'encounter' });
     this.seen[this.active(0).uid] = this.active(0);
     this.enter(0, ev); this.enter(1, ev);
@@ -160,8 +164,9 @@
     var v = this.v(m);
     return m.moves.filter(function (id) { return !(v.cd[id] > 0); });
   };
-  P.options = function () {
-    var self = this, me = this.active(0), foe = this.active(1);
+  P.options = function (side) {
+    side = side || 0;
+    var self = this, me = this.active(side), foe = this.active(1 - side);
     if (this.state === 'over') return { state: 'over' };
     var v = me ? this.v(me) : { cd: {} };
     var moves = (me ? me.moves : []).map(function (id, i) {
@@ -170,18 +175,19 @@
         ready: !(v.cd[id] > 0), eff: mv.power > 0 && foe ? D().classMult(mv.cls, sp(foe).cls) : 1 };
     });
     var sw = [];
-    this.sides[0].team.forEach(function (m, i) { if (i !== self.sides[0].active && m.hp > 0) sw.push(i); });
-    var cap = this.opts.wild && this.opts.canCapture && this.sides[1].team.length === 1;
+    this.sides[side].team.forEach(function (m, i) { if (i !== self.sides[side].active && m.hp > 0) sw.push(i); });
+    var cap = !this.opts.live && side === 0 && this.opts.wild && this.opts.canCapture && this.sides[1].team.length === 1;
     return {
-      state: this.state, moves: moves, flail: moves.length > 0 && !moves.some(function (x) { return x.ready; }),
+      state: this.state, need: this.opts.live ? !!this.need[side] : this.state === 'needSwitch', moves: moves, flail: moves.length > 0 && !moves.some(function (x) { return x.ready; }),
       canSwitch: sw, canCapture: cap && foe && foe.hp < foe.stats.hp, captureLocked: cap && foe && foe.hp >= foe.stats.hp,
       captureChance: cap && foe ? battle.captureChance(foe, null, { status: this.v(foe).stun || this.v(foe).corrode > 0 }) : 0,
-      canRun: true, runIsForfeit: !this.opts.wild
+      canRun: true, runIsForfeit: !this.opts.wild, canItem: !this.opts.live
     };
   };
 
   // ---------------- main entry ----------------
-  P.choose = function (a) {
+  P.choose = function (a, foe) {
+    if (this.opts.live) return this.chooseLive(a, foe);
     a = a || {};
     if (a.item != null && !a.capture && D().ITEMS[a.item] && D().ITEMS[a.item].kind === 'shackle') a = { capture: true, item: a.item };
     var ev = [];
@@ -249,11 +255,12 @@
   };
   P.flush = function (ev) { this.log.push.apply(this.log, ev); return ev; };
 
-  P.validSwitch = function (i) {
-    var t = this.sides[0].team;
+  P.validSwitch = function (i, side) {
+    side = side || 0;
+    var t = this.sides[side].team;
     if (!t[i]) return { t: 'error', why: 'noSuchBeast', text: 'no beast in that slot' };
     if (t[i].hp <= 0) return { t: 'error', why: 'fainted', text: nm(t[i]) + ' is offline' };
-    if (i === this.sides[0].active) return { t: 'error', why: 'alreadyActive', text: nm(t[i]) + ' is already out' };
+    if (i === this.sides[side].active) return { t: 'error', why: 'alreadyActive', text: nm(t[i]) + ' is already out' };
     return null;
   };
   P.validate = function (a) {
@@ -314,8 +321,9 @@
     if (out) { var vo = this.v(out); vo.stg = { atk: 0, def: 0, spd: 0 }; vo.shield = 0; }
     s.active = i;
     var m = this.active(side);
-    if (side === 0) this.seen[m.uid] = m;
-    ev.push({ t: 'switch', side: side, i: i, uid: m.uid, text: side === 0 ? 'go, ' + nm(m) + '!' : 'the foe sends out ' + nm(m), sfx: 'swap' });
+    if (side === 0 || this.opts.live) this.seen[m.uid] = m;
+    var swText = this.opts.live ? (this.opts.names || ['host', 'guest'])[side].toLowerCase() + ' sends out ' + nm(m) : side === 0 ? 'go, ' + nm(m) + '!' : 'the foe sends out ' + nm(m);
+    ev.push({ t: 'switch', side: side, i: i, uid: m.uid, text: swText, sfx: 'swap' });
     this.enter(side, ev);
     if (side === 1) this.lastCpuSwitch = this.turn;
   };
@@ -378,7 +386,7 @@
     var side = this.sides[0].team.indexOf(att) >= 0 ? 0 : 1;
     if (has(att, 'last_stand') && this.alive(side) === 1) m *= 1.3;
     if (this.v(def).shield > 0) m *= 0.5;
-    if (side === 0) m *= CB.mon.moodMult(att);
+    if (side === 0 || this.opts.live) m *= CB.mon.moodMult(att);
     var rnd = opt.avg ? 0.925 : 0.85 + this.rng() * 0.15;
     var crit = !!opt.crit;
     return { dmg: Math.max(1, Math.floor(base * m * rnd * (crit ? 1.5 : 1))), eff: eff };
@@ -497,6 +505,7 @@
         ev.push({ t: 'faint', side: side, uid: m.uid, text: nm(m) + (side === 0 ? ' goes offline' : ' dissolves into static'), sfx: 'faint' });
       }
     }
+    if (this.opts.live && this.alive(0) === 0 && this.alive(1) === 0) { this.finish('draw', ev); return true; }
     if (this.alive(0) === 0) { this.finish('lose', ev); return true; }
     if (this.alive(1) === 0) { this.finish('win', ev); return true; }
     return false;
@@ -537,6 +546,14 @@
     for (var uid in this.vol) { var cd = this.vol[uid].cd; for (var k in cd) if (cd[k] > 0) cd[k]--; }
     if (this.checkFaints(ev)) return;
     // replacements
+    if (this.opts.live) {   // both sides are people: each picks its own replacement
+      var self2 = this;
+      [0, 1].forEach(function (sd) {
+        if (self2.active(sd).hp <= 0) { self2.need[sd] = true; ev.push({ t: 'needSwitch', side: sd, text: 'choose the next beast' }); }
+      });
+      if (this.need[0] || this.need[1]) this.state = 'needSwitch';
+      return;
+    }
     if (this.active(1).hp <= 0) {
       var nxt = this.cpuReplacement();
       this.doSwitch(1, nxt, ev);
@@ -549,6 +566,7 @@
 
   P.finish = function (result, ev, extra) {
     this.state = 'over';
+    if (this.opts.live) return this.finishLive(result, ev, extra);
     var xp = 0, loot = { scrap: 0, items: {} };
     var enemies = this.sides[1].team;
     if (result === 'win' || result === 'captured') {
@@ -560,6 +578,9 @@
         loot.scrap = firstClear ? info.reward.scrap : Math.floor(info.reward.scrap / 3);
         if (firstClear) loot.items[info.reward.item] = 1;
         xp = Math.floor(xp * 1.5);
+      } else if (result === 'win' && this.opts.ghost) {
+        var lv = 0; enemies.forEach(function (m) { lv += m.lvl; });
+        loot.scrap = 10 + Math.floor(lv / enemies.length);   // ghost battles: xp + scrap only
       } else if (result === 'win') {
         var e0 = enemies[0];
         loot.scrap = 4 + Math.floor(e0.lvl / 2);
@@ -573,6 +594,96 @@
     this.result = end;
     ev.push(end);
     return ev;
+  };
+
+  // ---------------- LIVE (two people, lockstep) ----------------
+  // Both peers build the same battle: start(hostTeam, guestTeam, {live:true, seed, names:[host, guest]}), then call
+  // chooseLive(hostAction, guestAction) with the same pair of actions each step. Actions: {move:i} | {switch:i} | {run:true}
+  // (run = forfeit) | {none:true} (in needSwitch, the side that doesn't need to switch). Items/capture are not allowed.
+  P.validateLive = function (a, side) {
+    a = a || {};
+    if (this.state === 'needSwitch') {
+      if (!this.need[side]) return null;                          // anything goes; ignored
+      if (a.run) return null;
+      if (a.switch == null) return { t: 'error', why: 'needSwitch', side: side, text: 'choose the next beast' };
+      return this.validSwitch(a.switch, side);
+    }
+    if (a.run) return null;
+    if (a.switch != null) { var e = this.validSwitch(a.switch, side); if (e) e.side = side; return e; }
+    if (a.move != null) {
+      var me = this.active(side);
+      if (me.moves[a.move] == null && a.move !== -1) return { t: 'error', why: 'noSuchMove', side: side, text: 'no move in that slot' };
+      if (a.move !== -1 && (this.v(me).cd[me.moves[a.move]] || 0) > 0 && this.readyMoves(me).length) return { t: 'error', why: 'cooldown', side: side, text: 'that move is overheated' };
+      return null;
+    }
+    if (a.item != null || a.capture) return { t: 'error', why: 'noItemsInLink', side: side, text: 'no items or shackles in a link battle' };
+    return { t: 'error', why: 'badAction', side: side, text: 'do something' };
+  };
+  P.chooseLive = function (a0, a1) {
+    a0 = a0 || {}; a1 = a1 || {};
+    if (this.state === 'over') return [{ t: 'error', why: 'over', text: 'the battle is over' }];
+    var e0 = this.validateLive(a0, 0); if (e0) return [e0];
+    var e1 = this.validateLive(a1, 1); if (e1) return [e1];
+    var ev = [], names = this.opts.names || ['host', 'guest'];
+    if (a0.run || a1.run) {   // forfeit (also how a disconnect / give-up ends a link battle)
+      var res = a0.run && a1.run ? 'draw' : a0.run ? 'lose' : 'win';
+      ev.push({ t: 'run', ok: true, forfeit: true, side: a0.run ? 0 : 1, text: (a0.run && a1.run ? 'both trainers' : names[a0.run ? 0 : 1].toLowerCase()) + ' pulled the plug. forfeit.' });
+      this.finish(res, ev, { forfeit: true, forfeitSide: a0.run && a1.run ? -1 : a0.run ? 0 : 1 });
+      return this.flush(ev);
+    }
+    if (this.state === 'needSwitch') {
+      var acts0 = [a0, a1];
+      for (var sd = 0; sd < 2; sd++) if (this.need[sd]) { this.doSwitch(sd, acts0[sd].switch, ev); this.need[sd] = false; }
+      this.state = 'choose';
+      return this.flush(ev);
+    }
+    this.turn++;
+    ev.push({ t: 'turn', n: this.turn, text: '-- turn ' + this.turn + ' --' });
+    var acts = [], pair = [a0, a1], self = this;
+    for (var s2 = 0; s2 < 2; s2++) {
+      if (pair[s2].switch != null) this.doSwitch(s2, pair[s2].switch, ev);
+      else acts.push({ side: s2, move: this.resolveMove(this.active(s2), pair[s2].move) });
+    }
+    acts.forEach(function (x) {
+      var m = self.active(x.side);
+      x.m = m;
+      var mv = D().MOVES[x.move];
+      x.pri = (mv.effect && mv.effect.first ? 2 : 0) + ((self.v(m).fresh && has(m, 'quickboot')) || has(m, 'nine_lives') ? 1 : 0);
+      x.spd = self.stat(m, 'spd') * (0.95 + self.rng() * 0.1);
+    });
+    acts.sort(function (p1, p2) { return (p2.pri - p1.pri) || (p2.spd - p1.spd) || (p1.side - p2.side); });
+    for (var i = 0; i < acts.length; i++) {
+      var x = acts[i];
+      if (this.state === 'over') break;
+      if (x.m !== this.active(x.side) || x.m.hp <= 0) continue;
+      if (this.active(1 - x.side).hp <= 0) continue;
+      this.useMove(x.side, x.move, ev);
+      if (this.checkFaints(ev)) break;
+    }
+    if (this.state !== 'over') this.endOfTurn(ev);
+    return this.flush(ev);
+  };
+  // result is from side 0's (the host's) point of view: 'win' | 'lose' | 'draw'
+  P.finishLive = function (result, ev, extra) {
+    var self = this, xpBySide = [0, 0];
+    [0, 1].forEach(function (sd) {
+      self.sides[1 - sd].team.forEach(function (m) { if (m.hp <= 0) xpBySide[sd] += CB.mon.xpYield(m); });
+    });
+    var end = { t: 'end', live: true, result: result, xp: xpBySide[0], xpBySide: xpBySide, loot: { scrap: 0, items: {} },
+      text: result === 'draw' ? 'the link goes quiet. a draw.' : (this.opts.names || ['host', 'guest'])[result === 'win' ? 0 : 1].toLowerCase() + ' wins the link battle',
+      sfx: result === 'draw' ? 'back' : 'victory' };
+    if (extra) for (var k in extra) end[k] = extra[k];
+    this.result = end;
+    ev.push(end);
+    return ev;
+  };
+  // a hash of everything that matters, for lockstep desync checks
+  P.stateHash = function () {
+    var vol = this.vol, keys = Object.keys(vol).sort();
+    var snap = [this.turn, this.state, this.rng.state(), this.need,
+      this.sides.map(function (sd) { return [sd.active, sd.team.map(function (m) { return [m.uid, m.hp]; })]; }),
+      keys.map(function (k) { var v = vol[k]; return [k, v.stg, v.corrode, v.stun, v.shield, v.cd]; })];
+    return CB.rng.hash(JSON.stringify(snap));
   };
 
   // ---------------- CPU AI ----------------

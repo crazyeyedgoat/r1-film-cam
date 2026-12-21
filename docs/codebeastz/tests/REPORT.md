@@ -6,6 +6,8 @@ Run on 2026-12-20 (re-run after ROSTER 150 / DESIGN §7). Target: the G1 — 384
 NODE_PATH=$(npm root -g) node tests/e2e.js     # full session, 60 screenshots → tests/shots/
 NODE_PATH=$(npm root -g) node tests/input.js   # input router, touch, camera-blocked path
 NODE_PATH=$(npm root -g) node tests/pocket.js  # POCKET version (G1): intro + goat_os native scanner, fake GoatNative
+NODE_PATH=$(npm root -g) node tests/link.js    # LINK: two pages (pocket + phone), codes/QR/ghost/gift + live battle/trade
+NODE_PATH=$(npm root -g):/tmp/peersrv/node_modules node tests/link.browser.js   # CODE's real WebRTC test (local PeerJS broker)
 NODE_PATH=$(npm root -g) node tests/phone.js   # PHONE EDITION: 390x844 iPhone + 412x915 Android, touch, shell buttons, boot
 node tests/engine.test.js                      # CODE's engine tests
 ```
@@ -15,7 +17,9 @@ node tests/engine.test.js                      # CODE's engine tests
 |---|---|
 | `tests/e2e.js` | **PASSED**: 26/26 checks, 75 screenshots, 0 console errors |
 | `tests/input.js` | **PASSED**: 11/11 checks |
-| `tests/engine.test.js` (CODE) | **34 passed, 0 failed** |
+| `tests/engine.test.js` (CODE) | **44 passed, 0 failed** |
+| `tests/link.js` | **PASSED**: 13 checks, 22 screenshots (`l-*.png`), 0 console errors |
+| `tests/link.browser.js` (CODE) | **14 passed, 0 failed** (real WebRTC through a local broker) |
 | `tests/pocket.js` | **PASSED**: 21 checks, 8 screenshots (`k-*.png`), 0 console errors |
 | `tests/phone.js` | **PASSED**: 2 devices × 18 checks + 3 layout checks, 27 screenshots, 0 console errors |
 
@@ -33,6 +37,22 @@ double press ignored; rabbit-only window events work; a tap on a menu row picks 
 
 **Performance** (CDP CPU throttle 4x): average frame work 0.6 ms on home, 3.5 ms on scan (camera + decode every 250 ms), well inside the
 33 ms budget at 30 fps. Press → next screen visible: ~470 ms (that's the 140 ms wipe ×2 plus test polling; input itself is immediate).
+
+## LINK (DESIGN §9) — `tests/link.js`
+Two pages run side by side: ALICE on a pocket (384x512, driven by goat.input) and BOB on a phone (390x844, web, touch).
+- **Team code / ghost:** share my team makes a `DV1-T-…` code (86 chars) and its QR. The QR is taken off ALICE's screen as a screenshot and
+  decoded back to the exact code with ZXing. The scan screen routes the DV1- read to the ghost card. The ghost battle uses the arena AI
+  with no capture, then lands on the ghosts list with the ghost saved.
+- **Gift:** gift a beast → confirm → QR. The beast leaves ALICE. BOB redeems it (it lands in his box, then the keep screen); a second
+  redeem is refused ("already redeemed").
+- **Live:** the two pages are joined by a real `CB.link.Session` pair whose messages travel page → node → page as JSON.
+  - Host code screen and joining screen → both lobbies, each showing the other's trainer.
+  - Battle: invite → accept (confirm modal) → lockstep live battle to the end. The side that locks in first shows
+    "waiting for <friend>…" with the 60 s countdown. Results are mirrored (win/lose or draw), then back to the lobby.
+  - Trade: both offer, both confirm → swap animation; one beast moved each way, with the original trainer shown.
+  - Disconnect: the friend leaves → the pocket drops back to LINK with "your friend left the link".
+- Real WebRTC (PeerJS broker, ICE, busy host, unknown code) is covered by CODE's `tests/link.browser.js` (14/14).
+- The **phone egg** hatches with A taps only (no swiping): each tap on a cold egg adds a big chunk of warmth. The pocket wheel feel is unchanged.
 
 ## POCKET version (the G1, platform 'g1') — `tests/pocket.js`
 This runs at 384x512 / DPR 1.25 with a fake `window.GoatNative` that records every call.
@@ -79,6 +99,8 @@ every home visit (now only when an egg is *ready*), arena now names the trainer,
 over the helix, team "lead" tag no longer collides with the hp bar, battle crit layered over the class hit, lowHp loop, captureShake per shake.
 
 ## Known issues / not covered
+- Live links through the public PeerJS broker (0.peerjs.com) can't be reached from this test sandbox. They're tested against a local broker only.
+  The first real check is two devices on different networks.
 - The pocket native scanner is tested against a fake bridge only. The real CameraX preview placement, focus and speed need a check on the G1 with the new goat_os build.
 - Native ML Kit scanning (app) and real haptics can't be exercised headless. The UI path is done (`CB.platform.scanNative`, falling back to the camera)
   but needs a check in the APK on a phone.

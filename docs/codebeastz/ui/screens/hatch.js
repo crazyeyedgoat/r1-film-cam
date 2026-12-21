@@ -11,7 +11,9 @@
     // args: {egg, from:'first'|'scan'|'breed'}
     enter: function (a) {
       this.a = a; this.egg = a.egg; this.heat = 0; this.crack = 0; this.phase = 'warm'; this.pt = 0;
-      this.wob = 0; this.mon = null; this.tapFx = []; this.hint = 'wheel to warm it';
+      this.wob = 0; this.mon = null; this.tapFx = [];
+      this.phone = !!(U.isPhone && U.isPhone());         // phones: big chunks of warmth per flick/tap (the pocket keeps its wheel feel)
+      this.hint = this.phone ? 'flick the dial or tap A to warm it' : 'wheel to warm it';
       this.sparks = [];
     },
     update: function (dt) {
@@ -73,7 +75,7 @@
       if (this.phase === 'warm') {
         T(g, this.a.from === 'breed' ? 'a bred egg. it hums.' : 'an egg leaked out of the code.', 16, 224, { size: 15, color: C.bone });
         T(g, '> ' + this.hint, 16, 242, { size: 15, color: this.heat > 0.55 ? C.rust2 : C.g });
-        T(g, 'warm it up, then tap the shell', 16, 262, { size: 13, color: C.g2 });
+        T(g, this.phone ? 'warm it up, then tap A when it glows' : 'warm it up, then tap the shell', 16, 262, { size: 13, color: C.g2 });
       } else if (this.phase === 'reveal' && this.mon) {
         var sp2 = G().sp(this.mon.sp);
         var vn = this.mon.variant === 'holo' ? ' [HOLO]' : this.mon.variant === 'special' ? ' [SPECIAL]' : '';
@@ -87,12 +89,20 @@
     input: function (k, a) {
       if (this.phase === 'warm') {
         if (k === 'wheel') {
-          this.heat = Math.min(1, this.heat + 0.07); this.wob = Math.min(1, this.wob + 0.35);
+          this.heat = Math.min(1, this.heat + (this.phone ? 0.2 : 0.07)); this.wob = Math.min(1, this.wob + 0.35);
           U.snd.sfx('eggWarm', { p: this.heat });
           if (this.heat > 0.55) this.hint = 'hot! tap the shell'; else this.hint = 'keep warming...';
           this.sparks.push({ x: 120 + (Math.random() * 40 - 20), y: 176, vx: Math.random() - 0.5, vy: -1 - Math.random(), t: 0, c: C.rust });
         } else if (k === 'press' || k === 'tap') {
-          if (this.heat < 0.55) { this.hint = 'too cold. warm it more'; this.wob = 0.6; U.snd.sfx('tick'); return; }
+          if (this.heat < 0.55) {
+            if (this.phone) {     // phone: a tap on a cold egg rubs warmth into it (two taps per crack, no swiping needed)
+              this.heat = Math.min(1, this.heat + 0.3); this.wob = 1; U.snd.sfx('eggWarm', { p: this.heat });
+              this.hint = this.heat >= 0.55 ? 'hot! tap again to crack it' : 'warming...';
+              for (var w = 0; w < 4; w++) this.sparks.push({ x: 120 + (Math.random() * 40 - 20), y: 176, vx: Math.random() - 0.5, vy: -1 - Math.random(), t: 0, c: C.rust });
+              return;
+            }
+            this.hint = 'too cold. warm it more'; this.wob = 0.6; U.snd.sfx('tick'); return;
+          }
           this.crack++; this.heat = Math.max(0, this.heat - 0.32); this.wob = 1;
           U.snd.sfx('eggCrack', { n: Math.min(3, this.crack) }); U.shake(2 + this.crack, 200);
           for (var i = 0; i < 8; i++) this.sparks.push({ x: 120, y: 130, vx: (Math.random() - 0.5) * 4, vy: -Math.random() * 3, t: 0, c: C.bone });

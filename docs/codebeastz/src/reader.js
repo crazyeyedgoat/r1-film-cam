@@ -33,7 +33,7 @@
     var ZX = Z();
     if (!ZX) return null;
     var F = ZX.BarcodeFormat, hints = new Map();
-    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF]);
+    hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [F.EAN_13, F.EAN_8, F.UPC_A, F.UPC_E, F.CODE_128, F.CODE_39, F.ITF, F.QR_CODE]);   // QR: DATAVORE link codes (DV1-…)
     // no TRY_HARDER: it scans every row (~250 ms per empty 640x480 frame on a desktop, seconds on the G1). Without it
     // zxing scans 15 rows around the middle (~5 ms). We make up for it by alternating zoom / binarizer / rotation per frame.
     var r = new ZX.MultiFormatReader();
@@ -299,7 +299,7 @@
     var conf = confirmer(opts.confirm == null ? 2 : opts.confirm, 2000);
     var native = null;
     if (opts.native !== false && root.BarcodeDetector) {   // use the platform detector where it exists (desktop Chrome)
-      try { native = new root.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf'] }); } catch (e) { native = null; }
+      try { native = new root.BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code'] }); } catch (e) { native = null; }
     }
     var me = { stopped: false };
     function hit(r) {

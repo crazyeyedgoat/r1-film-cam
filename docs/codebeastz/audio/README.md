@@ -5,12 +5,12 @@ loads standalone (`window.CB = window.CB || {}`). Load order: `audio/sfx.js` the
 
 | file | what |
 |---|---|
-| `sfx.js` | `CB.sfx`: 43 sound effects, procedural cries for all 150 species × 3 variants, the phone boot soundtrack + haptics |
-| `music.js` | `CB.music`: 9 looping tracks (incl. `loading`) on a small look-ahead step sequencer |
+| `sfx.js` | `CB.sfx`: 52 sound effects, procedural cries for all 150 species × 3 variants, the phone boot soundtrack + haptics |
+| `music.js` | `CB.music`: 10 looping tracks (incl. `loading`, `link`) on a small look-ahead step sequencer |
 | `preview.html` | sound board: a button per sfx and per track, level switches, a species-cry browser for ids 0-149 (shows the sprite if `art/sprites.js` is there) |
 | `CHECK.md` | offline check report: peak / loudness / RMS / duration per sound, per track, cry stats |
 | `tools/check.js` | renders everything with OfflineAudioContext in headless Chromium and writes `CHECK.md` |
-| `tools/tune.js` | level tuner: finds per-sound trims and per-line cry gains for the loudness targets (`--write` patches `sfx.js`) |
+| `tools/tune.js` | level tuner: finds per-sound trims and per-line cry gains for the loudness targets (`--write` patches `sfx.js`; `--only=a,b` re-levels just those sfx) |
 | `tools/live.js` | live smoke test with a real AudioContext: plays everything, switches tracks, checks for errors |
 | `tools/spectro.js` | draws spectrograms of chosen sounds to a PNG, for checking by eye |
 | `tools/sync-core.js` | copies the shared core block from `sfx.js` into `music.js` (run it after editing the core) |
@@ -73,6 +73,23 @@ CB.music.play('loading')           // quiet loading-screen ambience loop (5 s)
 * **Phones and the first tap:** if audio is still locked, `boot()` waits silently and starts on the first touch/key (the skip
   tap counts). It joins at the visuals' current position (`startedAt`): cues that already passed are skipped, so there's no
   burst, and the boot bus fades in over 40 ms so a late join can't click. After the boot's end it stops waiting.
+
+## LINK (DESIGN §9): playing with friends
+
+| sfx | when | feel |
+|---|---|---|
+| `linkSearch` | waiting for a friend: `CB.sfx.loop('linkSearch', 1.6)`, `stopLoop('linkSearch')` when connected/cancelled | quiet sonar ping + carrier warble |
+| `linkConnect` | peer connected | modem handshake: dial pairs, carrier screech, two-way chirp, lock |
+| `linkLost` | disconnect / desync ("signal corrupted") | carrier sags, static crackle, dying buzz |
+| `opponentLocked` | the other side locked in their move | clack + low-high bleep |
+| `tradeOffer` | a beast is put on the table (either side) | presenting chime + data |
+| `tradeSwap` | the atomic swap commits | two beams cross into a bright chord + thunk (ducks music) |
+| `giftMake` | a gift code is created (the beast leaves) | data compresses, seal click, glint |
+| `giftRedeem` | a gift code is redeemed | data unpacks upward, pop, warm reveal (ducks music) |
+| `qrShow` | a QR code is drawn on screen | line-printer raster buzz + tick |
+
+All of them have `CB.sfx.haptic(name)` patterns. Music: `CB.music.play('link')` for the link screens (100 bpm C#-minor
+waiting room: pulsing bass, a sonar ping with long echo, ticking clock; tension that never resolves).
 
 ## How it sounds and why
 

@@ -12,7 +12,7 @@ async function shot(name) { step++; const n = String(step).padStart(2, '0') + '-
 async function homeTo(idx) {
   await T.waitScreen('home');
   const cur = await T.eval(() => CB.ui.screens.home.sel);
-  let d = idx - cur; if (d > 4) d -= 8; if (d < -4) d += 8;
+  const n = await T.eval(() => CB.ui.HOME_MENU.length); let d = idx - cur; if (d > n / 2) d -= n; if (d < -n / 2) d += n;
   await T.wheel(d, 90); await T.wait(200); await T.press();
 }
 async function demoCode(kind, nth = 0) {

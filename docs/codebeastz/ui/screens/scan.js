@@ -88,7 +88,7 @@
     var Z = window.ZXing; if (!Z) return null;
     if (!zx) {
       zx = new Z.MultiFormatReader(); var hints = new Map();
-      hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128]);
+      hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.QR_CODE]);
       hints.set(Z.DecodeHintType.TRY_HARDER, true); zx.setHints(hints);
     }
     try { var src = new Z.HTMLCanvasElementLuminanceSource(canvas); return zx.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src))).getText(); }
@@ -209,7 +209,7 @@
     },
     exit: function () { pocket.stop(); cam.stop(); placeVideo(false); },
     items: function () {
-      return [{ label: 'type digits' }, { label: 'demo codes' }, this.native ? { label: 'open scanner', color: C.red2 } : { label: 'flip camera' }, { label: this.mode === 'first' ? 'back' : 'home' }];
+      return [{ label: 'type digits' }, { label: 'demo codes' }, this.native ? { label: 'open scanner', color: C.red2 } : { label: 'flip camera' }, { label: this.mode === 'first' || this.mode === 'link' ? 'back' : 'home' }];
     },
     update: function (dt) {
       if (this.got) {
@@ -229,6 +229,16 @@
     },
     onCode: function (digits, src, format) {
       if (!digits || digits.length < 6) return;
+      // LINK: a DATAVORE code (team ghost / gift) from a friend's QR, not a product barcode
+      if (U.LK && U.LK.isCode(digits)) {
+        if (this.got) return;
+        this.got = 'link'; this.left = true;
+        U.snd.sfx('scanBeep'); U.flash(C.cyan, 180);
+        pocket.stop(); cam.stop(); placeVideo(false);
+        U.go('linkCode', { text: String(digits).trim() });
+        return;
+      }
+      if (this.mode === 'link') { U.snd.sfx('scanFail'); U.toast('that\'s a product code. scan a friend\'s datavore qr', 1600, C.red2); return; }
       var chk = G().checkCode(digits, format);
       if (!chk.ok) { U.snd.sfx('scanFail'); U.toast(chk.why || 'bad code', 1400, C.red2); return; }
       this.got = digits; this.gotFormat = format; this.gotT = 0; this.left = false;
@@ -238,7 +248,7 @@
     },
     draw: function (g, t) {
       U.gfx.backdrop(g, 'scan', t);
-      T(g, this.mode === 'first' ? 'scan your first code' : 'scan', 12, 10, { size: 22, color: C.g });
+      T(g, this.mode === 'first' ? 'scan your first code' : this.mode === 'link' ? 'scan a friend\'s code' : 'scan', 12, 10, { size: 22, color: this.mode === 'link' ? C.cyan : C.g });
       U.rect(g, 12, 32, 216, 1, C.g3);
       var V = VF;
       if (this.got) {
@@ -302,7 +312,7 @@
       U.list(g, this.items(), this.sel, 24, 228, 192, 4, { rh: 17, size: 16 });
       U.hints(g, [['wheel', 'move'], ['press', 'ok'], ['hold', 'back']]);
     },
-    back: function () { U.go(this.mode === 'first' ? 'intro' : 'home'); },
+    back: function () { U.go(this.mode === 'first' ? 'intro' : this.mode === 'link' ? 'ghosts' : 'home'); },
     input: function (k, a) {
       if (this.got) return;
       var self = this;

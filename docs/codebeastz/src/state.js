@@ -17,7 +17,7 @@
   var D = function () { return CB.data; };
   var VI = { normal: 0, special: 1, holo: 2 };
 
-  game.STATE_VERSION = 2;
+  game.STATE_VERSION = 3;
   game.START_BAG = { rust_shackle: 3, patch_kit: 2, scrap_snack: 2 };
 
   game.fresh = function (name) {
@@ -27,7 +27,8 @@
       player: { name: name || 'GOAT', scrap: 50, bag: bag, scannedToday: {}, arenaRank: 0, scans: 0, created: Date.now() },
       team: [], box: [], dex: {}, eggs: [],
       flags: { started: false, champion: false, graveyard: [] },
-      stats: { wins: 0, losses: 0, captures: 0, hatched: 0, dissolved: 0, bred: 0 }
+      stats: { wins: 0, losses: 0, captures: 0, hatched: 0, dissolved: 0, bred: 0 },
+      link: { tag: '', ghosts: [], redeemed: {}, sent: [], pendingTrade: null }   // LINK (src/link.js fills the tag)
     };
   };
   game.newGame = function (name) { CB.state = game.fresh(name); return CB.state; };

@@ -12,6 +12,7 @@
 <div class="note">all 150 species × normal / special / holo · eggs · icons · backdrops · fx. ?static=1&amp;t=600 freezes the clock (for screenshots). ?only=monsters|eggs|icons|backdrops|fx|battle</div>
 <div id="out"></div>
 <script src="sprites.js"></script>
+<script src="../src/qr.js"></script>
 <script>
 (function(){
   var q = new URLSearchParams(location.search), STATIC = q.get('static'), T0 = +(q.get('t') || 600), only = q.get('only');
@@ -69,7 +70,7 @@
   }, 'eggs');
 
   // ICONS
-  section('ICONS (16x16, shown ×2)', 13 * 30 + 10, 64, 3, function (ctx) {
+  section('ICONS (16x16, shown ×2)', 13 * 30 + 10, Math.ceil(A.ICON_NAMES.length / 13) * 30 + 6, 3, function (ctx) {
     A.ICON_NAMES.forEach(function (n, i) { var x = 6 + (i % 13) * 30, y = 4 + Math.floor(i / 13) * 30; A.drawIcon(ctx, n, x, y); text(ctx, n.slice(0, 5), x - 1, y + 25, '#3fa868'); });
   }, 'icons');
 
@@ -94,14 +95,28 @@
   }, 'battle');
 
   // FX
-  section('FX (looping)', A.FX_NAMES.length * 60 + 10, 80, 2, function (ctx, t) {
+  section('FX (looping)', A.FX_NAMES.length * 70 + 40, 80, 2, function (ctx, t) {
     A.FX_NAMES.forEach(function (n, i) {
-      var x = 30 + i * 60, dur = A.FX_DUR[n];
+      var x = 40 + i * 70, dur = A.FX_DUR[n];
       A.drawMonster(ctx, 66 + (i % 11) * 3, 'normal', { x: x - 16, y: 18, t: t, fade: 0.5 });
-      A.fx(ctx, n, { x: x, y: 34, t: STATIC ? dur * 0.35 : (t % (dur + 300)) });
+      A.fx(ctx, n, { x: x, y: 34, dx: 26, t: STATIC ? dur * (n === 'trade' ? 0.5 : 0.35) : (t % (dur + 300)) });
       text(ctx, n.slice(0, 10), x - 26, 74);
     });
   }, 'fx');
+
+  // LINK: QR codes (CB.qr from src/qr.js) drawn with CB.art.drawQR, normal + holo, on the link backdrop
+  section('LINK — drawQR on the link backdrop (gift code / team code, normal | holo) + trade/connect fx', 3 * 244, 324, 1.5, function (ctx, t) {
+    var codes = [['DV1-G' + 'K3P9X2M7Q4'.repeat(9), false, 150], ['DV1-T' + 'AB12CD34EF56GH78IJ90'.repeat(10), true, 190], ['DV1-T' + 'AB12CD34EF56GH78IJ90'.repeat(10), false, 220]];
+    codes.forEach(function (c, i) {
+      ctx.save(); ctx.translate(i * 244, 0); ctx.beginPath(); ctx.rect(0, 0, 240, 320); ctx.clip();
+      A.drawBackdrop(ctx, 'link', t);
+      if (CB.qr && CB.qr.encode) A.drawQR(ctx, CB.qr.encode(c[0]), (240 - c[2]) / 2, 24, c[2], { holo: c[1], t: t });
+      if (i === 0) { A.fx(ctx, 'trade', { x: 120, y: 260, dx: 70, t: STATIC ? 700 : t % 1700 }); }
+      if (i === 1) { A.fx(ctx, 'connect', { x: 120, y: 270, t: STATIC ? 500 : t % 1200 }); }
+      text(ctx, c[1] ? 'holo' : 'normal', 4, 314, '#7dffa0');
+      ctx.restore();
+    });
+  }, 'link');
 
   function frame(now) { var t = STATIC ? T0 : now; jobs.forEach(function (j) { j(t); }); if (!STATIC) requestAnimationFrame(frame); }
   frame(STATIC ? T0 : performance.now());

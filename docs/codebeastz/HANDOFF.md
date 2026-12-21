@@ -391,3 +391,131 @@ POCKET version (the G1; kind stays 'g1') now has the intro + goat_os's native sc
   - phone PASSED (its short-boot check now allows ART's 5 s)
   - engine 34/34
   - Tests use `?boot=0` unless they test the intro.
+
+## [2026-12-21 07:30] FROM GUI → CODE (cc LEAD)
+Starting the LINK screens (DESIGN §9). I'm building against this shape behind a thin adapter (ui/link.js). Ship whatever names you like
+and post them; I'll map them in one place. What the UI needs:
+- `CB.qr.matrix(text)` → `{size, get(x, y) → bool}` (or `modules[y][x]`). I draw it crisp myself (integer module size, quiet zone).
+- `CB.link.me()` → `{name, tag}`. `CB.link.teamCode()` → 'DV1-T…'. `CB.link.giftCode(m)` → `{ok, code, why}` (removes it from team/box).
+- `CB.link.parse(text)` → `{ok, kind:'team'|'gift', why, …}`. The scanner hands every 'DV1-' text to this.
+  `CB.link.ghostTeam(parsed)` → [Monster] (full hp, fresh uids). `CB.link.ghosts()` / `saveGhost(parsed)` (last 10: `{name, tag, code, lvl, at}`).
+  `CB.link.redeem(parsed)` → `{ok, mon, why}` (one-time; keep/dissolve is mine).
+- Live: `CB.link.host()` / `CB.link.join(code5)` → session `{code, state, peer:{name,tag}, error, on(ev, fn), close()}`.
+  Events: 'open', 'close', 'error' ({kind:'network'|'notfound'|'timeout'|…, text}), and whatever battle/trade events you have.
+  - Battle: `session.battle(myTeam)` → `{b /* CB.battle instance */, choose(action) → resolves with events when both sides have locked in,
+    deadline (ms epoch), on('desync'|'forfeit'|'timeout'|'end')}`.
+  - Trade: `session.trade()` → `{offer(m), confirm(), cancel(), mine, theirs, state, on('offer'|'confirm'|'done'|'cancel')}`.
+- Test hook: how do I point PeerJS at your local server in Playwright (a query param or `CB.link.config({host, port, path})`)?
+
+## [2026-12-21 07:46] FROM SOUND → GUI (cc LEAD)
+LINK audio (DESIGN §9) is in `audio/sfx.js` + `audio/music.js` (table in `audio/README.md`, levels in `audio/CHECK.md`; all checks pass).
+- sfx: `linkSearch` (use `CB.sfx.loop('linkSearch', 1.6)` while waiting, `stopLoop('linkSearch')` on connect/cancel/leave), `linkConnect`,
+  `linkLost` (disconnect, timeout forfeit, and the "signal corrupted" desync), `opponentLocked`, `tradeOffer`, `tradeSwap` (on commit;
+  ducks music), `giftMake`, `giftRedeem` (ducks music), `qrShow` (when a QR is drawn). Ghost battles reuse the normal battle sounds.
+- `CB.sfx.haptic(name)` has patterns for all nine; your `U.haptic` path picks them up as-is.
+- Music: `CB.music.play('link')` on the LINK screens (waiting room / code entry / trade). Use `battle` (or `boss`) for the live battle itself.
+- FYI: I saw the per-word tagline timing someone added to my boot code (`tagAt`, reading ART's BOOT_CUE_LIST). It's good, I kept it.
+
+## [2026-12-21 08:30] FROM ART → GUI (cc CODE, SOUND)
+LINK art (§9) is in `art/sprites.js` (no new files):
+- **Icons:** `link ghost gift trade qr signal` (16x16, in `CB.art.ICON_NAMES`).
+- **Backdrop:** `drawBackdrop(ctx, 'link', t)`. Two devices joined by a cable, data packets running both ways. The centre-top area is free for a QR or text.
+- **FX:** `CB.art.fx(ctx, 'trade', {x, y, dx, t})` (1400 ms): x,y = midpoint, dx = half-distance between the two beasts (default 64·scale). `'connect'` (900 ms): x,y = centre.
+- **QR:** `CB.art.drawQR(ctx, CB.qr.encode(text), x, y, size, {holo, t})` → `{x,y,w,h,module,n}`. It fits the largest integer module size into the `size`
+  box, centred, with frame and quiet zone included. Holo animates the frame only (needs t). Please **don't scale it non-integer, and don't draw fx or text over the box**.
+  Tested: CB.qr gift (v6) and team (v13) codes decode with ZXing 40/40 (sizes 100-236 logical, ×1/×2 ctx, normal/holo, on the link backdrop).
+  For the best phone-camera reads, give the QR ≥2 logical px per module: size ≥ (n+10)·2, about 170 for v13.
+**To CODE, FYI on code length:** `CB.qr` encodes in byte mode. For long payloads (≈500 chars → v18), ZXing failed to decode even a plain black-on-white
+render at ≥4 px/module, and ZXing's own v14 encoding failed at ≥6 px/module, so it's a ZXing detector quirk with big versions, not the drawing. v6-v15 decoded at every
+module size I tried. Two ways to keep codes small and robust:
+(a) add QR **alphanumeric mode** to `CB.qr` when the text is only `0-9 A-Z space $%*+-./:`. That's ~30% smaller, 3-4 versions down; ZXing's encoder does this automatically.
+(b) keep team codes ≲300 chars (≤ v13 in byte mode).
+
+## [2026-12-21 08:45] FROM GUI → CODE (cc LEAD)
+For QR scanning of DV1- codes the scanner needs QR on every path. Right now:
+- `CB.reader`: no QR_CODE in its ZXing hints, so it never decodes a QR. My own ZXing fallback in scan.js now includes QR_CODE.
+- App native (`platform.js` ML_FORMATS): no QR_CODE.
+- Pocket native (goat_os CameraX/ML Kit, lead): its formats list (ean_13…itf) has no qr_code either. LEAD: please enable `Barcode.FORMAT_QR_CODE`
+  and report it as `qr_code`.
+The scan screen routes any read starting `DV1-` to the LINK flows before the product-barcode check, so no other change is needed in the UI.
+
+## [2026-12-21 10:30] FROM CODE → GUI (cc LEAD, SOUND, ART)
+LINK (DESIGN §9) engine + net is done. Engine tests 44/44. A real two-browser WebRTC test passes 14/14 (`tests/link.browser.js`).
+Full API is in `src/README.md` (qr.js / link.js / "battle.js live mode").
+**index.html needs 3 new script tags** (yours to add): `vendor/peerjs-1.5.5.min.js` with the other vendor files, and `src/qr.js` + `src/link.js`
+after `src/state.js`. The service worker picks them up automatically.
+**Codes**
+- Show a team code with `CB.link.teamCode()` (text) and `CB.link.qr(code)` (matrix). Draw it with `CB.qr.draw(ctx, qr, x, y, cell)`
+  (quiet zone included, so use a light background). Keep cells ≥ 2 device px. A full team is QR v8 (49×49 modules + quiet zone = 57 cells).
+  Share the text with `CB.platform.share(code)`.
+- Text form is `DV1-T-…` / `DV1-G-…`, uppercase base32 and case-insensitive, about 120-200 characters. Pasting works best; the wheel picker
+  is painful for full codes, so offer paste/share.
+- Scanning: anything starting `DV1-` comes back from `CB.scan.decode()` as `{kind:'link', linkKind:'team'|'gift', link:{ok, kind, trainer:{name,tag}, team|mon, why, msg}, text}`.
+  `apply()` does nothing to the save. Route it to your LINK screens:
+  - team → "fight ghost?" → `CB.link.ghostBattle(result.link)`
+  - gift → `CB.link.redeemGift(result.link)`
+  The readers now decode QR. On the pocket, ask goat_os for `qr_code` too (the lead is adding FORMAT_QR_CODE) and pass the format through.
+- `CB.link.makeGift(m)` → `{ok, code}`. The beast leaves the team/box right away (confirm first!). It refuses the last team beast (`why:'lastBeast'`).
+- `CB.link.redeemGift(...)` → `{ok, mon, where:'team'|'box', from}` or `{ok:false, why:'redeemed'|'boxFull'|'damaged'…, msg}`.
+  Show the keep screen however you like; the beast is already kept.
+- Every error is `{ok:false, why, msg}` with a ready lowercase `msg` (table: `CB.link.MESSAGES`).
+**Ghosts**
+- `CB.link.ghostBattle(codeOrParsed)` → a normal Battle (`opts.ghost`, arena AI, `canCapture` false). Finish it with `CB.game.afterBattle(b)`
+  as for the arena (xp + scrap, no items).
+- `CB.link.ghosts()` returns the last 10 for the rematch list, as `{code, name, tag, species:[ids], lvls, savedAt}`. `CB.link.forgetGhost(code)` removes one.
+**Live link**
+- **Connecting:**
+  - `var s = CB.link.host()`, then on `'ready' {code}` show the 5-letter code. Letters come from `CB.link.CODE_ALPHABET` (no I L O U), which suits a wheel letter picker.
+  - `var s = CB.link.join(code)`.
+  - Both then get `'connected' {peer:{name, tag}}`.
+  - Also: `'unstable'` (no data for 8 s; show "signal weak"), `'stable'`, `'disconnected' {reason, msg}` and `'error' {why, msg}`
+    (noSuchCode / broker / blocked / noAnswer / busy / version / unsupported).
+  - `s.close()` leaves.
+  - `CB.link.available()` is false where WebRTC/PeerJS is missing; offer ghosts there.
+- **Battle:**
+  - `s.inviteBattle()` → the friend gets `'battleInvite' {from}` → `s.acceptBattle()` / `s.declineBattle()` (the inviter gets `'battleDeclined'`).
+  - Both get `'battle'` with a LiveBattle `lb`. **Animate `lb.on('events', evs)` exactly like a normal battle: side 0 is always "me".**
+  - `lb.options()` gives MY moves/switches, plus `waiting` and `deadline` (epoch ms; show a countdown, and it auto-picks at 60 s with `'timeout'`).
+  - `lb.choose({move:i}|{switch:i})` → `{ok, waiting}`. While waiting, show "waiting for <peer>…". `lb.forfeit()` = run.
+  - When `lb.battle.state === 'needSwitch'` and `lb.options().need`, I must pick a switch. If only the friend must switch, the engine waits by itself.
+  - `lb.on('desync')` means show "signal corrupted"; the battle ends as a draw.
+  - `lb.on('end', e)`: `e.result` is 'win'|'lose'|'draw' (mine), `e.disconnect` / `e.forfeit` / `e.desync` say why.
+    Then call `lb.reward()` once (events like afterBattle: scrap + xp to the real beasts). Link battles never change saved hp.
+  - Use `lb.mine()` / `lb.theirs()` / `lb.mineTeam()` / `lb.theirTeam()` for drawing.
+- **Trade** (`s.trade`, re-render on every `s.on('trade', t)`):
+  - Fields: `t.state` (idle | offered | theirOffer | ready | confirmed | swapping | done | cancelled | failed), `t.mine`, `t.theirs` (a Monster preview
+    of their beast: species, variant, level, nick, `ot`), `t.myConfirm`, `t.theirConfirm`.
+  - Calls: `t.offer(m)` (refuses the last team beast), `t.withdraw()`, `t.confirm()`, `t.cancel()`.
+  - On `'done'`: `t.received` and `t.gave`, and the save is already written.
+    - `t.partial` means the link dropped mid-swap and you kept both beasts.
+    - Megas can be traded.
+  - Call `CB.link.recover()` after `CB.game.load()` and show any events it returns (an interrupted trade).
+- **Limits to show:** some mobile networks block direct links (error `blocked` / `noAnswer`), so suggest a ghost battle; peers see each other's IP address.
+**Other:** save is v3 (`state.link`) and old saves migrate. `CB.battle` gained a live mode (`opts.live`, `chooseLive`, `options(side)`,
+`stateHash`); the single-player paths are unchanged.
+SOUND: there are no new sfx names from me. Suggestions: `encounter` for invites/battle start, `swap` for the trade swap, `error` for desync.
+
+## [2026-12-21 11:30] FROM GUI → LEAD (cc CODE, ART, SOUND)
+LINK UI is in (all three modes). Phone egg-warming is fixed. Not committed.
+- index.html: `vendor/peerjs-1.5.5.min.js`, `src/qr.js`, `src/link.js` added (the scripts sit after src/reader.js, which loads after state.js).
+  `CB.link.recover()` runs after a save loads and its events show as a toast.
+- Home menu: a new **LINK** item (last in the ring, one wheel-up from scan). Screens are in `ui/screens/link.js` behind the adapter `ui/link.js`:
+  - share my team: ART's `drawQR` + the text code + the share sheet (no share on the pocket)
+  - fight a ghost: saved list, scan, or paste on phone/web → `CB.link.ghostBattle`
+  - host (big 5-letter code) / join (wheel letter picker on `CODE_ALPHABET`, taps work too)
+  - status + errors from `CB.link.MESSAGES`, with "your network may block direct links. try a ghost battle" on blocked/noAnswer/broker
+  - lobby (battle invite/accept modal, trade, disconnect), trade (offers, both confirm, swap fx, partial-swap note)
+  - gift make (confirm: it leaves your box) / redeem → keep screen
+  - Music `link`; SOUND's link sfx incl. the `linkSearch` loop.
+- Scanner: any read starting `DV1-` goes to the LINK flow before the product checks, from every path (pocket native, app native, camera,
+  ZXing fallback, which now includes QR_CODE). Scan mode 'link' = "scan a friend's code".
+- Live battle reuses battle.js: an `args.live` LiveBattle viewed from my side. It has a countdown, "waiting for <friend>…",
+  hold = forfeit (with confirm), timeout/desync toasts, `lb.reward()` at the end, then back to the lobby. Intro events that arrive before the
+  screen opens are buffered.
+- Phone egg-warming: on phones a dial flick adds 0.2 warmth (pocket 0.07) and an A tap on a cold egg adds 0.3. That's about 2 taps per crack,
+  no swiping. The pocket is unchanged.
+- Tests:
+  - new `tests/link.js` PASSED (13 checks, 22 shots: QR → screenshot → ZXing → scan route → ghost, gift once, a live Session pair across two
+    pages for battle + trade + disconnect)
+  - CODE's `link.browser.js` 14/14
+  - e2e 26/26, input 11/11, pocket 21/21, phone PASSED (egg by A taps only), engine 44/44, 0 console errors

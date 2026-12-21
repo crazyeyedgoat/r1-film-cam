@@ -250,3 +250,29 @@ exactly as it is** (same files, same boot via goat_os, same controls). One share
   Vibration where the browser allows (Android web yes, iOS no).
 * **Online play is NOT in this phase** (friend codes / trades / battles come next) — but keep saves and the battle engine
   ready for it (no DOM in the engine, deterministic RNG).
+
+---------------------------------------------------------------------------------------------------
+## 9. LINK — playing with friends, no server, no accounts (added 2026-12-21 by the lead)
+
+Owner: "Let's go" on online play for a friends trial. Zero cost, zero sign-up. Works on all three editions
+(pocket / app / web) and across them (a pocket device can battle a phone). New home-menu item **LINK**.
+
+1. **Ghost battles (async):** "share my team" makes a **team code** (compact, versioned, checksummed, prefix `DV1-T`),
+   shown as a **QR code** on screen + a short text form + the share sheet (CB.platform.share). "fight a ghost": scan the
+   QR with the normal scanner, or paste/type the text → battle an AI-controlled copy (no capture, XP + scrap only,
+   uses the arena AI). Saved ghosts list (last 10) to rematch.
+2. **Live link (sync, peer-to-peer WebRTC):** host shows a 5-letter **LINK CODE**, friend enters it (wheel letter picker /
+   keyboard) → connected. Signalling via PeerJS's free public broker (vendored PeerJS client, no npm at runtime; public
+   STUN). Then:
+   * **live battle:** lockstep — host picks the RNG seed; each turn both sides lock in a choice, exchange choices, and
+     BOTH run the deterministic CB.battle engine; compare a per-turn state hash, on desync show "signal corrupted" and end
+     as a draw. Timeouts: 60 s per turn (auto-pick), disconnect = forfeit after 30 s. No capture; XP + scrap.
+   * **live trade:** each side offers one beast (not the last one in the team, not a mega? — megas CAN be traded),
+     both confirm, swap atomically (send, ack, then commit both saves). Traded beasts remember the original trainer name.
+3. **Gift codes:** send one beast as a one-time code (prefix `DV1-G`, QR + text); it leaves your box when you make it;
+   the receiver redeems it once (redeemed ids remembered locally). Honour system — this is a friends trial; saves are
+   local and editable, so don't over-engineer anti-cheat. Checksums catch typos only.
+4. **Player identity:** a trainer name (from the save) + a random 4-char tag; shown on link screens.
+5. **Limits to say in the UI:** some networks (strict mobile carriers / CGNAT) can block direct links — then use ghost
+   battles. Peers see each other's IP address (normal for P2P; fine between friends).
+6. **Also this round:** make egg-warming on phones much less swipe-heavy (owner feedback) without changing the pocket feel.

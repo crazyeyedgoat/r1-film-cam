@@ -71,7 +71,10 @@ async function run(dev) {
   check(await T.eval(() => CB.ui.screens.scan.sel === 1), 'dial swipe down = wheel +1');
   await btn('a'); await T.waitScreen('demo'); await btn('a'); await T.waitScreen('reveal'); await T.wait(1500); await btn('a');
   await T.waitScreen('hatch'); await btn('a');
-  for (let c = 0; c < 4; c++) { await dial(13); await btn("a"); }
+  // phone egg-warming: A taps only (no swiping); count taps per crack
+  let taps = 0;
+  for (let c = 0; c < 4; c++) { for (let k = 0; k < 6 && (await T.eval(() => CB.ui.screens.hatch.crack)) <= c && (await scr()) === 'hatch' && (await T.eval(() => CB.ui.screens.hatch.phase)) === 'warm'; k++) { await btn('a'); taps++; } }
+  check(taps <= 12, `egg hatched with ${taps} A taps and no swiping`);
   await T.wait(1400); await shot('06-hatched'); await btn('a'); await T.waitScreen('name');
   await btn('b'); await T.waitScreen('home'); await T.wait(500); await shot('07-home');
   check(await T.eval(() => CB.state.team.length === 1), 'B (back) skipped naming → starter on the team, home');

@@ -9,6 +9,8 @@ Everything you see and press. One 240x320 logical canvas (`#cv`), plus the camer
 | `adapters.js` | `CB.ui.gfx` (ART: monster/egg/icon/backdrop/fx/silhouette) and `CB.ui.snd` (SOUND: sfx/cry/music/loop). Placeholder drawing / beeps if a module or function is missing. |
 | `game.js` | `CB.ui.G`: roster helpers (`chain`, `isMega`, `isSingle`, `evoStatus`, `canMega`/`doMega`) read `CB.data.SPECIES`, never the id; the only place screens touch the engine (CB.data/mon/scan/game/battle/breed/train/items/dex/save), every call guarded |
 | `phone.js` | PHONE EDITION (app/web only, no-op on the G1): handheld shell (ART `shellLayout/drawShell`) on a full-viewport canvas with the game screen in its hole; dial/A/B/long-B/SCAN → the same input router; boot (ART `drawBoot` + SOUND `CB.sfx.boot`, haptic pulses, tap to skip, long first launch / short after) → loading (`drawLoading`, `loading` music) → title; haptics via `CB.sfx.haptic` → `CB.platform.haptic` (after the first touch); iPhone/Android install hint; Android back = B; landscape guard |
+| `link.js` | `CB.ui.LK`: the LINK screens' adapter over CODE's `CB.link` / `CB.qr` (+ ART's `drawQR`) |
+| `screens/link.js` | LINK: menu, share (QR + text + share sheet), ghosts, linkCode (any scanned/pasted DV1- code), gift, live host/join/lobby/trade. Live battles reuse `battle.js` (`args.live` = CB.link LiveBattle, viewed from my side, "waiting for <friend>…", 60 s countdown, forfeit) |
 | `main.js` | boot: fonts, saved options, load save, first screen (`?screen=name` for testing) |
 | `screens/boot.js` | title, intro, options, confirm (modal), msg (modal) |
 | `screens/hatch.js` | hatch (wheel warms, press taps, 4 taps → burst → reveal), name (wheel letter picker), firstKeep |

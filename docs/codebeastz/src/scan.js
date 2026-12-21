@@ -9,7 +9,7 @@
  *   CB.scan.validate(text, formatHint) → {ok, format, key, digits, why}
  *   CB.scan.DEMO_CODES → [{code, label, kind}]
  *
- * Result = {kind:'encounter'|'egg'|'item'|'heal'|'glitch'|'invalid', code (normalised key), format, raw, text,
+ * Result = {kind:'encounter'|'egg'|'item'|'heal'|'glitch'|'invalid'|'link' (DV1- codes → result.link = CB.link.parse(...)), code (normalised key), format, raw, text,
  *           cooldown:bool, nextAt?, first?, enemy?:[Monster], mon?:Monster, wild?:true, level?,
  *           egg?:Egg, item?:{id,n}, scrap?:n, glitch?:'holo'|'grudge'|'storm'|'cache'|'mythic'|'shard'|'scrapwire'|'locked', why?}
  */
@@ -145,8 +145,16 @@
   scan.SECRET_CODES = ['GOAT_OS', 'SCRAPWIRE', 'GOATOS'];
 
   // ---------------- decode ----------------
+  // DATAVORE link codes (DV1-T team / DV1-G gift, usually from a QR) are NEVER product barcodes: they go to CB.link
+  scan.isLinkCode = function (text) { return /^\s*DV\d+-[A-Z]/i.test(String(text == null ? '' : text)); };
   scan.decode = function (text, opts) {
     opts = opts || {};
+    if (scan.isLinkCode(text)) {
+      var raw0 = String(text).trim();
+      var lk = CB.link && CB.link.parse ? CB.link.parse(raw0) : { ok: false, why: 'unsupported', msg: 'link codes need src/link.js' };
+      return { kind: 'link', link: lk, linkKind: lk.ok ? lk.kind : null, code: null, raw: raw0, format: opts.format || 'qr_code', cooldown: false,
+        text: !lk.ok ? lk.msg : lk.kind === 'team' ? 'team code from ' + lk.trainer.name.toLowerCase() + '. fight their ghost?' : 'a gift from ' + lk.trainer.name.toLowerCase() + '!' };
+    }
     var D = CB.data, st = CB.state, now = opts.now || Date.now();
     var v = scan.validate(text, opts.format);
     var raw = String(text == null ? '' : text).trim();
@@ -259,6 +267,7 @@
     opts = opts || {};
     var st = CB.state, D = CB.data, now = opts.now || Date.now(), out = [];
     if (!res || res.kind === 'invalid') return [{ t: 'invalid', text: (res && res.text) || 'unreadable code' }];
+    if (res.kind === 'link') return [{ t: 'link', link: res.link, text: res.text }];   // nothing happens to the save here: the LINK screens act on it
     if (!st) return [{ t: 'error', text: 'no game state' }];
     if (res.cooldown) return [{ t: 'cooldown', text: res.text, nextAt: res.nextAt }];
     if (res.applied) return [{ t: 'error', text: 'already applied' }];

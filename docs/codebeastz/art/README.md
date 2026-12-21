@@ -94,3 +94,12 @@ It draws at 180 logical px wide, scaled up crisp, with terminal and tagline text
 Preview: `art/boot_preview.html` (`?play=1` plays it live, `?short=1` for the short cut, `?w=&h=` sets the size). Renders: `boot_frames.png`, `shell_preview.png`.
 Icons (name-free, no Scrapwire) in `art/icons/`: icon-1024 / 512 / 192, maskable-512, apple-touch-icon-180, adaptive-fg / adaptive-bg (432).
 To regenerate them, open `boot_preview.html`: `window.ICONS` holds data URLs for each icon.
+
+## LINK (DESIGN §9)
+- Icons `link ghost gift trade qr signal`, painted procedurally in `sprites.js` and listed in `CB.art.ICON_NAMES`.
+- Backdrop `link`: a handheld scanner and the orange pocket device joined by a cable, with signal arcs. Animated: data packets run both ways along the cable, the screens flicker, a signal ring pulses.
+- FX: `trade` (1400 ms): cyan and magenta data streams arc between two points and cross in the middle. Pass `{x, y, dx}`, where x,y is the centre and dx is the half-distance (default 64·scale). `connect` (900 ms): rings plus two lock-in bars that snap together.
+- `CB.art.drawQR(ctx, matrix, x, y, size, {holo, t, quiet=4})` → `{x, y, w, h, module, n}`.
+  - Integer px per module, pure near-black on light `#f6f2e8`, a 4-module quiet zone, and a 1-module goat_os frame outside it (green corner brackets; holo = animated rainbow frame). The modules themselves are never styled.
+  - Accepts `CB.qr.encode()` output, `[[bool]]` rows, `'0101'` strings, `{size, data}` flat, or a ZXing BitMatrix.
+  - Verified headless with ZXing: `CB.qr` gift (v6) and team (v13) codes decode 40/40 across sizes 100-236, normal/holo, ×1/×2 ctx, on the busy link backdrop.

@@ -2750,6 +2750,57 @@
     x.putImageData(img, 0, 0);
     iconCache[name] = c; return c;
   }
+  // ---- LINK icons (§9), painted procedurally into the same char grid
+  (function () {
+    function canvasRows(fn) {
+      var g = []; for (var y = 0; y < 16; y++) g.push('................'.split(''));
+      var P = {
+        px: function (x, y, ch) { x = Math.round(x); y = Math.round(y); if (x >= 0 && y >= 0 && x < 16 && y < 16) g[y][x] = ch; },
+        rect: function (x, y, w, h, ch) { for (var j = y; j < y + h; j++) for (var i = x; i < x + w; i++) P.px(i, j, ch); },
+        ring: function (cx, cy, rx, ry, ch, fill) {
+          for (var j = 0; j < 16; j++) for (var i = 0; i < 16; i++) {
+            var a = (i + 0.5 - cx) / rx, b = (j + 0.5 - cy) / ry, d = a * a + b * b;
+            var a2 = (i + 0.5 - cx) / (rx - 1.1), b2 = (j + 0.5 - cy) / (ry - 1.1), d2 = a2 * a2 + b2 * b2;
+            if (d <= 1 && (fill || d2 > 1)) P.px(i, j, fill && d2 <= 1 ? fill : ch);
+          }
+        },
+        line: function (x0, y0, x1, y1, ch) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (var k = 0; k <= n; k++) P.px(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n, ch); }
+      };
+      fn(P);
+      return g.map(function (r) { return r.join(''); });
+    }
+    ICONS.link = canvasRows(function (P) { // two interlocked chain links
+      P.ring(5.5, 8.5, 4.6, 3.2, 'G'); P.ring(10.5, 7.5, 4.6, 3.2, 'g');
+      P.px(7, 6, 'G'); P.px(7, 5, 'G'); P.px(8, 11, 'g'); P.px(8, 10, 'g'); // over/under crossings
+      P.px(3, 7, 'w'); P.px(9, 5, 'w');
+    });
+    ICONS.ghost = canvasRows(function (P) { // sheet ghost (async ghost battles)
+      P.ring(8, 6.5, 5.5, 5, 'b', 'b'); P.rect(3, 7, 11, 5, 'b');
+      P.px(3, 12, 'b'); P.px(5, 12, 'b'); P.px(6, 13, 'b'); P.px(8, 12, 'b'); P.px(10, 12, 'b'); P.px(11, 13, 'b'); P.px(13, 12, 'b');
+      P.rect(10, 7, 3, 5, 'B'); P.rect(5, 5, 2, 3, 'k'); P.rect(9, 5, 2, 3, 'k'); P.px(5, 5, 'c'); P.px(9, 5, 'c');
+      P.rect(7, 9, 2, 2, 'k');
+    });
+    ICONS.gift = canvasRows(function (P) { // gift box with bow
+      P.rect(2, 7, 12, 7, 'r'); P.rect(2, 7, 12, 1, 'R'); P.rect(1, 5, 14, 3, 'R'); P.rect(1, 7, 14, 1, 'r');
+      P.rect(7, 5, 2, 9, 'y'); P.rect(7, 13, 2, 1, 'Y');
+      P.px(5, 2, 'y'); P.px(6, 3, 'y'); P.px(4, 3, 'y'); P.px(5, 4, 'y'); P.px(6, 4, 'y'); P.px(7, 4, 'y');
+      P.px(10, 2, 'y'); P.px(9, 3, 'y'); P.px(11, 3, 'y'); P.px(10, 4, 'y'); P.px(9, 4, 'y'); P.px(8, 4, 'y');
+      P.px(3, 9, 'R');
+    });
+    ICONS.trade = canvasRows(function (P) { // two arrows swapping
+      P.rect(2, 4, 10, 2, 'c'); P.px(11, 2, 'c'); P.rect(11, 3, 2, 4, 'c'); P.px(13, 4, 'c'); P.px(13, 5, 'c'); P.px(11, 7, 'c'); P.px(12, 3, 'c'); P.px(12, 6, 'c');
+      P.rect(4, 10, 10, 2, 'm'); P.px(4, 8, 'm'); P.rect(3, 9, 2, 4, 'm'); P.px(2, 10, 'm'); P.px(2, 11, 'm'); P.px(4, 13, 'm'); P.px(3, 9, 'm'); P.px(3, 12, 'm');
+    });
+    ICONS.qr = canvasRows(function (P) { // mini QR code
+      P.rect(1, 1, 14, 14, 'b');
+      [[2, 2], [10, 2], [2, 10]].forEach(function (f) { P.rect(f[0], f[1], 4, 4, 'k'); P.rect(f[0] + 1, f[1] + 1, 2, 2, 'b'); });
+      [[7, 2], [8, 4], [7, 6], [9, 7], [11, 7], [13, 8], [7, 9], [8, 11], [10, 10], [12, 11], [11, 13], [13, 13], [7, 13], [9, 12], [2, 7], [4, 8], [5, 7]].forEach(function (p) { P.px(p[0], p[1], 'k'); });
+    });
+    ICONS.signal = canvasRows(function (P) { // signal bars + waves
+      P.rect(2, 11, 2, 3, 'G'); P.rect(5, 8, 2, 6, 'g'); P.rect(8, 5, 2, 9, 'g'); P.rect(11, 2, 2, 12, 'w');
+      P.px(14, 2, 'c'); P.px(14, 4, 'c'); P.px(14, 6, 'c');
+    });
+  })();
   art.ICON_NAMES = Object.keys(ICONS);
   art.drawIcon = function (ctx, name, x, y, scale) {
     scale = scale || 1;
@@ -2970,6 +3021,36 @@
       floorGrid(x, 266, '#2a1438', '#08040c');
       scan(x, 0.12); vignette(x);
     },
+    link: function (x, r) { // two devices joined by a data cable, signal glyphs, goat_os grime
+      vgrad(x, 0, BH, '#030807', '#0a1612', 8);
+      // background code glyph columns
+      for (var i = 0; i < 30; i++) { var cx = Math.floor(r() * 48) * 5, cy = Math.floor(r() * 50) * 5, len = 2 + Math.floor(r() * 7); for (var k = 0; k < len; k++) { x.fillStyle = k === len - 1 ? '#1f5a3a' : '#0c2416'; x.fillRect(cx, cy + k * 5, 3, 3); } }
+      dither(x, 0, 0, BW, BH, '#101c16', 0.03, r);
+      // left: phone/handheld scanner
+      x.fillStyle = '#05080a'; x.fillRect(16, 96, 64, 112);
+      x.fillStyle = '#1a221d'; x.fillRect(18, 98, 60, 108); x.fillStyle = '#2a362f'; x.fillRect(18, 98, 60, 1);
+      x.fillStyle = '#031008'; x.fillRect(24, 106, 48, 56); x.fillStyle = '#1f5a3a'; x.fillRect(24, 106, 48, 1);
+      x.fillStyle = '#e07a2a'; x.fillRect(30, 170, 36, 8); x.fillStyle = '#d11a2a'; x.fillRect(58, 184, 10, 10); x.fillStyle = '#3a4640'; x.fillRect(42, 188, 10, 10);
+      x.fillStyle = '#3a4a40'; for (i = 0; i < 6; i++) x.fillRect(26, 184 + i * 3, 10, 1);
+      // right: the pocket device (orange square handheld)
+      x.fillStyle = '#05080a'; x.fillRect(158, 110, 68, 74);
+      x.fillStyle = '#c85a1a'; x.fillRect(160, 112, 64, 70); x.fillStyle = '#ff8a3a'; x.fillRect(160, 112, 64, 2); x.fillStyle = '#7a3008'; x.fillRect(160, 180, 64, 2);
+      x.fillStyle = '#031008'; x.fillRect(166, 120, 40, 52); x.fillStyle = '#1f5a3a'; x.fillRect(166, 120, 40, 1);
+      x.fillStyle = '#3a1a08'; x.fillRect(212, 124, 8, 40); x.fillStyle = '#ffb060'; for (i = 0; i < 6; i++) x.fillRect(212, 126 + i * 7, 8, 1);
+      // cable: sagging curve between the two devices
+      for (var t2 = 0; t2 <= 1; t2 += 0.004) {
+        var px = 48 + (192 - 48) * t2, py = 208 + Math.sin(t2 * Math.PI) * 52 - t2 * 26;
+        x.fillStyle = '#05080a'; x.fillRect(Math.round(px) - 1, Math.round(py) - 1, 4, 4);
+        x.fillStyle = '#2a3a32'; x.fillRect(Math.round(px), Math.round(py), 2, 2);
+      }
+      x.fillStyle = '#5a6a60'; x.fillRect(44, 206, 8, 6); x.fillRect(188, 180, 8, 6); // plugs
+      // signal glyph arcs above
+      x.strokeStyle = '#1f5a3a'; x.lineWidth = 1;
+      for (i = 0; i < 3; i++) { x.beginPath(); x.arc(120, 96, 10 + i * 9, Math.PI * 1.15, Math.PI * 1.85); x.stroke(); }
+      x.fillStyle = '#3fa868'; x.fillRect(119, 94, 3, 3);
+      floorGrid(x, 268, '#10301e', '#040a07');
+      scan(x, 0.14); vignette(x);
+    },
     lab: function (x, r) {
       vgrad(x, 0, BH, '#04080a', '#0a1418', 8);
       // wall panels
@@ -3047,6 +3128,16 @@
       case 'breed': // bubbles in pods
         for (i = 0; i < 8; i++) { ctx.fillStyle = i % 2 ? '#8af8ff' : '#ff8ad8'; ctx.fillRect((i % 2 ? 188 : 52) - 18 + (i * 11) % 36, 196 - ((t / 18 + i * 37) % 124), 2, 2); }
         break;
+      case 'link': // data packets running both ways along the cable + screen flicker + signal pulse
+        for (i = 0; i < 6; i++) {
+          var dirn = i % 2 ? -1 : 1, p = ((t / 1400 + i / 6) % 1); if (dirn < 0) p = 1 - p;
+          var qx = 48 + 144 * p, qy = 208 + Math.sin(p * Math.PI) * 52 - p * 26;
+          ctx.fillStyle = dirn > 0 ? U.cyan : U.magenta; ctx.fillRect(Math.round(qx), Math.round(qy) - 1, 3, 3);
+        }
+        ctx.fillStyle = 'rgba(125,255,160,0.18)'; ctx.fillRect(24, 106 + ((t / 30) % 56), 48, 1); ctx.fillRect(166, 120 + ((t / 34) % 52), 40, 1);
+        var ring = (t / 700) % 1; ctx.strokeStyle = 'rgba(125,255,160,' + (0.6 * (1 - ring)) + ')'; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.arc(120, 96, 6 + ring * 34, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+        break;
       case 'lab': // monitor sweep
         ctx.fillStyle = 'rgba(125,255,160,0.25)'; var mx = (t / 20) % 64; ctx.fillRect(23 + mx, 43, 1, 40); ctx.fillRect(153 + mx, 43, 1, 40);
         break;
@@ -3069,7 +3160,7 @@
   // ==========================================================================================
   // FX — art.fx(ctx, name, {x, y, t, scale, color}) ; t = ms since the effect started.
   // Returns true while still playing, false when finished (art.FX_DUR[name] ms).
-  art.FX_DUR = { hit: 260, crit: 420, magic: 520, tech: 480, power: 420, heal: 700, capture: 900, dissolve: 900, sparkle: 600, levelup: 900, hatch_burst: 800 };
+  art.FX_DUR = { hit: 260, crit: 420, magic: 520, tech: 480, power: 420, heal: 700, capture: 900, dissolve: 900, sparkle: 600, levelup: 900, hatch_burst: 800, trade: 1400, connect: 900 };
   function px(ctx, x, y, s, c) { ctx.fillStyle = c; ctx.fillRect(Math.round(x), Math.round(y), s, s); }
   var FX = {
     hit: function (c, x, y, k, s) {
@@ -3129,6 +3220,29 @@
       }
       c.strokeStyle = '#7dffa0'; c.lineWidth = 1; c.beginPath(); c.ellipse(x, y + 14, 8 + k * 18, 3 + k * 5, 0, 0, Math.PI * 2); c.stroke();
     },
+    trade: function (c, x, y, k, s, o) { // two beasts' data streams crossing: cyan from the left, magenta from the right
+      var dx = (o && o.dx) || 64 * s, x1 = x - dx, x2 = x + dx;
+      for (var i = 0; i < 18; i++) {
+        var p = (k * 1.6 - i * 0.04); if (p < 0 || p > 1) continue;
+        var arc = Math.sin(p * Math.PI) * 14 * s;
+        px(c, x1 + (x2 - x1) * p, y - arc + (i % 3) * s, s * 2, i % 4 ? '#3ff0ff' : '#ffffff');
+        px(c, x2 + (x1 - x2) * p, y + arc - (i % 3) * s, s * 2, i % 4 ? '#ff3fb4' : '#ffffff');
+      }
+      if (k > 0.45 && k < 0.65) { c.globalAlpha = 1 - Math.abs(k - 0.55) * 10; drawSpark(c, x, y, s * 2, 3, '#ffffff'); c.globalAlpha = 1; }
+      if (k > 0.85) { c.globalAlpha = (1 - k) / 0.15; c.fillStyle = '#7dffa0'; c.fillRect(x1 - 6 * s, y - s, 12 * s, 2 * s); c.fillRect(x2 - 6 * s, y - s, 12 * s, 2 * s); }
+    },
+    connect: function (c, x, y, k, s) { // handshake: rings out + a lock-in bar pair snapping together
+      for (var i = 0; i < 3; i++) {
+        var kk = k * 1.4 - i * 0.18; if (kk < 0 || kk > 1) continue;
+        c.globalAlpha = 1 - kk; c.strokeStyle = i % 2 ? '#3ff0ff' : '#7dffa0'; c.lineWidth = s;
+        c.beginPath(); c.arc(x, y, 4 * s + kk * 34 * s, 0, Math.PI * 2); c.stroke();
+      }
+      c.globalAlpha = 1;
+      var gap = Math.max(0, 1 - k * 1.8) * 22 * s;
+      c.fillStyle = '#7dffa0'; c.fillRect(Math.round(x - gap - 10 * s), Math.round(y - 2 * s), 10 * s, 4 * s);
+      c.fillStyle = '#3ff0ff'; c.fillRect(Math.round(x + gap), Math.round(y - 2 * s), 10 * s, 4 * s);
+      if (gap === 0 && k < 0.8) drawSpark(c, x, y, s, 2, '#ffffff');
+    },
     hatch_burst: function (c, x, y, k, s) { // shell shards + white flash
       if (k < 0.2) { c.globalAlpha = 1 - k * 5; c.fillStyle = '#ffffff'; c.fillRect(x - 40, y - 40, 80, 80); c.globalAlpha = 1; }
       for (var i = 0; i < 12; i++) {
@@ -3144,9 +3258,69 @@
     var dur = art.FX_DUR[name] || 500, t = o.t || 0;
     if (t >= dur || !FX[name]) return false;
     ctx.save(); crisp(ctx);
-    FX[name](ctx, o.x || 0, o.y || 0, t / dur, o.scale || 1);
+    FX[name](ctx, o.x || 0, o.y || 0, t / dur, o.scale || 1, o);
     ctx.restore();
     return true;
   };
 
+
+  // ==========================================================================================
+  // QR codes for LINK (§9). Draws a module matrix crisply and SCANNABLY: pure near-black modules on a light quiet zone
+  // (4 modules), integer pixels per module, goat_os frame outside the quiet zone (holo = rainbow frame; modules untouched).
+  // matrix: array of rows (truthy = dark) | {size, data|modules} flat | BitMatrix-like {getWidth(), get(x,y)}.
+  function qrAccess(m) {
+    if (!m) return null;
+    if (typeof m.getWidth === 'function') return { n: m.getWidth(), get: function (x, y) { return !!m.get(x, y); } };
+    if (Array.isArray(m) && (Array.isArray(m[0]) || typeof m[0] === 'string')) return { n: m.length, get: function (x, y) { var r = m[y]; return typeof r === 'string' ? r[x] === '1' || r[x] === '#' : !!r[x]; } };
+    if (m.size && (m.data || m.modules)) { var d = m.data || m.modules; return { n: m.size, get: Array.isArray(d[0]) ? function (x, y) { return !!d[y][x]; } : function (x, y) { return !!d[y * m.size + x]; } }; }
+    if (m.length) { var n = Math.round(Math.sqrt(m.length)); return { n: n, get: function (x, y) { return !!m[y * n + x]; } }; }
+    return null;
+  }
+  art.drawQR = function (ctx, matrix, x, y, size, o) {
+    o = o || {};
+    var A = qrAccess(matrix); if (!A || !A.n) return null;
+    var n = A.n, QZ = o.quiet || 4, FR = 1, cells = n + QZ * 2 + FR * 2;
+    var m = Math.max(1, Math.floor(size / cells)), tot = m * cells;
+    var x0 = Math.round(x + (size - tot) / 2), y0 = Math.round(y + (size - tot) / 2);
+    var t = o.t != null ? o.t : (window.performance ? performance.now() : Date.now());
+    ctx.save(); crisp(ctx);
+    // frame (outside the quiet zone): dark with green corner brackets, or an animated rainbow for holo
+    ctx.fillStyle = '#0a0f0c'; ctx.fillRect(x0, y0, tot, tot);
+    if (o.holo) {
+      var seg = Math.max(1, Math.round(tot / 24));
+      for (var i = 0; i < tot; i += seg) {
+        var hue = (i / tot + t / 2400) % 1;
+        var sl = Math.min(seg, tot - i);
+        ctx.fillStyle = hsl(hue, 1, 0.6); ctx.fillRect(x0 + i, y0, sl, m); ctx.fillRect(x0 + i, y0 + tot - m, sl, m);
+        ctx.fillStyle = hsl(hue + 0.5, 1, 0.6); ctx.fillRect(x0, y0 + i, m, sl); ctx.fillRect(x0 + tot - m, y0 + i, m, sl);
+      }
+    } else {
+      var bl = Math.max(m * 3, 3);
+      ctx.fillStyle = '#7dffa0';
+      [[0, 0], [1, 0], [0, 1], [1, 1]].forEach(function (c) {
+        var cx = x0 + c[0] * (tot - bl), cy = y0 + c[1] * (tot - m);
+        ctx.fillRect(cx, cy, bl, m);
+        ctx.fillRect(x0 + c[0] * (tot - m), y0 + c[1] * (tot - bl), m, bl);
+      });
+    }
+    // light quiet zone + module area
+    var lx = x0 + m * FR, ly = y0 + m * FR, lw = m * (n + QZ * 2);
+    ctx.fillStyle = '#f6f2e8'; ctx.fillRect(lx, ly, lw, lw);
+    // modules: pure near-black squares
+    var mx = lx + QZ * m, my = ly + QZ * m;
+    ctx.fillStyle = '#030504';
+    for (var yy = 0; yy < n; yy++) {
+      var run = -1;
+      for (var xx = 0; xx <= n; xx++) {
+        var on = xx < n && A.get(xx, yy);
+        if (on && run < 0) run = xx;
+        if (!on && run >= 0) { ctx.fillRect(mx + run * m, my + yy * m, (xx - run) * m, m); run = -1; }
+      }
+    }
+    // finder eyes: a dark green core (still ~0.03 luminance vs the bone background) for a little goat_os flavour
+    // finder eyes: a 1px green glint in the corner of each core, kept tiny so the core stays solid dark
+    if (m >= 3) { ctx.fillStyle = '#1f5a3a'; [[0, 0], [n - 7, 0], [0, n - 7]].forEach(function (f) { ctx.fillRect(mx + (f[0] + 2) * m, my + (f[1] + 2) * m, 1, 1); }); }
+    ctx.restore();
+    return { x: x0, y: y0, w: tot, h: tot, module: m, n: n };
+  };
 })();

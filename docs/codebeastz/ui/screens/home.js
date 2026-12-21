@@ -12,7 +12,8 @@
     { id: 'breed', label: 'breed', go: 'breed' },
     { id: 'dex', label: 'dex', go: 'dex' },
     { id: 'bag', label: 'bag', go: 'bag' },
-    { id: 'options', label: 'options', go: 'options' }
+    { id: 'options', label: 'options', go: 'options' },
+    { id: 'link', label: 'link', go: 'link', icon: function () { return U.G.iconOr('link', 'scan'); } }
   ];
   U.HOME_MENU = MENU;
 
@@ -92,7 +93,7 @@
         var a = 1 - Math.min(0.75, Math.abs(off) * 0.25);
         g.globalAlpha = a;
         var s = sc === 2 ? 2 : 1;
-        U.gfx.icon(g, MENU[k2].id, Math.round(x - 8 * s), Math.round(sc === 2 ? 236 : 244), s);
+        U.gfx.icon(g, MENU[k2].icon ? MENU[k2].icon() : MENU[k2].id, Math.round(x - 8 * s), Math.round(sc === 2 ? 236 : 244), s);
         g.globalAlpha = 1;
       }
       U.frame(g, 102, 232, 36, 40, C.g);

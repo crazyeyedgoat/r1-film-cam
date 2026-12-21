@@ -1,6 +1,6 @@
 /* DATAVORE — music. Owner: SOUND. Tiny step sequencer, all synthesised (no files).
  *
- *   CB.music.play(track, {fade}?)  tracks: title home scan battle arena boss hatch evolve loading
+ *   CB.music.play(track, {fade}?)  tracks: title home scan battle arena boss hatch evolve loading link
  *                                  same track already playing = keeps playing; another = crossfade (0.8 s default)
  *   CB.music.stop({fade}?)         CB.music.current() -> name|null
  *   CB.music.setLevel('on'|'quiet'|'off'), CB.music.level, CB.music.tracks
@@ -194,6 +194,21 @@
       { i: "bell", v: 0.162, echo: 0.35, root: ["F4", "Db4", "Eb4", "C4"], n: ["0 . 4 . 7 . 12 . 7 . 4 . 12 . 16 ."] },
       { i: "pad", v: 0.108, lp: 1200, n: ["F3+C4", "Db3+Ab3", "Eb3+Bb3", "C3+G3+E4"] },
       { i: "tri", v: 0.216, n: ["F3", "Db3", "Eb3", "C3"] }
+    ] },
+    /* link — the waiting room: pulsing 8th bass, a sonar ping with long echo, a clock that won't stop, tension that never resolves */
+    link: { bpm: 100, bars: 4, ch: [
+      { i: "bass", v: 0.34, lp: 850, root: ["C#3", "C#3", "A2", "B2"], n: ["0 . 0 . 0 . 0 . 0 . 0 . 0 . 12 ."] },
+      { i: "pad", v: 0.07, lp: 1000, n: ["C#3+G#3+E4", "C#3+G3+E4", "A2+E3+C4", "B2+F#3+D4"] },
+      { i: "arp", v: 0.07, echo: 0.45, n: [
+        "G#5 . . . . . . . . . . . . . . .",
+        ". . . . . . . . G5 . . . . . . .",
+        "E5 . . . . . . . . . . . . . . .",
+        ". . . . . . . . F#5 . . . D6 . . ."] },
+      { i: "drums", v: 0.36, n: [
+        "k . h . . . h . k . h . . . h .",
+        "k . h . . . h . k . h . . . h g",
+        "k . h . . . h . k . h . . . h .",
+        "k . h . s . h . k . h . s . h h"] }
     ] },
     /* loading — phone boot's waiting room: low hum, a drive seeking, terminal blips, nothing that demands attention */
     loading: { bpm: 96, bars: 2, ch: [

@@ -8,10 +8,10 @@
 'use strict';
 var fs = require('fs'), path = require('path'), vm = require('vm');
 var ROOT = path.resolve(__dirname, '..');
-var SRC = ['rng', 'data', 'mon', 'scan', 'battle', 'breed', 'train', 'save', 'state', 'reader', 'platform'];
+var SRC = ['rng', 'data', 'mon', 'scan', 'battle', 'breed', 'train', 'save', 'state', 'reader', 'platform', 'qr', 'link'];
 
 function makeContext(files) {
-  var ctx = vm.createContext({ console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, Buffer: Buffer });
+  var ctx = vm.createContext({ console: console, setTimeout: setTimeout, clearTimeout: clearTimeout, setInterval: setInterval, clearInterval: clearInterval, Buffer: Buffer });
   vm.runInContext('this.window = this; this.self = this;', ctx);   // browser-like globals (ZXing looks for window.BigInt)
   files.forEach(function (f) { vm.runInContext(fs.readFileSync(f, 'utf8'), ctx, { filename: f }); });
   return ctx;
@@ -747,7 +747,7 @@ test('roster150: breeding takes the base form of a parent line; singles breed tr
   for (var k = 0; k < 300; k++) { var e = CB.breed.make(plain, twoEvo, { seed: k, catalyst: 'mutagen' }); var E = D.SPECIES[e.sp]; assert(E.prev == null && E.scan, 'mutagen eggs are base forms'); }
 });
 
-test('save: an old v1 save with a 100-species dex migrates to v2 and keeps working', function () {
+test('save: an old v1 save with a 100-species dex migrates forward and keeps working', function () {
   CB.save.reset();
   var old = {
     v: 1, savedAt: 1, state: {
@@ -759,7 +759,7 @@ test('save: an old v1 save with a 100-species dex migrates to v2 and keeps worki
   };
   CB.save._store().setItem(CB.save.KEY, JSON.stringify(old));
   var s = CB.save.load();
-  eq(s.v, 2); eq(s.player.name, 'OLDIE'); eq(s.team[0].sp, 67);
+  eq(s.v, CB.save.VERSION); eq(s.player.name, 'OLDIE'); assert(s.link && s.link.ghosts, 'link section added'); eq(s.team[0].sp, 67);
   eq(JSON.stringify(s.dex[67].seen), '[0,1,0]', 'dex arrays normalised to 3 variants'); eq(s.dex[777], undefined, 'bad entry dropped');
   CB.game.load(); eq(CB.dex.count().total, 150); eq(CB.dex.isCaught(67), true);
   eq(CB.mon.evolve(CB.state.team[0]).ok, false, 'still a normal GLITCHCAT (needs lv34)');
@@ -829,6 +829,336 @@ test('platform: g1 / app / web detection, native scan (fake ML Kit), haptics, no
     eq(results[1][0], null); eq(results[1][1], 'cancelled');
     eq(results[2][0], null); eq(results[2][1], 'installing'); eq(results[2][2], 1, 'module download started');
   });
+});
+
+// =============================================================================================
+// LINK (DESIGN §9)
+function linkCtx(name, sps) {
+  var c = makeContext(SRC.filter(function (s) { return s !== 'reader'; }).map(function (s) { return path.join(ROOT, 'src', s + '.js'); }));
+  c.CB.game.newGame(name);
+  c.CB.save.reset();
+  (sps || [2, 53, 68]).forEach(function (sp, i) { c.CB.game.keep(c.CB.mon.create(sp, { level: 30 + i, nick: i === 0 ? 'FIRSTBEAST' : '' })); });
+  c.CB.game.keep(c.CB.mon.create(124, { level: 12 }));   // one in the box
+  return c;
+}
+function wirePair(a, b, opts) {   // two sessions in two separate games, JSON over an async "network"
+  opts = opts || {};
+  var A = new a.CB.link.Session('host'), B = new b.CB.link.Session('guest');
+  var net = { down: false, dropAtoB: opts.dropAtoB || null, dropBtoA: opts.dropBtoA || null };
+  function deliver(to, filter) { return function (o) { if (net.down) return; if (filter && filter(o)) return; var j = JSON.stringify(o); setTimeout(function () { if (!net.down) to.receive(JSON.parse(j)); }, 1); }; }
+  A.attach({ send: deliver(B, function (o) { return net.dropAtoB && net.dropAtoB(o); }), close: function () { } });
+  B.attach({ send: deliver(A, function (o) { return net.dropBtoA && net.dropBtoA(o); }), close: function () { } });
+  return { A: A, B: B, net: net, close: function () { A.close('test'); B.close('test'); } };
+}
+function waitFor(fn, ms) {
+  return new Promise(function (resolve, reject) {
+    var t0 = Date.now();
+    (function poll() { if (fn()) return resolve(); if (Date.now() - t0 > (ms || 5000)) return reject(new Error('timeout waiting')); setTimeout(poll, 5); })();
+  });
+}
+
+test('link codes: team code round-trips (case-insensitive), compact, typo/version/junk errors', function () {
+  var c = linkCtx('ALICE'), L = c.CB.link;
+  var team = c.CB.state.team;
+  team[0].nick = 'ABCDEFGHIJKL'; team[1].nick = 'MNOPQRSTUVWX'; team[2].nick = 'KURO NUBTAIL';   // max-length nicknames
+  team[1].train = { hp: 40, atk: 40, def: 40, spd: 40 }; team[1].variant = 'holo';
+  var code = L.teamCode();
+  assert(/^DV1-T-[0-9A-Z]+$/.test(code), 'alphanumeric code ' + code);
+  var p = L.parse(code.toLowerCase());
+  eq(p.ok, true); eq(p.kind, 'team'); eq(p.trainer.name, 'ALICE'); eq(p.trainer.tag, L.trainer().tag);
+  p.team.forEach(function (m, i) {
+    var o = team[i];
+    eq(m.sp, o.sp); eq(m.lvl, o.lvl); eq(m.variant, o.variant); eq(m.nick, o.nick);
+    eq(JSON.stringify(m.genes), JSON.stringify(o.genes)); eq(JSON.stringify(m.moves), JSON.stringify(o.moves)); eq(JSON.stringify(m.train), JSON.stringify(o.train));
+    eq(m.stats.atk, c.CB.mon.calc(JSON.parse(JSON.stringify(o))).atk, 'same stats');
+  });
+  eq(L.parse('DV1-T-' + code.slice(6).replace(/O/g, '0')).ok, true);
+  // a single changed character is caught (crc16)
+  var caught = 0, N = 400, r = CB.rng('typo'), A32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  for (var i = 0; i < N; i++) {
+    var pos = 6 + r.int(code.length - 6), ch = code[pos], nc = ch;
+    while (nc === ch) nc = A32[r.int(32)];
+    var bad = code.slice(0, pos) + nc + code.slice(pos + 1), q = L.parse(bad);
+    if (!q.ok) { caught++; eq(q.why, 'damaged'); }
+  }
+  assert(caught >= N - 1, 'typos caught ' + caught + '/' + N);
+  eq(L.parse('9300601483402').why, 'notDatavore'); eq(L.parse('hello').why, 'notDatavore');
+  eq(L.parse('DV2-T-ABCDEFGH').why, 'newer'); eq(L.parse('DV1-T-ABC').why, 'damaged');
+  assert(L.parse('DV1-T-ABC').msg.length > 5, 'friendly message');
+});
+
+test('link QR: a 3-beast team with max nicknames stays ≤ v12 (alphanumeric) and round-trips through CB.qr → render → zxing', function () {
+  var c = linkCtx('MAXNAMETRNR', [148, 146, 149]), L = c.CB.link;
+  c.CB.state.team.forEach(function (m, i) { m.nick = ['ABCDEFGHIJKL', 'MNOPQRSTUVWX', 'YZABCDEFGHIJ'][i]; m.ot = { name: 'LONGTRAINER', tag: 'ABCD' }; });
+  var code = L.teamCode(), q = CB.qr.encode(code);
+  console.log('       max team code: ' + code.length + ' chars → QR v' + q.version + ' (' + q.mode + ')');
+  eq(q.mode, 'alnum'); assert(q.version <= 12, 'version ' + q.version);
+  var ZX = ctx.ZXing, hints = new Map(); hints.set(ZX.DecodeHintType.POSSIBLE_FORMATS, [ZX.BarcodeFormat.QR_CODE]);
+  var rd = new ZX.MultiFormatReader(); rd.setHints(hints);
+  [3, 4].forEach(function (cell) {
+    var n = q.size + 8, W = n * cell, lum = new Uint8ClampedArray(W * W).fill(235);
+    for (var y = 0; y < q.size; y++) for (var x = 0; x < q.size; x++) if (q.modules[y][x])
+      for (var dy = 0; dy < cell; dy++) for (var dx = 0; dx < cell; dx++) lum[((y + 4) * cell + dy) * W + (x + 4) * cell + dx] = 20;
+    var res = rd.decodeWithState(new ZX.BinaryBitmap(new ZX.HybridBinarizer(new ZX.RGBLuminanceSource(lum, W, W))));
+    eq(res.getText(), code, 'zxing reads it back at cell ' + cell);
+    // and the game's reader (QR now in its hints) routes it to LINK
+    var rr = CB.reader.decodeLuminance(lum, W, W, { rotate: false });
+    assert(rr && rr.text === code && rr.format === 'qr_code', 'CB.reader reads the QR: ' + JSON.stringify(rr && rr.format));
+    var sres = CB.scan.decode(rr.text, { format: rr.format });
+    eq(sres.kind, 'link'); eq(sres.link.ok, true);
+  });
+  // gift codes are tiny
+  var g = L.makeGift(c.CB.state.team[2]);
+  assert(g.ok && CB.qr.encode(g.code).version <= 6, 'gift QR v' + CB.qr.encode(g.code).version);
+  // QR encoder sanity over byte + alnum modes and many versions
+  var ZXok = 0, lens = [1, 17, 60, 200, 400];
+  lens.forEach(function (len) {
+    var s = ''; for (var i = 0; i < len; i++) s += 'datavore-' [i % 9];
+    var qq = CB.qr.encode(s), cell = 3, nn = qq.size + 8, WW = nn * cell, lu = new Uint8ClampedArray(WW * WW).fill(255);
+    for (var y2 = 0; y2 < qq.size; y2++) for (var x2 = 0; x2 < qq.size; x2++) if (qq.modules[y2][x2]) for (var a = 0; a < cell; a++) for (var b2 = 0; b2 < cell; b2++) lu[((y2 + 4) * cell + a) * WW + (x2 + 4) * cell + b2] = 0;
+    try { if (rd.decodeWithState(new ZX.BinaryBitmap(new ZX.HybridBinarizer(new ZX.RGBLuminanceSource(lu, WW, WW)))).getText() === s) ZXok++; } catch (e) { }
+  });
+  eq(ZXok, lens.length, 'byte-mode QRs decode');
+});
+
+test('link scan routing: DV1 codes never become product barcodes (no cooldown, no encounter)', function () {
+  var c = linkCtx('ALICE'), code = c.CB.link.teamCode();
+  fresh();
+  var r = CB.scan.decode(code);
+  eq(r.kind, 'link'); eq(r.linkKind, 'team');
+  var before = JSON.stringify(CB.state);
+  var ev = CB.scan.apply(r);
+  eq(ev[0].t, 'link'); eq(JSON.stringify(CB.state), before, 'save untouched');
+  eq(CB.scan.decode('DV1-G-ZZZZ').kind, 'link'); eq(CB.scan.decode('DV1-G-ZZZZ').link.ok, false);
+});
+
+test('link gifts: the beast leaves when the code is made; redeem once; last beast and box-full refused', function () {
+  var a = linkCtx('ALICE'), b = linkCtx('BOB');
+  var gift = a.CB.state.team[1], sp = gift.sp, nTeam = a.CB.state.team.length;
+  var g = a.CB.link.makeGift(gift);
+  eq(g.ok, true); eq(a.CB.state.team.length, nTeam - 1, 'left the team'); eq(a.CB.game.find(gift.uid), null);
+  var r = b.CB.link.redeemGift(g.code);
+  eq(r.ok, true); eq(r.mon.sp, sp); eq(r.mon.ot.name, 'ALICE'); eq(r.from.name, 'ALICE');
+  eq(b.CB.link.redeemGift(g.code).why, 'redeemed', 'only once');
+  // survives a save/load (redeemed ids are saved)
+  b.CB.game.save(); b.CB.game.load(); eq(b.CB.link.redeemGift(g.code).why, 'redeemed');
+  var solo = linkCtx('SOLO', [5]); solo.CB.state.team.length = 1; solo.CB.state.box = [];
+  eq(solo.CB.link.makeGift(solo.CB.state.team[0]).why, 'lastBeast');
+  var full = linkCtx('FULL'); while (full.CB.state.box.length < 60) full.CB.state.box.push(full.CB.mon.create(1, { level: 3 }));
+  var g2 = a.CB.link.makeGift(a.CB.state.box[0]);
+  eq(full.CB.link.redeemGift(g2.code).why, 'boxFull');
+  eq(full.CB.link.redeemGift(g2.code).why, 'boxFull', 'a failed redeem doesn\'t burn the gift');
+});
+
+test('link ghosts: team code → arena-AI battle (no capture, xp + scrap), saved ghosts list (max 10)', function () {
+  var a = linkCtx('ALICE'), b = linkCtx('BOB');
+  var code = a.CB.link.teamCode(), C = b.CB;
+  var bt = C.link.ghostBattle(code, null, { seed: 7 });
+  eq(bt.opts.ghost, true); eq(bt.ai, 2); assert(/ghost of alice/.test(bt.intro[0].text));
+  C.state.team.forEach(function (m) { m.lvl = 50; C.mon.calc(m); C.mon.heal(m); });
+  var o = bt.options(); eq(o.canCapture, false);
+  var guard = 0;
+  while (bt.state !== 'over' && guard++ < 200) {
+    if (bt.state === 'needSwitch') { bt.choose({ switch: bt.options().canSwitch[0] }); continue; }
+    var ready = bt.options().moves.filter(function (m) { return m.ready; });
+    bt.choose({ move: ready.length ? ready[0].i : 0 });
+  }
+  assert(bt.result && (bt.result.result === 'win' || bt.result.result === 'lose'), 'ended');
+  if (bt.result.result === 'win') { assert(bt.result.loot.scrap > 0, 'scrap'); eq(Object.keys(bt.result.loot.items).length, 0, 'no items from ghosts'); }
+  var ev = C.game.afterBattle(bt);
+  assert(Array.isArray(ev));
+  eq(C.link.ghosts().length, 1); eq(C.link.ghosts()[0].name, 'ALICE');
+  for (var i = 0; i < 12; i++) { var x = linkCtx('G' + i); C.link.ghostBattle(x.CB.link.teamCode()); }
+  eq(C.link.ghosts().length, 10, 'last 10');
+  eq(a.CB.state.team[0].hp, a.CB.state.team[0].stats.hp, 'the ghost\'s owner is untouched');
+});
+
+function playLive(pair, a, b, opts) {
+  opts = opts || {};
+  var lbs = {}, ends = {}, rr = CB.rng('live' + (opts.seed || 0)), events = { A: [], B: [] };
+  return new Promise(function (resolve, reject) {
+    function drive(name, lb) {
+      function act() {
+        if (lb.state !== 'choose' || lb.battle.state === 'over') return;
+        if (opts.idle === name) return;   // let the turn timer pick
+        var o = lb.options(), r;
+        if (lb.battle.state === 'needSwitch') r = lb.choose({ switch: o.canSwitch[rr.int(o.canSwitch.length)] });
+        else if (o.canSwitch.length && rr() < 0.1) r = lb.choose({ switch: rr.pick(o.canSwitch) });
+        else { var ready = o.moves.filter(function (m) { return m.ready; }); r = lb.choose({ move: ready.length ? rr.pick(ready).i : 0 }); }
+        if (!r.ok) reject(new Error(name + ' choose failed: ' + JSON.stringify(r.error)));
+      }
+      lb.on('events', function (ev) { events[name].push.apply(events[name], ev); if (opts.onEvents) opts.onEvents(name, lb, ev); setTimeout(act, 1); });
+      lb.on('end', function (e) { ends[name] = e; if (ends.A && ends.B) resolve({ lbs: lbs, ends: ends, events: events }); });
+      setTimeout(act, 1);
+    }
+    pair.A.on('battle', function (lb) { lbs.A = lb; drive('A', lb); });
+    pair.B.on('battle', function (lb) { lbs.B = lb; drive('B', lb); });
+    pair.B.on('battleInvite', function () { pair.B.acceptBattle(); });
+    pair.A.inviteBattle();
+    setTimeout(function () { reject(new Error('live battle timeout')); }, opts.timeout || 20000);
+  });
+}
+
+test('link live battle (lockstep, two games): both sides see the same battle, mirrored results, rewards to real beasts', function () {
+  var a = linkCtx('ALICE'), b = linkCtx('BOB', [33, 36, 66]), p = wirePair(a, b);
+  var aHp = a.CB.state.team.map(function (m) { return m.hp; }), bScrap = b.CB.state.player.scrap;
+  return waitFor(function () { return p.A.state === 'connected' && p.B.state === 'connected'; }).then(function () {
+    eq(p.A.peer.name, 'BOB'); eq(p.B.peer.name, 'ALICE');
+    return playLive(p, a, b, { seed: 1 });
+  }).then(function (r) {
+    var A = r.lbs.A, B = r.lbs.B;
+    eq(A.mySide, 0); eq(B.mySide, 1);
+    eq(A.battle.stateHash(), B.battle.stateHash(), 'identical final state');
+    eq(A.battle.turn, B.battle.turn);
+    var ra = r.ends.A.result, rb = r.ends.B.result;
+    assert((ra === 'win' && rb === 'lose') || (ra === 'lose' && rb === 'win') || (ra === 'draw' && rb === 'draw'), 'mirrored ' + ra + '/' + rb);
+    // my-perspective events: my own switch events are side 0 on both screens
+    var mySwitchA = r.events.A.filter(function (e) { return e.t === 'switch' && /alice/.test(e.text); });
+    var mySwitchB = r.events.B.filter(function (e) { return e.t === 'switch' && /bob/.test(e.text); });
+    assert(mySwitchA.every(function (e) { return e.side === 0; }) && mySwitchB.every(function (e) { return e.side === 0; }), 'perspective');
+    eq(JSON.stringify(a.CB.state.team.map(function (m) { return m.hp; })), JSON.stringify(aHp), 'link battles never touch saved hp');
+    var ev = B.reward();
+    assert(b.CB.state.player.scrap > bScrap, 'scrap reward'); eq(B.reward().length, 0, 'reward once');
+    assert(ev.some(function (e) { return e.t === 'xp'; }) || r.ends.B.xp === 0, 'xp to real beasts');
+    console.log('       live battle: ' + A.battle.turn + ' turns, alice ' + ra + ', bob ' + rb);
+    p.close();
+  });
+});
+
+test('link live battle: desync → "signal corrupted" draw on both; idle turn → auto-pick; disconnect → forfeit win', function () {
+  var a = linkCtx('ALICE'), b = linkCtx('BOB'), p = wirePair(a, b);
+  var corrupted = false;
+  return waitFor(function () { return p.A.state === 'connected'; }).then(function () {
+    return playLive(p, a, b, { seed: 2, onEvents: function (name, lb, ev) {
+      if (name === 'A' && !corrupted && lb.battle.turn === 2) { corrupted = true; lb.battle.active(1).hp = Math.max(1, lb.battle.active(1).hp - 1); }
+    } });
+  }).then(function (r) {
+    eq(r.ends.A.result, 'draw'); eq(r.ends.B.result, 'draw'); eq(r.ends.A.desync, true);
+    p.close();
+    // turn timer: B never chooses, its own timer picks for it
+    var a2 = linkCtx('ALICE'), b2 = linkCtx('BOB'), p2 = wirePair(a2, b2), timeouts = 0;
+    b2.CB.link.config.turnMs = 30;
+    p2.B.on('battle', function (lb) { lb.on('timeout', function () { timeouts++; }); });
+    return waitFor(function () { return p2.A.state === 'connected'; }).then(function () { return playLive(p2, a2, b2, { seed: 3, idle: 'B' }); })
+      .then(function (r2) { assert(timeouts > 0, 'auto-picked ' + timeouts); assert(r2.ends.A.result !== undefined); p2.close(); });
+  }).then(function () {
+    // disconnect: the link goes dark mid-battle; after dropMs the one who stayed wins by forfeit
+    var a3 = linkCtx('ALICE'), b3 = linkCtx('BOB'), endA = null, endB = null;
+    a3.CB.link.config.dropMs = 300; a3.CB.link.config.unstableMs = 100; a3.CB.link.config.heartbeatMs = 50;
+    b3.CB.link.config.dropMs = 300; b3.CB.link.config.unstableMs = 100; b3.CB.link.config.heartbeatMs = 50;
+    var p3 = wirePair(a3, b3);
+    var unstable = 0;
+    p3.A.on('unstable', function () { unstable++; });
+    p3.A.on('battle', function (lb) { lb.on('end', function (e) { endA = e; }); lb.on('events', function () { if (lb.battle.turn >= 1) p3.net.down = true; else if (lb.state === 'choose') lb.choose({ move: 0 }); }); });
+    p3.B.on('battle', function (lb) { lb.on('end', function (e) { endB = e; }); lb.on('events', function () { if (lb.state === 'choose' && !p3.net.down) lb.choose({ move: 0 }); }); });
+    p3.B.on('battleInvite', function () { p3.B.acceptBattle(); });
+    return waitFor(function () { return p3.A.state === 'connected'; }).then(function () {
+      p3.A.inviteBattle();
+      return waitFor(function () { return endA && endB; }, 5000);
+    }).then(function () {
+      eq(endA.result, 'win'); eq(endB.result, 'win', 'each side sees the other as gone'); eq(endA.disconnect, true);
+      assert(unstable > 0, 'unstable event before the drop');
+      eq(p3.A.state, 'closed');
+    });
+  });
+});
+
+function count(st, sp) { return st.team.concat(st.box).filter(function (m) { return m.sp === sp; }).length; }
+test('link trade: offer → confirm → atomic swap; original trainer kept; withdraw/cancel; last-beast refused', function () {
+  var a = linkCtx('ALICE', [2, 53, 68]), b = linkCtx('BOB', [33, 36, 66]), p = wirePair(a, b);
+  var trA = [], trB = [];
+  p.A.on('trade', function (t) { trA.push(t.state); }); p.B.on('trade', function (t) { trB.push(t.state); });
+  return waitFor(function () { return p.A.state === 'connected' && p.B.state === 'connected'; }).then(function () {
+    eq(p.A.trade.offer(a.CB.state.team[0]).ok, true);
+    eq(p.A.trade.confirm().why, 'notReady');
+    return waitFor(function () { return p.B.trade.theirs; });
+  }).then(function () {
+    eq(p.B.trade.theirs.sp, 2);
+    p.B.trade.offer(b.CB.state.box[0]);   // TRASHCANNY... actually #124 from the box
+    return waitFor(function () { return p.A.trade.theirs && p.A.trade.state === 'ready'; });
+  }).then(function () {
+    p.A.trade.confirm();
+    return waitFor(function () { return p.B.trade.theirConfirm; });
+  }).then(function () {
+    p.B.trade.confirm();
+    return waitFor(function () { return p.A.trade.state === 'done' && p.B.trade.state === 'done'; });
+  }).then(function () {
+    var A = a.CB.state, B = b.CB.state;
+    eq(count(A, 2), 0, 'alice gave ironmaw'); eq(count(B, 2), 1, 'bob got ironmaw'); eq(count(A, 124), 2, 'alice got bob\'s #124 (she had one)');
+    var got = B.team.concat(B.box).filter(function (m) { return m.sp === 2; })[0];
+    eq(got.ot.name, 'ALICE', 'original trainer'); eq(got.nick, 'FIRSTBEAST');
+    eq(A.link.pendingTrade, null); eq(B.link.pendingTrade, null);
+    eq(p.A.trade.received.sp, 124); eq(p.A.trade.gave.sp, 2);
+    assert(trA.indexOf('swapping') >= 0 && trA[trA.length - 1] === 'done');
+    // the saved game has the result (committed to storage)
+    eq(count(a.CB.save.load(), 124), 2); eq(count(b.CB.save.load(), 2), 1);
+    // cancel / withdraw
+    p.A.trade.offer(A.team[0]);
+    return waitFor(function () { return p.B.trade.theirs; }).then(function () { p.A.trade.withdraw(); return waitFor(function () { return !p.B.trade.theirs; }); })
+      .then(function () { p.B.trade.offer(B.team[0]); p.B.trade.cancel(); return waitFor(function () { return p.A.trade.state === 'cancelled'; }); })
+      .then(function () {
+        var solo = linkCtx('SOLO', [5]), sb = linkCtx('X'); solo.CB.state.team.length = 1; solo.CB.state.box = [];
+        var p2 = wirePair(solo, sb);
+        eq(p2.A.trade.offer(solo.CB.state.team[0]).why, 'lastBeast'); p2.close(); p.close();
+      });
+  });
+});
+
+test('link trade: a link that drops mid-swap never loses a beast (at worst one is duplicated); crash journal recovers', function () {
+  // drop every 'trade.got' from A to B: A gets B's 'got' and releases; B never sees A's 'got' → B keeps both
+  var a = linkCtx('ALICE', [2, 53, 68]), b = linkCtx('BOB', [33, 36, 66]);
+  b.CB.link.config.dropMs = 200; b.CB.link.config.heartbeatMs = 40; b.CB.link.config.unstableMs = 80;
+  var p = wirePair(a, b, { dropAtoB: function (o) { return o.t === 'trade.got'; } });
+  return waitFor(function () { return p.A.state === 'connected'; }).then(function () {
+    p.A.trade.offer(a.CB.state.team[1]); p.B.trade.offer(b.CB.state.team[1]);
+    return waitFor(function () { return p.A.trade.state === 'ready' && p.B.trade.state === 'ready'; });
+  }).then(function () {
+    p.A.trade.confirm(); p.B.trade.confirm();
+    return waitFor(function () { return p.A.trade.state === 'done' && p.B.trade.state === 'swapping'; });
+  }).then(function () {
+    var A = a.CB.state, B = b.CB.state;
+    eq(count(A, 53), 0); eq(count(A, 36), 1, 'alice traded 53 for 36');
+    eq(count(B, 53), 1, 'bob holds alice\'s beast'); eq(count(B, 36), 1, 'bob still holds his own (never got proof)');
+    eq(B.link.pendingTrade.phase, 'received', 'journal saved');
+    // crash + reload on bob's side: nothing lost
+    var saved = b.CB.save.load(); eq(count(saved, 53) + count(saved, 36), 2);
+    b.CB.game.load(); eq(b.CB.link.recover()[0].t, 'tradeInterrupted'); eq(b.CB.state.link.pendingTrade, null);
+    eq(count(b.CB.state, 53), 1); eq(count(b.CB.state, 36), 1);
+    p.net.down = true;
+    p.close();
+  }).then(function () {
+    // the other order: B never receives A's offer confirmation → neither side swaps, both keep their beasts
+    var a2 = linkCtx('ALICE', [2, 53, 68]), b2 = linkCtx('BOB', [33, 36, 66]);
+    b2.CB.link.config.dropMs = 150; b2.CB.link.config.heartbeatMs = 40; a2.CB.link.config.dropMs = 150; a2.CB.link.config.heartbeatMs = 40;
+    var p2 = wirePair(a2, b2, { dropAtoB: function (o) { return o.t === 'trade.confirm'; } });
+    return waitFor(function () { return p2.A.state === 'connected'; }).then(function () {
+      p2.A.trade.offer(a2.CB.state.team[1]); p2.B.trade.offer(b2.CB.state.team[1]);
+      return waitFor(function () { return p2.A.trade.state === 'ready' && p2.B.trade.state === 'ready'; });
+    }).then(function () {
+      p2.A.trade.confirm(); p2.B.trade.confirm();
+      return waitFor(function () { return p2.A.trade.state === 'swapping'; });
+    }).then(function () {
+      p2.net.down = true;   // link dies
+      return waitFor(function () { return p2.A.state === 'closed' && p2.B.state === 'closed'; }, 3000);
+    }).then(function () {
+      var A = a2.CB.state, B = b2.CB.state;
+      eq(count(A, 53), 1, 'alice kept hers'); eq(count(A, 36), 1, 'alice got bob\'s (bob proved nothing)');
+      eq(count(B, 36), 1, 'bob kept his'); eq(count(B, 53), 0, 'bob never got alice\'s');
+      eq(p2.A.trade.partial, true);
+    });
+  });
+});
+
+test('save: v2 save migrates to v3 with an empty LINK section; trainer tag is stable', function () {
+  CB.save.reset();
+  fresh();
+  var s = JSON.parse(JSON.stringify(CB.state)); delete s.link; s.v = 2;
+  CB.save._store().setItem(CB.save.KEY, JSON.stringify({ v: 2, savedAt: 1, state: s }));
+  var m = CB.save.load();
+  eq(m.v, 3); eq(JSON.stringify(m.link.ghosts), '[]'); eq(m.link.pendingTrade, null);
+  CB.game.load();
+  var t1 = CB.link.trainer().tag; assert(/^[A-Z0-9]{4}$/.test(t1)); CB.game.save(); CB.game.load(); eq(CB.link.trainer().tag, t1);
+  CB.save.reset();
 });
 
 // =============================================================================================
