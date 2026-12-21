@@ -25,8 +25,40 @@ TOKEN = os.environ.get("FILMLAB_TOKEN", "")
 _origins = [o.strip() for o in os.environ.get(
     "FILMLAB_CORS_ORIGINS", "https://crazyeyedgoat.github.io").split(",") if o.strip()]
 app.mount("/static", StaticFiles(directory=Path(__file__).parent / "static"), name="static")
-app.add_middleware(CORSMiddleware, allow_origins=_origins, allow_methods=["GET", "POST"],
-                   allow_headers=["X-Filmlab-Token", "Content-Type"])
+import inspect as _inspect
+_cors_kw = dict(allow_origins=_origins, allow_methods=["GET", "POST"], allow_headers=["X-Filmlab-Token", "Content-Type"])
+if "allow_private_network" in _inspect.signature(CORSMiddleware.__init__).parameters:
+    _cors_kw["allow_private_network"] = True          # newer Starlette: answers the private-network preflight itself
+app.add_middleware(CORSMiddleware, **_cors_kw)
+
+
+class PrivateNetworkAccess:
+    """Chrome / Android WebView "Private Network Access": a page from the internet (GitHub Pages) may only call a
+    home-network device (this lab on the Pi) if the device answers the preflight with
+    Access-Control-Allow-Private-Network: true. Without it every film_cam request is silently blocked.
+    Added outermost so it also covers the CORS middleware's own preflight responses."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        headers = dict(scope.get("headers") or [])
+        wants = headers.get(b"access-control-request-private-network") == b"true"
+        origin = headers.get(b"origin", b"").decode()
+
+        async def send2(msg):
+            if wants and msg["type"] == "http.response.start" and origin in _origins \
+                    and not any(k.lower() == b"access-control-allow-private-network" for k, _ in (msg.get("headers") or [])):
+                msg = dict(msg)
+                msg["headers"] = list(msg.get("headers") or []) + [(b"access-control-allow-private-network", b"true")]
+            await send(msg)
+
+        return await self.app(scope, receive, send2)
+
+
+app.add_middleware(PrivateNetworkAccess)
 
 
 
