@@ -277,6 +277,7 @@ const ICONS = {
   tr:   '<path d="M1 3h7M4.5 1v2M2.5 3c.5 2.5 2 4 4.5 5M6.5 3C6 5.5 4.5 7.5 2 8.5" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 15l3-7 3 7M9.2 12.5h3.6" fill="none" stroke="currentColor" stroke-width="1.3"/>',
   cam:  '<path d="M1 5h4l1-2h4l1 2h4v8H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="6" y="7" width="4" height="4" fill="#d11a2a"/>',
   cat:  '<path d="M3 14V6l2-3 2 3h2l2-3 2 3v8z" fill="none" stroke="currentColor" stroke-width="1.5"/><rect x="5" y="8" width="2" height="1" fill="currentColor"/><rect x="9" y="8" width="2" height="1" fill="currentColor"/>',
+  reel: '<circle cx="5" cy="4.5" r="3" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="11" cy="4.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M2 8.5h9v5H2zM11 10l3.5-1.6v5.2L11 12" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="4" y="10" width="2" height="2" fill="#d11a2a"/>',
   film: '<rect x="2" y="2" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2 5h12M2 11h12" stroke="currentColor"/>',
   term: '<path d="M2 4l4 4-4 4M8 12h6" fill="none" stroke="currentColor" stroke-width="1.5"/>',
   grid: '<path d="M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z" fill="none" stroke="currentColor" stroke-width="1.3"/>',
@@ -288,8 +289,9 @@ const CARDS = [
   { id: "claudeai", n: "claude.ai",    s: "your account: same chats", b: "> open my claude",      e: "#d97757", ic: "chat" },
   { id: "tr",       n: "translator",   s: "hold, speak, it talks back", b: "> en ⇄ fr",            e: "#5aa0b0", ic: "tr" },
   { id: "cam",      n: "film_cam",     s: "24 exp, no previews",     b: "> opens the camera",       e: "#d11a2a", ic: "cam" },
+  { id: "reel",     n: "reel_cam",     s: "90 s of film per reel",   b: "> roll camera",            e: "#d11a2a", ic: "reel" },
   { id: "kuro",     n: "kuro_world",   s: "goatberrypi:8080",        b: "> go see her",             e: "#e8e2d0", ic: "cat" },
-  { id: "lab",      n: "1-hour photo", s: "prints from the lab",     b: "> opens the gallery",      e: "#e07a2a", ic: "film" },
+  { id: "lab",      n: "1-hour photo", s: "prints and reels",     b: "> opens the gallery",      e: "#e07a2a", ic: "film" },
   { id: "term",     n: "terminal",     s: "root. no limits.",        b: "> opens termux",           e: "#3fa868", ic: "term" },
   { id: "apps",     n: "apps",         s: "full android",            b: "> anything that runs",     e: "#5aa0b0", ic: "grid" },
   { id: "settings", n: "settings",     s: "brightness, volume, lab",        b: "> tune it",                e: "#7f8f88", ic: "cog" },
@@ -334,8 +336,8 @@ function toast(m, ms = 1600) { const t = $("#toast"); t.textContent = m; t.class
 function go(url) { if (!quietGo) sfx("open"); quietGo = false; toast("opening..."); setTimeout(() => { location.href = url; }, 150); }
 function openCard() {
   const id = CARDS[focus].id;
-  if (id === "cam") {
-    const u = new URL(cfg.filmcam);
+  if (id === "cam" || id === "reel") {
+    const u = new URL(id === "reel" ? "reel/" : "", cfg.filmcam);
     u.searchParams.set("lab", cfg.filmcamLab && cfg.filmcamLab !== "auto" ? cfg.filmcamLab : where("lab")); if (cfg.token) u.searchParams.set("token", cfg.token);
     return go(u.toString());
   }
@@ -781,6 +783,7 @@ async function checkLab() {
   try {
     const s = await lab("/api/status"); labOk = true;
     setCardLine("cam", s.loaded ? `> ${s.shots_left} exp left · ${s.camera}` : "> no film loaded");
+    lab("/api/reel/status").then((r) => setCardLine("reel", r.loaded ? `> ${Math.floor(r.seconds_left)}s left · ${r.takes} takes` : "> no reel loaded")).catch(() => {});
   } catch (e) { labOk = false; }
   syncStatus();
 }

@@ -88,3 +88,43 @@ def read_frame(img_bgr, camera: str) -> dict:
     }
     caption = str(data.get("caption", ""))[:80]
     return {"tweaks": tweaks, "caption": caption, "scene": str(data.get("scene", ""))[:80]}
+
+
+REEL_PROMPT = """You're the tech at a film lab in {year}. A customer dropped off a reel shot on {stock}.
+You get one still from each take, in order ({n} takes). Decide how to print each take, then name the reel
+the way someone would scribble it on the tin.
+
+Reply with JSON only, no other text:
+{{
+  "title": "max 5 words, lowercase, dry or a bit ominous, about what is really in the shots, no emoji",
+  "takes": [   // exactly {n} entries, same order
+    {{"exposure": -1.0-1.0,  // push dark takes up a little, pull blown-out ones down
+      "warmth": -1.0-1.0,
+      "caption": "max 7 words, lowercase, like a note on an edit list"}}
+  ]
+}}"""
+
+
+def read_reel(stills, stock) -> dict:
+    """{'title': str, 'takes': [{'exposure','warmth','caption'}]}. Never raises; works without a key."""
+    takes = []
+    for im in stills:                                     # no Claude: lift dark takes, calm bright ones
+        m = float(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).mean())
+        takes.append({"exposure": round(_clamp((95 - m) / 140, -.35, .5, 0), 2), "warmth": 0.0, "caption": ""})
+    out = {"title": "", "takes": takes}
+    if not os.environ.get("ANTHROPIC_API_KEY") or not stills:
+        return out
+    try:
+        import anthropic
+        content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": _thumb_b64(im, 480)}} for im in stills[:20]]
+        content.append({"type": "text", "text": REEL_PROMPT.format(year=stock["year"], stock=stock["name"], n=len(stills[:20]))})
+        msg = anthropic.Anthropic().messages.create(model=MODEL, max_tokens=1500, messages=[{"role": "user", "content": content}])
+        text = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+        data = json.loads(re.search(r"\{.*\}", text, re.S).group(0))
+        out["title"] = str(data.get("title", "")).strip()[:48]
+        for t, d in zip(takes, data.get("takes") or []):
+            t.update(exposure=_clamp(d.get("exposure"), -1, 1, t["exposure"]), warmth=_clamp(d.get("warmth"), -1, 1, 0.0),
+                     caption=str(d.get("caption", ""))[:80])
+    except Exception as e:
+        log.warning("reel read failed, using defaults: %s", e)
+    return out

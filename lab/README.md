@@ -31,6 +31,21 @@ and writes the captions.
 
 Add your own in `filmlab/cameras.py`.
 
+## Reels (video)
+
+`reel_cam` (`docs/reel/`) shoots takes on the G1: 90 seconds to a reel, no playback. The lab develops them into one
+spliced mp4 with a countdown and title card. Stocks live in `filmlab/movie.py`: `super8`, `vhs`, `minidv`, `nightshot`,
+`bloodrave`, `sodium`, `fmv`, `cctv`. Each take keeps its own stock. The shelf is at `/reels`.
+Files are in `./data/reels/<reel>/`, raw takes included. ffmpeg comes from the `imageio-ffmpeg` package.
+
+| | |
+|---|---|
+| `POST /api/reel/shoot` | multipart `clip=@take.webm`, optional `stock=`, `taken=` (local time), `key=` (safe to re-send) |
+| `POST /api/reel/load` | form `stock=vhs` threads a new reel; the old one gets developed |
+| `POST /api/reel/develop` | develops the current reel early |
+| `GET /api/reel/status` | stock, takes and seconds left |
+| `GET /reels/<id>/reel.mp4` | the finished reel |
+
 ## Run it on the Pi
 
 ```bash

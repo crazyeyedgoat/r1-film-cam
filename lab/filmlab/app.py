@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 
-from . import rolls
+from . import movie, reels, rolls
 from .cameras import CAMERAS, DEFAULT_CAMERA, ROLL_SIZE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(message)s")
@@ -111,6 +111,55 @@ def develop_now():
         raise HTTPException(400, "nothing to develop")
     rolls.start_developing(r["id"])
     return {"roll": r["id"], "state": "developing", "frames": len(r["frames"])}
+
+
+# ---------- video: reels -------------------------------------------------
+
+@app.on_event("startup")
+def _resume_reels():
+    reels.resume()
+
+
+@app.get("/api/reel/status")
+def reel_status():
+    r = reels.current_reel()
+    if not r:
+        return {"loaded": False, "seconds": reels.REEL_SECONDS}
+    return {"loaded": True, "reel": r["id"], "stock": r["takes"][-1]["stock"] if r["takes"] else r["stock"], "takes": len(r["takes"]),
+            "seconds": reels.REEL_SECONDS, "seconds_left": reels.left(r)}
+
+
+@app.get("/api/reel/stocks")
+def reel_stocks():
+    return {k: v["name"] for k, v in movie.STOCKS.items()}
+
+
+@app.post("/api/reel/load", dependencies=[Depends(check_token)])
+def reel_load(stock: str = Form(movie.DEFAULT_STOCK)):
+    try:
+        r = reels.load_reel(stock)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"reel": r["id"], "stock": stock, "seconds_left": reels.REEL_SECONDS}
+
+
+@app.post("/api/reel/shoot", dependencies=[Depends(check_token)])
+def reel_shoot(clip: UploadFile = File(...), stock: str = Form(""), key: str = Form(""), taken: str = Form("")):
+    try:
+        return reels.shoot(clip.file, stock or None, key[:40], taken)
+    except OverflowError as e:
+        raise HTTPException(413, str(e))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/reel/develop", dependencies=[Depends(check_token)])
+def reel_develop():
+    r = reels.current_reel()
+    if not r or not r["takes"]:
+        raise HTTPException(400, "nothing to develop")
+    reels.start_developing(r["id"])
+    return {"reel": r["id"], "state": "developing", "takes": len(r["takes"])}
 
 
 # ---------- goat_os: Claude and translation (key stays on the Pi) --------
@@ -303,11 +352,25 @@ figcaption{margin-top:10px;color:var(--g);font-size:15px;letter-spacing:1px;text
 figcaption::before{content:"> ";color:var(--red)}
 .meta{font-size:11px;color:var(--dim);letter-spacing:1px;margin-top:4px}
 .back{font-size:13px;letter-spacing:2px;text-decoration:none}
+.tabs{display:flex;gap:10px;margin:22px 0 18px}
+.tabs a{flex:1;text-align:center;padding:10px;border:1px solid var(--gf);text-decoration:none;color:var(--dim);letter-spacing:4px;font-size:13px}
+.tabs a.sel{color:var(--g);border-color:var(--red);background:rgba(209,26,42,.12);text-shadow:0 0 8px rgba(125,255,160,.45)}
+.foot{height:10px;width:100%;border:1px solid var(--gf);padding:1px}.foot i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--g) 0 5px,transparent 5px 8px)}
+.reel .pic{position:relative}.reel .pic img{aspect-ratio:4/3;object-fit:cover}
+.reel .pic::before,.reel .pic::after{content:"";display:block;height:14px;background:repeating-linear-gradient(90deg,transparent 0 9px,#24332a 9px 19px,transparent 19px 28px) 0 50%/28px 8px repeat-x #020302}
+.reel .play{position:absolute;right:10px;bottom:24px;font-family:VT,monospace;font-size:20px;line-height:1;padding:4px 8px;background:rgba(2,3,2,.85);color:var(--g);border:1px solid var(--gd)}
+.screen{background:#000;border:1px solid #16261d;padding:10px;max-width:900px;margin:0 auto}.screen video{width:100%;display:block;aspect-ratio:4/3;background:#000}
+.takes{list-style:none;margin:0;padding:0}.takes button{display:grid;grid-template-columns:3.2em 1fr auto;gap:10px;width:100%;text-align:left;color:var(--gt);border:0;border-bottom:1px solid #13281b;box-shadow:none;padding:12px 6px;letter-spacing:1px}
+.takes button b{font-weight:400;color:var(--redt)}.takes button small{color:var(--dim);font-size:12px}
+.takes .now{background:rgba(209,26,42,.12)}
 @media (max-width:520px){header h1{font-size:17px;letter-spacing:1px}.count{text-align:left}}
 """
 
 
-def page(title, body):
+def page(title, body, tab=""):
+    if tab:
+        body = '<nav class="tabs">' + "".join(
+            f'<a href="{u}"{" class=sel aria-current=page" if k == tab else ""}>{_spaced(k)}</a>' for k, u in (("prints", "/"), ("reels", "/reels"))) + "</nav>" + body
     return HTMLResponse(f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#040605">
 <title>{html.escape(title)}</title><link rel="icon" href="/static/icon.png"><style>{CSS}</style></head><body>
@@ -334,7 +397,7 @@ def home():
 <div class="ticks" aria-hidden="true">{ticks}</div>"""
     else:
         status = """<div><div class="tag">in the camera</div><div class="cam">n o _ f i l m</div>
-<div class="sub">load a roll below, or hold the r1's side button</div></div>
+<div class="sub">load a roll below, or hold the G1's side button</div></div>
 <div class="count"><div class="lcd">--</div><div class="tag">exp left</div></div>"""
     all_rolls = rolls.list_rolls()
     cards = []
@@ -349,7 +412,7 @@ def home():
     developed = sum(1 for x in all_rolls if x["state"] == "developed")
     return page("1-hour photo", f"""
 <div class="panel">{status}</div>
-<h2><span>m a n u a l</span><span>no r1 needed</span></h2>
+<h2><span>m a n u a l</span><span>no G1 needed</span></h2>
 <div class="ctl">
 <form action="/shoot" method="post" enctype="multipart/form-data"><label for="ph">take a shot</label>
 <input id="ph" type="file" name="photo" accept="image/*" capture="environment" required>{_token_field()}<button>expose</button></form>
@@ -357,7 +420,9 @@ def home():
 <form action="/develop" method="post"><label>finish early</label>{_token_field()}<button>develop now</button></form>
 </div>
 <h2><span>p r i n t s</span><span>{developed:02d} rolls</span></h2>
-<div class="rolls">{''.join(cards) or '<p class="empty">nothing back from the lab yet.</p>'}</div>""")
+<div class="rolls">{''.join(cards) or '<p class="empty">nothing back from the lab yet.</p>'}</div>
+<h2><span>r e e l s</span><a href="/reels">all video &gt;&gt;</a></h2>
+<div class="rolls">{''.join(_reel_cards(reels.list_reels())[:3]) or '<p class="empty">no moving pictures yet.</p>'}</div>""", "prints")
 
 
 @app.post("/shoot", dependencies=[Depends(check_token)])
@@ -399,3 +464,111 @@ def roll_page(roll_id: str):
 <img class="contact" src="/rolls/{roll_id}/contact.jpg" alt="contact sheet">
 <h2><span>p r i n t s</span><span>{len(figs):02d}</span></h2>
 <div class="prints">{''.join(figs)}</div>""")
+
+
+# ---------- pages: video -------------------------------------------------
+
+def _clock(sec):
+    return f"{int(sec // 60)}:{int(sec % 60):02d}"
+
+
+def _stocks_of(r):
+    names = list(dict.fromkeys(movie.STOCKS[t["stock"]]["label"] for t in r["takes"] if t["stock"] in movie.STOCKS))
+    return " / ".join(names[:3]) + (" ..." if len(names) > 3 else "")
+
+
+def _reel_cards(items):
+    out = []
+    for r in items:
+        if r["state"] == "developed":
+            out.append(f"""<a class="roll reel" href="/reels/{r['id']}"><div class="pic"><img src="/reels/{r['id']}/poster.jpg" alt="" loading="lazy"><span class="play">&#9654; {_clock(r['length'])}</span></div>
+<div class="info"><div class="t">{html.escape(r['title'])}</div><div class="m">reel {r['number']:02d} // {len(r['takes'])} takes // {html.escape(_stocks_of(r))}</div></div></a>""")
+        elif r["state"] == "developing":
+            out.append(f"""<div class="roll tankwait"><div class="tank"><div class="t blink">i n _ t h e _ t a n k</div>
+<div class="m">reel {r['number']:02d} // {_clock(reels.used(r))} of film // {r.get('progress', 0)}%</div></div></div>""")
+        elif r["state"] == "ruined":
+            out.append(f"""<div class="roll"><div class="tank"><div class="t">r u i n e d</div><div class="m">reel {r['number']:02d} // the raw takes are still on the pi</div></div></div>""")
+    return out
+
+
+@app.get("/reels", response_class=HTMLResponse)
+def reels_home():
+    r, items = reels.current_reel(), reels.list_reels()
+    opts = "".join(f'<option value="{k}">{html.escape(v["label"])}  //  {html.escape(v["sub"])}</option>' for k, v in movie.STOCKS.items())
+    if r:
+        st = movie.STOCKS[r["takes"][-1]["stock"] if r["takes"] else r["stock"]]
+        left = reels.left(r)
+        status = f"""<div><div class="tag">in the movie camera</div><div class="cam">{html.escape(_spaced(st['label']).replace("   ", " _ "))}</div>
+<div class="sub">{html.escape(st['sub'])} // {len(r['takes'])} takes shot</div></div>
+<div class="count"><div class="lcd">{_clock(left)}</div><div class="tag">film left</div></div>
+<div class="foot" aria-hidden="true"><i style="width:{100 - left / reels.REEL_SECONDS * 100:.0f}%"></i></div>"""
+    else:
+        status = """<div><div class="tag">in the movie camera</div><div class="cam">n o _ f i l m</div>
+<div class="sub">open reel_cam on the G1, or load a reel below</div></div><div class="count"><div class="lcd">-:--</div><div class="tag">film left</div></div>"""
+    done = sum(1 for x in items if x["state"] == "developed")
+    wait = any(x["state"] == "developing" for x in items)
+    return page("reels // 1-hour photo", f"""
+<div class="panel">{status}</div>
+<h2><span>r e e l s</span><span>{done:02d} on the shelf</span></h2>
+<div class="rolls">{''.join(_reel_cards(items)) or '<p class="empty">the shelf is empty. go film something.</p>'}</div>
+<h2><span>m a n u a l</span><span>no G1 needed</span></h2>
+<div class="ctl">
+<form action="/reels/shoot" method="post" enctype="multipart/form-data"><label for="cl">add a clip</label>
+<input id="cl" type="file" name="clip" accept="video/*" required><select name="stock" aria-label="film stock">{opts}</select>{_token_field()}<button>expose</button></form>
+<form action="/reels/load" method="post"><label for="rs">new reel</label><select id="rs" name="stock">{opts}</select>{_token_field()}<button>load 90 s</button></form>
+<form action="/reels/develop" method="post"><label>finish early</label>{_token_field()}<button>develop now</button></form>
+</div>{'<script>setTimeout(()=>{const f=document.querySelector("input[type=file]");if(!f||!f.value)location.reload()},8000)</script>' if wait else ''}""", "reels")
+
+
+@app.post("/reels/shoot", dependencies=[Depends(check_token)])
+def reels_shoot_form(clip: UploadFile = File(...), stock: str = Form("")):
+    reel_shoot(clip, stock, "", "")
+    return RedirectResponse("/reels", status_code=303)
+
+
+@app.post("/reels/load", dependencies=[Depends(check_token)])
+def reels_load_form(stock: str = Form(movie.DEFAULT_STOCK)):
+    reel_load(stock)
+    return RedirectResponse("/reels", status_code=303)
+
+
+@app.post("/reels/develop", dependencies=[Depends(check_token)])
+def reels_develop_form():
+    r = reels.current_reel()
+    if r:
+        reels.start_developing(r["id"])
+    return RedirectResponse("/reels", status_code=303)
+
+
+def _reel_or_404(rid):
+    r = reels.get_reel(rid) if all(c.isdigit() or c == "-" for c in rid) else None
+    if not r or r["state"] != "developed":
+        raise HTTPException(404, "not developed yet")
+    return r
+
+
+@app.get("/reels/{rid}/{name}")
+def reel_file(rid: str, name: str, dl: int = 0):
+    r = _reel_or_404(rid)
+    if name not in ("reel.mp4", "poster.jpg", "strip.jpg") or not (reels.reel_dir(rid) / name).exists():
+        raise HTTPException(404)
+    return FileResponse(reels.reel_dir(rid) / name, filename=f"reel-{r['number']:02d}.mp4" if dl and name == "reel.mp4" else None)
+
+
+@app.get("/reels/{rid}", response_class=HTMLResponse)
+def reel_page(rid: str):
+    r = _reel_or_404(rid)
+    rows = "".join(f"""<li><button type="button" data-at="{t['at']}"><b>{t['n']:02d}</b><span>{html.escape(t.get('caption') or 'take ' + str(t['n']))}</span>
+<small>{html.escape(movie.STOCKS[t['stock']]['label'])} // {_clock(t['seconds'])}</small></button></li>""" for t in r["takes"] if "at" in t)
+    return page(f"{r['title']} // reel {r['number']:02d}", f"""<a class="back" href="/reels">&lt;&lt; all reels</a>
+<h2><span>{html.escape(r['title'])}</span><span>reel {r['number']:02d} // {r['developed_at'][:10]}</span></h2>
+<div class="screen"><video id="v" src="/reels/{rid}/reel.mp4" poster="/reels/{rid}/poster.jpg" controls playsinline preload="metadata"></video></div>
+<h2><span>t a k e s</span><a href="/reels/{rid}/reel.mp4?dl=1" download>download mp4</a></h2>
+<ul class="takes">{rows}</ul>
+<h2><span>s t r i p</span><span>{_clock(r['length'])}</span></h2>
+<img class="contact" src="/reels/{rid}/strip.jpg" alt="frames from the reel" loading="lazy">
+<script>
+const v=document.getElementById("v"),b=[...document.querySelectorAll(".takes button")];
+b.forEach(x=>x.onclick=()=>{{v.currentTime=+x.dataset.at+.02;v.play();v.scrollIntoView({{block:"center",behavior:"smooth"}})}});
+v.ontimeupdate=()=>{{let n=-1;b.forEach((x,i)=>{{if(v.currentTime>=+x.dataset.at)n=i}});b.forEach((x,i)=>x.classList.toggle("now",i===n))}};
+</script>""")

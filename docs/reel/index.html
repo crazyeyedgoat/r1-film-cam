@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<meta name="theme-color" content="#040605">
+<title>reel_cam</title>
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../style.css?v=4">
+<link rel="stylesheet" href="reel.css?v=1">
+</head>
+<body>
+<div id="app">
+  <section class="screen on" id="view">
+    <div class="hud"><span id="net">offline</span><span id="eyeDir">eye:rear</span><span id="mic">mic</span><span class="rec off" id="rec">stby</span></div>
+    <div id="deck" aria-hidden="true"><i class="spool"></i><span id="tc" class="lcd glow">0:00</span><i class="spool"></i></div>
+    <div id="gate">
+      <video id="video" playsinline muted autoplay></video>
+      <div id="novideo"><span>camera offline<br><br>side button retries</span></div>
+      <i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i>
+      <div id="filterName" aria-live="polite"><b></b><small></small></div>
+    </div>
+    <div id="info"><div><b id="stock"></b><small id="stockSub"></small></div><span id="pos2"></span></div>
+    <div id="film"></div>
+    <div class="bar"><span class="label">film left<br><span class="q" id="queue"></span></span><span class="lcd glow" id="left">1:30</span></div>
+  </section>
+
+  <section class="screen" id="menu">
+    <div class="head"><span>n e w _ r e e l</span><span id="pos">01/08</span></div>
+    <div id="list"><div id="listInner"></div></div>
+    <div class="foot"><span>wheel: stock</span><span>btn: load 90s</span></div>
+  </section>
+
+  <section class="screen" id="cut">
+    <div class="center">
+      <div class="dim" id="cutTxt">take_01 // in the can</div>
+      <div class="lcd big" id="cutBig">0:08</div>
+      <div class="dim" style="color:#a9e9bd;letter-spacing:4px" id="cutLeft">1:22 left</div>
+      <div class="red">no playback. develop at lab.</div>
+    </div>
+  </section>
+
+  <section class="screen" id="full">
+    <div class="center">
+      <div class="glow" style="font-size:13px;letter-spacing:4px">end_of_reel</div>
+      <div class="dim" id="upTxt">uplink &gt;&gt; lab</div>
+      <div class="prog"><i id="upBar" style="width:0%"></i></div>
+      <div class="dim" style="font-size:9px;line-height:1.6">it lands on the reels<br>shelf at 1-hour photo</div>
+      <div class="btn">[ press ] load new reel</div>
+    </div>
+  </section>
+
+  <div id="blink"></div>
+  <div id="toast"></div>
+  <div id="grime" aria-hidden="true"></div>
+</div>
+<script src="reel.js?v=1"></script>
+</body>
+</html>
