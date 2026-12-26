@@ -1,6 +1,7 @@
 /* reel_cam: film_cam's moving-picture sibling.
  * Side button = roll / cut, wheel = film stock, tap = flip the eye, hold = new reel.
  * A reel is 90 seconds in as many takes as you like. Takes wait on the G1 and go to the film lab when it's in reach.
+ * Phones get the same controls on the glass (and the reel_cam app also uses the volume keys as the shutter).
  * On a computer: space = side button, arrow keys = wheel, M or Esc = hold, F = flip the eye.
  */
 (() => {
@@ -25,7 +26,11 @@
   ];
   const $ = (id) => document.getElementById(id), app = $("app");
   const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-  const buzz = (p) => { try { if (window.GoatNative && GoatNative.vibrate) GoatNative.vibrate(JSON.stringify(p)); else if (navigator.vibrate) navigator.vibrate(p[0][1]); } catch (e) { /* no motor */ } };
+  const buzz = (p) => { try { if (window.GoatNative && GoatNative.vibrate) GoatNative.vibrate(JSON.stringify(p)); else if (window.ReelNative) ReelNative.vibrate(p[0][1]); else if (navigator.vibrate) navigator.vibrate(p[0][1]); } catch (e) { /* no motor */ } };
+
+  // a phone rather than the G1: touch, a tall screen, and no goat_os around it
+  const touch = !window.GoatNative && matchMedia("(pointer: coarse)").matches && innerHeight / (innerWidth / 240) >= 400;
+  app.classList.toggle("touch", touch);
 
   /* ---------------- storage ---------------- */
   const kv = {
@@ -75,7 +80,7 @@
 
   function render() {
     const s = STOCKS[stockAt()], on = rec && !rec.done, now = on ? (performance.now() - rec.t0) / 1000 : 0;
-    app.className = "s-" + s.key + (on ? " rolling" : "");
+    app.className = "s-" + s.key + (on ? " rolling" : "") + (touch ? " touch" : "");
     $("stock").textContent = s.label.replace(/ /g, "_"); $("stockSub").textContent = s.sub;
     $("pos2").textContent = `${String(stockAt() + 1).padStart(2, "0")}/${String(STOCKS.length).padStart(2, "0")}`;
     $("net").textContent = online ? "\u25AE\u25AE\u25AE lab" : "offline"; $("net").style.color = online ? "" : "#ff4a57";
@@ -111,7 +116,8 @@
   const hw = /h264|avc1/.test(MIME);
   function stopCamera() { const v = $("video"); if (v.srcObject) v.srcObject.getTracks().forEach((t) => t.stop()); v.srcObject = null; live = false; }
   async function openEye(facing) {
-    const size = { width: { ideal: hw ? 1280 : 800 }, height: { ideal: hw ? 960 : 600 }, frameRate: { ideal: 24, max: 30 } };
+    const w = touch ? (hw ? 1920 : 1280) : hw ? 1280 : 800;             // phones have the camera and the chip for more
+    const size = { width: { ideal: w }, height: { ideal: w * 3 / 4 }, frameRate: { ideal: 24, max: 30 } };
     try { return await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing }, ...size } }); }
     catch (e) {
       if (e && e.name === "NotAllowedError") throw e;
@@ -131,6 +137,7 @@
       $("mic").classList.toggle("off", !st.getAudioTracks().length);
       v.srcObject = st; await v.play().catch(() => {});
       await new Promise((r) => (v.readyState >= 2 ? r() : v.addEventListener("loadeddata", r, { once: true })));
+      const cw = Math.min(v.videoWidth, Math.round(v.videoHeight * 4 / 3)); $("res").textContent = `${cw}x${Math.round(cw * 3 / 4)}`;
       live = true; $("novideo").classList.remove("on");
     } catch (e) {
       live = false; $("novideo").classList.add("on");
@@ -153,7 +160,7 @@
     if (!MIME) return toast("this browser can't record video", 4000);
     const r = { chunks: [], stock: state.stock, t0: performance.now(), at: new Date(), done: false };
     try {
-      r.mr = new MediaRecorder($("video").srcObject, { mimeType: MIME, videoBitsPerSecond: hw ? 5e6 : 3e6, audioBitsPerSecond: 96000 });
+      r.mr = new MediaRecorder($("video").srcObject, { mimeType: MIME, videoBitsPerSecond: touch ? 12e6 : hw ? 5e6 : 3e6, audioBitsPerSecond: 96000 });
     } catch (e) { return toast("couldn't start: " + e.message, 4000); }
     r.mr.ondataavailable = (e) => { if (e.data && e.data.size) r.chunks.push(e.data); };
     r.mr.onstart = () => { r.t0 = performance.now(); };
@@ -194,6 +201,26 @@
   }
 
   /* ---------------- talking to the lab ---------------- */
+  // In the reel_cam app the app itself talks to the lab (it finds home wifi or Tailscale, and no browser rules get in the way)
+  const nat = window.ReelNative, calls = {}; let callId = 0;
+  window.reelReply = (id, status, text) => { const f = calls[id]; delete calls[id]; if (f) f(status, text); };
+  async function call(path, fields, blob) {
+    if (!nat) {
+      const o = { headers: cfg.token ? { "X-Filmlab-Token": cfg.token } : {} };
+      if (fields) { o.method = "POST"; o.body = new FormData(); for (const k in fields) o.body.append(k, fields[k]); if (blob) o.body.append("clip", blob, "take"); }
+      const r = await fetch(cfg.lab + path, o); return { ok: r.ok, status: r.status, json: () => r.json() };
+    }
+    const id = ++callId, N = 768 * 1024;
+    if (blob) for (let at = 0; at < blob.size; at += N) {
+      const b = new Uint8Array(await blob.slice(at, at + N).arrayBuffer()); let s = "";
+      for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode.apply(null, b.subarray(i, i + 32768));
+      nat.chunk(id, btoa(s)); await new Promise((r) => setTimeout(r));
+    }
+    return new Promise((res, rej) => {
+      calls[id] = (status, text) => (status ? res({ ok: status < 300, status, json: async () => JSON.parse(text) }) : rej(new Error("no signal")));
+      nat.send(id, path, fields ? JSON.stringify(fields) : "", !!blob);
+    });
+  }
   let flushing = false;
   async function count() {
     const ids = await queue.keys(); let n = 0;
@@ -207,10 +234,9 @@
       let ids = await count(); render();
       while (ids.length && !rec) {
         const it = await queue.get(ids[0]);
-        const body = new FormData(); body.append("stock", it.stock);
-        if (it.type === "shoot") { body.append("key", it.key); body.append("taken", it.taken); body.append("clip", it.blob, "take"); }
+        const f = { stock: it.stock }; if (it.type === "shoot") { f.key = it.key; f.taken = it.taken; }
         let res;
-        try { res = await fetch(cfg.lab + ("/api/reel/" + it.type), { method: "POST", body, headers: cfg.token ? { "X-Filmlab-Token": cfg.token } : {} }); }
+        try { res = await call("/api/reel/" + it.type, f, it.blob); }
         catch (e) { online = false; break; }
         online = true;
         if (res.status === 400 || res.status === 413) { if (it.type === "shoot") toast("lab rejected one take", 3000); }
@@ -220,7 +246,7 @@
       }
       if (!ids.length && !rec) {
         try {
-          const r = await fetch(cfg.lab + "/api/reel/status"); online = r.ok;
+          const r = await call("/api/reel/status"); online = r.ok;
           const s = r.ok ? await r.json() : null;
           // someone may have finished the reel early on the lab's page: then this one is over
           if (s && !rec && !isFull() && state.takes.length && !(await queue.keys()).length && (!s.loaded || s.takes === 0)) { state.takes = []; save(); }
@@ -259,7 +285,14 @@
     else if (e.key === "ArrowUp") wheel(-1); else if (e.key === "ArrowDown") wheel(1);
     else if (/^(m|Escape)$/i.test(e.key)) hold(); else if (/^f$/i.test(e.key) && screen === "view") flip();
   });
-  app.addEventListener("click", () => (screen === "view" ? (rec ? cut() : flip()) : side()));
+  const tap = (id, fn) => $(id).addEventListener("click", (e) => { e.stopPropagation(); fn(); });
+  tap("bRoll", side); tap("bPrev", () => wheel(-1)); tap("bNext", () => wheel(1)); tap("bFlip", flip); tap("bReel", () => { if (!rec) openMenu(); }); tap("bBack", home);
+  let x0 = null;                                             // swipe the picture = next film stock
+  $("gate").addEventListener("pointerdown", (e) => { x0 = e.clientX; });
+  addEventListener("pointerup", (e) => { if (touch && x0 != null && Math.abs(e.clientX - x0) > innerWidth * .12) wheel(e.clientX < x0 ? 1 : -1); x0 = null; });
+  window.reelBack = () => { if (rec) { cut(); return true; } if (screen === "view") return false; home(); return true; };      // the app's back button
+  if (touch) { $("list").style.overflowY = "auto"; $("gate").style.touchAction = "none"; }
+  app.addEventListener("click", () => (touch && (screen === "view" || screen === "menu") ? 0 : screen === "view" ? (rec ? cut() : flip()) : side()));
   addEventListener("online", flush); setInterval(flush, 20000);
   document.addEventListener("visibilitychange", () => { if (document.hidden) cut(); else { if (!live) startCamera(); flush(); } });
   addEventListener("pagehide", cut);

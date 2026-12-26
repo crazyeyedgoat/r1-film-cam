@@ -194,14 +194,15 @@ def _develop(rid):
     notes = read_reel(stills, STOCKS[main])
     reel["title"] = notes["title"] or "untitled reel"
     when0 = dt.datetime.fromisoformat(takes[0]["taken_at"])
+    hd = reel["hd"] = any(movie.is_hd(d / "raw" / f"{t['n']:02d}.bin") for t in takes)      # splicing needs one size for the whole reel
     parts, strip, at = [d / "part-00.mp4"], [], movie.LEADER
-    movie.leader(parts[0], reel["number"], reel["title"], f"reel {reel['number']:02d} // {when0:%d %b %Y}")
+    movie.leader(parts[0], reel["number"], reel["title"], f"reel {reel['number']:02d} // {when0:%d %b %Y}", hd)
     for i, t in enumerate(takes):
         note = notes["takes"][i] if i < len(notes["takes"]) else {}
         part = d / f"part-{t['n']:02d}.mp4"
         try:
             frames = movie.develop_take(d / "raw" / f"{t['n']:02d}.bin", part, t["stock"], t["seconds"], note,
-                                        when=dt.datetime.fromisoformat(t["taken_at"]), seed=f"{rid}{t['n']}", start=at - movie.LEADER)
+                                        when=dt.datetime.fromisoformat(t["taken_at"]), seed=f"{rid}{t['n']}", start=at - movie.LEADER, hd=hd)
             if not parts[1:]:
                 cv2.imwrite(str(d / "poster.jpg"), frames[len(frames) // 2], [cv2.IMWRITE_JPEG_QUALITY, 88])
             t.update(caption=note.get("caption", ""), at=round(at, 2))
